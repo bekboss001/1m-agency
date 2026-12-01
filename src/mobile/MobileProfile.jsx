@@ -20,7 +20,7 @@ import { nowAstana, parseYmd } from '../lib/tz'
 import { planStateRow } from '../lib/postPlan'
 import { duties, dutyLabel, packageLabel } from '../lib/packages'
 import {
-  staffKpi, shootGaps, openTasks, upcomingShoots, monthBounds, daysBetween, grade,
+  staffKpi, shootGaps, upcomingShoots, monthBounds, grade,
   SHOOT_GAP_DAYS, SHOOT_LOOKBACK_DAYS,
 } from '../lib/staffKpi'
 import { useStaffProfile } from '../lib/useStaffProfile'
@@ -29,7 +29,7 @@ import { usePush, forgetPushDevice, PUSH_PREFS } from '../lib/usePush'
 import { T, SANS, OSW, mono, useToast, Toast, Sheet, SectionTitle } from './ui'
 
 const COLLAPSED_CLIENTS = 5
-const COLLAPSED_TASKS = 5
+
 
 const ROLE_LABEL = { admin: 'ВЛАДЕЛЕЦ', smm: 'SMM-МЕНЕДЖЕР', operator: 'ОПЕРАТОР', client: 'КЛИЕНТ' }
 const MONTHS = ['ЯНВАРЬ', 'ФЕВРАЛЬ', 'МАРТ', 'АПРЕЛЬ', 'МАЙ', 'ИЮНЬ', 'ИЮЛЬ', 'АВГУСТ', 'СЕНТЯБРЬ', 'ОКТЯБРЬ', 'НОЯБРЬ', 'ДЕКАБРЬ']
@@ -83,7 +83,6 @@ export default function MobileProfile() {
   const [saving, setSaving] = useState(false)
   const [open, setOpen] = useState(null)        // раскрытый KPI
   const [allClients, setAllClients] = useState(false)
-  const [allTasks, setAllTasks] = useState(false)
 
   const today = base?.today
   const me = base?.employees.find(e => e.id === empId) || null
@@ -106,7 +105,6 @@ export default function MobileProfile() {
   const alarm = gaps.filter(g => g.needs)
   const soon = gaps.filter(g => g.planned)
 
-  const tasks = useMemo(() => (base && empId ? openTasks(base.tasks, empId, today) : []), [base, empId, today])
   const shoots = useMemo(
     () => (base ? upcomingShoots(base.shoots, empId, today, { all: seeAll }) : []),
     [base, empId, today, seeAll],
@@ -380,46 +378,6 @@ export default function MobileProfile() {
             </div>
           )}
         </Card>
-      )}
-
-      {/* Задачи */}
-      {empId && (
-        <div>
-          <SectionTitle
-            action={can('tasks') ? 'ДОСКА →' : null}
-            onAction={() => navigate('/tasks')}
-          >
-            ЗАДАЧИ · {tasks.length}
-          </SectionTitle>
-          <List>
-            {tasks.length === 0 && <Empty>Открытых задач нет</Empty>}
-            {(allTasks ? tasks : tasks.slice(0, COLLAPSED_TASKS)).map((t, i) => (
-              <div key={t.id} style={{ ...rowStyle(i === 0), gap: 11 }}>
-                <Dot color={t.client?.color} />
-                <span style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: 'block', font: `600 13.5px ${SANS}`, color: T.text, ...ellipsis }}>{t.title}</span>
-                  {t.client?.name && (
-                    <span style={{ display: 'block', marginTop: 2, color: T.muted, ...mono(500, 9.5, '.08em') }}>
-                      {t.client.name.toUpperCase()}
-                    </span>
-                  )}
-                </span>
-                <span style={{ flex: 'none', color: t.overdue ? T.hot : T.muted, ...mono(t.overdue ? 700 : 500, 10, '.04em') }}>
-                  {!t.deadline
-                    ? 'БЕЗ СРОКА'
-                    : t.overdue
-                      ? `ПРОСРОЧЕНО ${daysBetween(t.deadline, today)} ДН.`
-                      : t.deadline === today ? 'СЕГОДНЯ' : `ДО ${dm(t.deadline)}`}
-                </span>
-              </div>
-            ))}
-            {tasks.length > COLLAPSED_TASKS && (
-              <MoreButton onClick={() => setAllTasks(v => !v)}>
-                {allTasks ? 'СВЕРНУТЬ' : `ЕЩЁ ${tasks.length - COLLAPSED_TASKS}`}
-              </MoreButton>
-            )}
-          </List>
-        </div>
       )}
 
       {/* Съёмки */}
@@ -770,8 +728,6 @@ function Settings({ navigate, can, isAdmin }) {
 
   const rows = [
     { label: 'Клиенты и цвета', value: '→', to: '/clients', show: can('clients') },
-    { label: 'Задачи', value: '→', to: '/tasks', show: can('tasks') },
-    { label: 'Календарь', value: '→', to: '/calendar', show: can('calendar') },
     { label: 'Настройки', value: '→', to: '/settings', show: isAdmin },
   ].filter(r => r.show)
 

@@ -60,14 +60,9 @@ const shootLine = s => '• ' + [
  * нет» читается хуже, чем короткая. Если пуст весь день, возвращается пустая
  * строка — api/telegram.js такое сообщение не отправляет.
  */
-export function digestText({ date, shoots = [], tasks = [], recurring = [], posts = [] }) {
+export function digestText({ date, shoots = [], recurring = [], posts = [] }) {
   const body = join([
     block('Съёмки', shoots.map(shootLine)),
-    block('Задачи на сегодня', tasks.map(t => '• ' + [
-      esc(t.title),
-      esc(t.assignee?.name || ''),
-      t.client?.name ? `<i>${esc(t.client.name)}</i>` : '',
-    ].filter(Boolean).join(' · '))),
     block('По плану дня', recurring.map(r => `• ${r.at} — ${esc(r.title)}`)),
     block('Выкладка сегодня', posts.map(p => '• ' + [
       esc(p.client?.name || ''),

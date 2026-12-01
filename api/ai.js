@@ -1,4 +1,4 @@
-// Сценарист: чат с моделью, знающей контекст конкретного клиента.
+// ИИ приложения: Сценарист, разбор таргета, разбор KPI.
 //
 // Ключ Anthropic живёт здесь и только здесь — в браузерный бандл он не попадает
 // ни при каких условиях. Это тот же урок, что с токеном Meta: любая переменная
@@ -9,7 +9,6 @@
 // в таймаут функции.
 
 import Anthropic from '@anthropic-ai/sdk'
-import { ASK_TOOL, renderAsk, validAsk } from '../server/askTool.js'
 import { renderBrief } from '../server/briefFields.js'
 import { isStaff, isAdmin } from '../server/authz.js'
 import { TARGET_SYSTEM, renderTargetData } from '../server/targetPrompt.js'
@@ -29,24 +28,6 @@ const PRICE = { input: 5, output: 25, cacheRead: 0.5 }
 // Потолок реплик в час на человека. Не про экономию — про защиту от цикла,
 // в котором интерфейс шлёт запрос сам себе.
 const HOURLY_LIMIT = 80
-
-// Инструкция разделена надвое.
-//
-// CORE зашит в код и не редактируется: он держит механику. Стоит убрать из
-// него описание инструмента ask, и уточняющие вопросы перестанут приходить
-// кнопками, а разбираться, почему сломалось, будет некому.
-//
-// STYLE редактируется владельцем в Настройках. Это формат сценария и правила
-// письма, то есть ровно то, что меняется по ходу работы и не должно требовать
-// выкладки новой версии.
-const SYSTEM_CORE = `Ты сценарист SMM-агентства 1M.AGENCY (Казахстан). Пишешь для Instagram: reels, карусели, посты, сторис.
-
-ПЕРВАЯ РЕПЛИКА В НОВОЙ ЗАДАЧЕ
-Начинай с уточняющих вопросов, и задавай их только вызовом инструмента ask. Текстом вопросы не пиши никогда: приложение рисует по вызову кнопки, а текст человеку пришлось бы перепечатывать.
-Спрашивай о том, что нельзя вывести из брифа: длительность, цель, кто в кадре, язык, какой продукт из ассортимента.
-Вместе с вызовом инструмента ничего не пиши. Никакого сценария авансом.
-Исключение: если в запросе уже названы формат, длительность и цель, вопросы пропусти и сразу пиши сценарий.
-Дальше в этой же переписке вопросы больше не задавай, если тебя не просят что-то поменять.`
 
 // Правила письма, которые правит владелец в Настройках.
 //
@@ -76,14 +57,6 @@ async function sbGet(url, headers) {
   const res = await fetch(url, { headers })
   if (!res.ok) return null
   return res.json()
-}
-
-async function sbInsert(supabaseUrl, table, headers, row) {
-  return fetch(`${supabaseUrl}/rest/v1/${table}`, {
-    method: 'POST',
-    headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-    body: JSON.stringify(row),
-  })
 }
 
 /* ─────────────────────── Общее для всех действий ──────────────────────── */
@@ -471,153 +444,7 @@ export default async function handler(req, res) {
     return
   }
 
-  const { chatId, clientId, history, text } = req.body || {}
-
-  // Браузер может держать сборку, выпущенную до этой функции: страницу не
-  // перезагружали с прошлого деплоя. Прежний формат запроса узнаём по полю
-  // messages и говорим об этом прямо. Принимать старый формат нельзя — та
-  // сборка сохраняла реплики сама, и вместе с серверной записью получились
-  // бы дубликаты.
-  if (typeof text !== 'string' && Array.isArray(req.body?.messages)) {
-    return res.status(409).json({
-      error: 'Открыта устаревшая версия приложения. Обновите страницу и повторите. Вопрос сохранён в поле ввода.',
-    })
-  }
-
-  if (!chatId) return res.status(400).json({ error: 'Чат не выбран' })
-  if (typeof text !== 'string' || !text.trim()) {
-    return res.status(400).json({ error: 'Вопрос пустой' })
-  }
-  const messages = [...(Array.isArray(history) ? history : []), { role: 'user', content: text }]
-
-  // Вопрос сохраняем до обращения к модели: даже если ответ не придёт,
-  // он останется в переписке и его не придётся печатать заново.
-  await sbInsert(supabaseUrl, 'ai_messages', sb, {
-    chat_id: chatId, role: 'user', content: text, author_id: user.id,
-  }).catch(() => {})
-
-  const promptRows = await sbGet(
-    `${supabaseUrl}/rest/v1/app_settings?select=value&key=eq.ai_script_prompt`,
-    sb,
-  )
-  // Пустое значение и отсутствие таблицы одинаково возвращают нас ко
-  // встроенному шаблону: инструкция без формата дала бы сценарии без формата.
-  const custom = typeof promptRows?.[0]?.value === 'string' ? promptRows[0].value.trim() : ''
-  const SYSTEM = SYSTEM_CORE + '\n\n' + (custom || SYSTEM_STYLE_DEFAULT)
-
-  /* Контекст клиента */
-  let context = ''
-  let client = null
-  if (clientId) {
-    const rows = await sbGet(
-      `${supabaseUrl}/rest/v1/clients?select=id,name,brief,brief_data,total_posts,published_posts,instagram_account_id&id=eq.${encodeURIComponent(clientId)}`,
-      sb,
-    )
-    client = rows?.[0] || null
-  }
-
-  if (client) {
-    const planRows = await sbGet(
-      `${supabaseUrl}/rest/v1/posts?select=title,publish_date&client_id=eq.${encodeURIComponent(clientId)}&order=publish_date.desc&limit=15`,
-      sb,
-    )
-
-    // Слепок Instagram живёт сутки. Читаем сохранённый, а если протух —
-    // собираем заново и кладём обратно в строку чата.
-    let ig = null
-    if (chatId) {
-      const chatRows = await sbGet(
-        `${supabaseUrl}/rest/v1/ai_chats?select=ig_context,ig_context_at&id=eq.${encodeURIComponent(chatId)}`,
-        sb,
-      )
-      const chat = chatRows?.[0]
-      const fresh = chat?.ig_context_at && Date.now() - Date.parse(chat.ig_context_at) < 86_400_000
-      if (fresh) ig = chat.ig_context
-    }
-
-    if (!ig && client.instagram_account_id) {
-      ig = await fetchIgContext(client.instagram_account_id, metaToken)
-      if (ig && chatId) {
-        await fetch(`${supabaseUrl}/rest/v1/ai_chats?id=eq.${encodeURIComponent(chatId)}`, {
-          method: 'PATCH',
-          headers: { ...sb, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-          body: JSON.stringify({ ig_context: ig, ig_context_at: new Date().toISOString() }),
-        }).catch(() => {})
-      }
-    }
-
-    context = renderContext(client, planRows, ig)
-  }
-
-  /* Поток */
-  startStream(res)
-  const send = obj => res.write(`data: ${JSON.stringify(obj)}\n\n`)
-
-  try {
-    const anthropic = new Anthropic({ apiKey })
-
-    // Инструкция и контекст клиента идут отдельными блоками, и кэш ставится на
-    // последний: они не меняются в течение всей переписки, поэтому со второй
-    // реплики этот кусок читается из кэша вдесятеро дешевле.
-    const system = [
-      { type: 'text', text: SYSTEM },
-      ...(context ? [{ type: 'text', text: context, cache_control: { type: 'ephemeral' } }] : []),
-    ]
-
-    const trimmed = messages
-      .filter(m => (m.role === 'user' || m.role === 'assistant') && m.content?.trim())
-      .slice(-24)
-      .map(m => ({ role: m.role, content: m.content }))
-
-    const stream = anthropic.messages.stream({
-      model: MODEL,
-      max_tokens: 8000,
-      output_config: { effort: 'medium' },
-      tools: [ASK_TOOL],
-      system,
-      messages: trimmed,
-    })
-
-    stream.on('text', t => send({ t }))
-
-    const final = await stream.finalMessage()
-
-    // Ответ пишем здесь, а не в браузере: это единственное место, которое
-    // доживает до конца генерации при любом поведении человека.
-    const spoken = (final.content || [])
-      .filter(b => b.type === 'text')
-      .map(b => b.text)
-      .join('')
-
-    const askBlock = (final.content || []).find(b => b.type === 'tool_use' && b.name === 'ask')
-    const ask = askBlock ? validAsk(askBlock.input) : null
-
-    // Когда модель спрашивает, вопросы и есть содержание реплики. В content
-    // они кладутся текстом: кнопки живут в интерфейсе, а история для модели и
-    // старые сборки приложения должны читаться и без них.
-    const answer = ask
-      ? [spoken.trim(), renderAsk(ask)].filter(Boolean).join('\n\n')
-      : spoken
-
-    if (answer.trim()) {
-      await sbInsert(supabaseUrl, 'ai_messages', sb, {
-        chat_id: chatId, role: 'assistant', content: answer, author_id: null,
-        meta: ask ? { ask } : null,
-      }).catch(() => {})
-      fetch(`${supabaseUrl}/rest/v1/ai_chats?id=eq.${encodeURIComponent(chatId)}`, {
-        method: 'PATCH',
-        headers: { ...sb, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-        body: JSON.stringify({ updated_at: new Date().toISOString() }),
-      }).catch(() => {})
-    }
-
-    const cost = logUsage({ supabaseUrl, sb, user, kind: 'chat', clientId: clientId || null, usage: final.usage })
-
-    send({ done: true, cost, ask })
-    res.end()
-  } catch (e) {
-    console.error('ai chat:', e)
-    send({ error: describeError(e) })
-    res.end()
-  }
+  // Первая версия Сценариста (свободный чат) убрана 02.12.2026: её место
+  // занял сценарий по форме (action: 'script').
+  return res.status(400).json({ error: 'Неизвестное действие' })
 }

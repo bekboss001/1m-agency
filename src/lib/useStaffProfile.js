@@ -1,4 +1,4 @@
-// Данные профиля сотрудника: клиенты, команда, съёмки, задачи и всё, из чего
+// Данные профиля сотрудника: клиенты, команда, съёмки и всё, из чего
 // считается KPI месяца.
 //
 // Грузится сразу по всему агентству, а не по одному человеку: владелец видит
@@ -6,7 +6,7 @@
 // объёмом, только медленнее. Считает staffKpi.js.
 //
 // Данные месяца грузятся отдельно от остального: при листании месяцев
-// меняются только они, а клиенты, съёмки и задачи остаются прежними.
+// меняются только они, а клиенты и съёмки остаются прежними.
 
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from './supabase'
@@ -23,7 +23,7 @@ export function useStaffProfile(month) {
 
   const loadBase = useCallback(async () => {
     const day = todayIso()
-    const [cRes, eRes, sRes, tRes] = await Promise.all([
+    const [cRes, eRes, sRes] = await Promise.all([
       supabase.from('clients')
         .select(`id, number, name, color, package, smm_id, operator_id, instagram_account_id, ${PLAN_COLUMNS}`)
         .eq('is_active', true).order('number'),
@@ -35,9 +35,6 @@ export function useStaffProfile(month) {
         .gte('shoot_date', addDaysIso(day, -SHOOT_LOOKBACK_DAYS))
         .lte('shoot_date', addDaysIso(day, SHOOTS_AHEAD_DAYS))
         .neq('status', 'cancelled'),
-      supabase.from('tasks')
-        .select('id, title, status, priority, deadline, assignee_id, client:client_id(name, color)')
-        .neq('status', 'done'),
     ])
 
     const clients = cRes.data || []
@@ -57,7 +54,6 @@ export function useStaffProfile(month) {
       clients,
       employees: eRes.data || [],
       shoots: sRes.data || [],
-      tasks: tRes.data || [],
       firstMedia: Object.fromEntries(firstRows.filter(([, d]) => d)),
     })
   }, [])

@@ -139,35 +139,6 @@ export async function loadTodayTasks(supabase, profile, userId) {
     }
   }
 
-  // --- 3. Задачи из доски с дедлайном на сегодня ---
-  // Задача попадает на главную только к своему исполнителю — админ здесь не
-  // исключение: главная это личный список дел, а общий обзор живёт на доске.
-  // Закрытые не показываем: доска для того и нужна, чтобы сделанное уходило.
-  const tq = !isClient && profile?.employee_id
-    ? supabase
-        .from('tasks')
-        .select('id, title, status, priority, deadline, client:client_id(name, color), assignee_id')
-        .eq('deadline', date)
-        .eq('assignee_id', profile.employee_id)
-        .neq('status', 'done')
-    : null
-
-  if (tq) {
-    const { data } = await tq
-    for (const t of data || []) {
-      tasks.push({
-        id: `task:${t.id}`,
-        kind: 'task',
-        taskId: t.id,
-        title: t.title,
-        meta: ['ЗАДАЧА', t.client?.name?.toUpperCase()].filter(Boolean).join(' · '),
-        time: '23:57',
-        dot: t.client?.color || '#8B7BFF',
-        done: false,
-      })
-    }
-  }
-
   return tasks.sort((a, b) => a.time.localeCompare(b.time))
 }
 
@@ -181,15 +152,6 @@ function dateStrPlus(n) {
 // Переключает отметку. Возвращает новое значение done.
 export async function toggleTask(supabase, task, userId) {
   const next = !task.done
-
-  if (task.kind === 'task') {
-    const { error } = await supabase
-      .from('tasks')
-      .update({ status: next ? 'done' : 'new' })
-      .eq('id', task.taskId)
-    if (error) throw error
-    return next
-  }
 
   if (task.kind === 'shoot') {
     // Съёмка возвращается в «подтверждено», а не в «план»: раз она стояла на

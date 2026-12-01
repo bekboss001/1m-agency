@@ -255,14 +255,6 @@ const rank = g => (g.needs ? 1e6 : g.planned ? 1e5 : 0) + (g.gap === null ? 9999
 
 /* ── Задачи и съёмки впереди ────────────────────────────────────────────── */
 
-/** Открытые задачи человека: сначала просроченные, без срока — в конце. */
-export function openTasks(tasks = [], emp, today) {
-  return tasks
-    .filter(t => t.assignee_id === emp && t.status !== 'done')
-    .map(t => ({ ...t, overdue: Boolean(t.deadline) && t.deadline < today }))
-    .sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999'))
-}
-
 /**
  * Съёмки впереди, где человек оператор или SMM. all — все съёмки агентства:
  * так видит свой профиль владелец.

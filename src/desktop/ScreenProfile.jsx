@@ -16,7 +16,7 @@ import { nowAstana, parseYmd } from '../lib/tz'
 import { planStateRow } from '../lib/postPlan'
 import { duties, dutyLabel, packageLabel } from '../lib/packages'
 import {
-  staffKpi, shootGaps, openTasks, upcomingShoots, monthBounds, daysBetween, grade,
+  staffKpi, shootGaps, upcomingShoots, monthBounds, grade,
   SHOOT_GAP_DAYS, SHOOT_LOOKBACK_DAYS,
 } from '../lib/staffKpi'
 import { useStaffProfile } from '../lib/useStaffProfile'
@@ -94,7 +94,6 @@ export default function ScreenProfile() {
   const gapOf = useMemo(() => new Map(gaps.map(g => [g.client.id, g])), [gaps])
   const alarm = gaps.filter(g => g.needs)
 
-  const tasks = useMemo(() => (base && empId ? openTasks(base.tasks, empId, today) : []), [base, empId, today])
   const shoots = useMemo(
     () => (base ? upcomingShoots(base.shoots, empId, today, { all: seeAll }) : []),
     [base, empId, today, seeAll],
@@ -111,7 +110,6 @@ export default function ScreenProfile() {
           ...e,
           clients: list.length,
           needShoot: shootGaps({ clients: list, shoots: base.shoots, today }).filter(g => g.needs).length,
-          overdue: openTasks(base.tasks, e.id, today).filter(t => t.overdue).length,
           kpi: staffKpi({ emp: e.id, clients: base.clients, month, today, firstMedia: base.firstMedia, ...monthData }),
         }
       })
@@ -348,7 +346,7 @@ export default function ScreenProfile() {
               <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: GROTESK }}>
                 <thead>
                   <tr>
-                    {['Сотрудник', 'Клиентов', 'Норма сторис', 'План постов', 'Выкладка в срок', 'Нужна съёмка', 'Просрочено задач'].map((h, i) => (
+                    {['Сотрудник', 'Клиентов', 'Норма сторис', 'План постов', 'Выкладка в срок', 'Нужна съёмка'].map((h, i) => (
                       <th key={h} style={{
                         textAlign: i === 0 ? 'left' : 'right', padding: '0 10px 10px', fontWeight: 500,
                         fontSize: 10.5, letterSpacing: '0.12em', color: D.mut2, textTransform: 'uppercase',
@@ -436,36 +434,6 @@ export default function ScreenProfile() {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {empId && (
-                <Panel title={`Задачи · ${tasks.length}`} action={can('tasks') ? { label: 'Доска →', onClick: () => navigate('/tasks') } : null}>
-                  {tasks.length === 0 ? (
-                    <div style={{ fontFamily: GROTESK, fontSize: 12.5, color: D.mut2 }}>Открытых задач нет.</div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column' }}>
-                      {tasks.slice(0, 10).map((t, i) => (
-                        <Row key={t.id} first={i === 0}>
-                          <Dot color={t.client?.color} />
-                          <span style={{ flex: 1, minWidth: 0 }}>
-                            <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: D.t2, ...ellipsis }}>{t.title}</span>
-                            {t.client?.name && <span style={{ display: 'block', fontSize: 11.5, color: D.mut2, marginTop: 2 }}>{t.client.name}</span>}
-                          </span>
-                          <span style={{ flex: 'none', fontSize: 12, fontWeight: t.overdue ? 700 : 500, color: t.overdue ? D.err : t.deadline === today ? D.warn : D.mut2 }}>
-                            {!t.deadline
-                              ? 'без срока'
-                              : t.overdue
-                                ? `просрочено ${daysBetween(t.deadline, today)} дн.`
-                                : t.deadline === today ? 'сегодня' : `до ${dm(t.deadline)}`}
-                          </span>
-                        </Row>
-                      ))}
-                      {tasks.length > 10 && (
-                        <div style={{ paddingTop: 10, fontFamily: GROTESK, fontSize: 12, color: D.mut2 }}>и ещё {tasks.length - 10} на доске</div>
-                      )}
-                    </div>
-                  )}
-                </Panel>
-              )}
-
               <Panel title="Съёмки · 2 недели" action={{ label: 'Расписание →', onClick: () => navigate('/shoots') }}>
                 {shoots.length === 0 ? (
                   <div style={{ fontFamily: GROTESK, fontSize: 12.5, color: D.mut2 }}>Съёмок в ближайшие две недели нет.</div>
@@ -726,7 +694,6 @@ function TeamRow({ e, onOpen }) {
       {pctCell(e.kpi.plan)}
       {pctCell(e.kpi.onTime)}
       <td style={{ ...cell, fontSize: 13, fontWeight: 700, color: e.needShoot ? D.err : D.off, ...NUM }}>{e.needShoot || '—'}</td>
-      <td style={{ ...cell, fontSize: 13, fontWeight: 700, color: e.overdue ? D.err : D.off, ...NUM }}>{e.overdue || '—'}</td>
     </tr>
   )
 }

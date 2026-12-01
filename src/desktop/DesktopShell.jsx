@@ -19,7 +19,6 @@ const TABS = [
   { to: '/content', label: 'Контент-план', page: 'content' },
   { to: '/shoots', label: 'Съёмки', page: 'shoots' },
   { to: '/target', label: 'Таргет', adminOnly: true },
-  { to: '/tasks', label: 'Задачи', page: 'tasks' },
   { to: '/settings', label: 'Настройки', adminOnly: true },
 ]
 

@@ -29,7 +29,6 @@ import { buildKpiMonthly, buildKpiReport } from '../server/kpiMonthly.js'
 const SHOOT_FIELDS = 'id,shoot_date,time_start,location,status,' +
   'client:client_id(name),operator:operator_id(name),smm:smm_id(name)'
 const POST_FIELDS = 'id,title,post_type,publish_date,status,client:client_id(name)'
-const TASK_FIELDS = 'id,title,assignee:assignee_id(name),client:client_id(name)'
 
 // Сколько лент Instagram опрашиваем разом. Клиентов десятки, запрос к Meta
 // один на клиента, а у функции есть предел времени: последовательно сводка
@@ -777,10 +776,9 @@ async function buildDigest(rest, date) {
   const tomorrow = addDays(date, 1)
   // Съёмки берём сразу за два дня: завтрашние в сводку не идут, но по ним
   // видно, наступит ли сегодня в 18:00 «согласовать съёмки на завтра».
-  const [shoots, tasks, posts] = await Promise.all([
+  const [shoots, posts] = await Promise.all([
     rest('GET', `shoots?select=${enc(SHOOT_FIELDS)}&shoot_date=gte.${date}&shoot_date=lte.${tomorrow}` +
       '&status=neq.cancelled&order=shoot_date,time_start'),
-    rest('GET', `tasks?select=${enc(TASK_FIELDS)}&deadline=eq.${date}&status=neq.done`),
     rest('GET', `posts?select=${enc(POST_FIELDS)}&publish_date=eq.${date}&order=client_id`),
   ])
   const dow = new Date(Date.parse(date + 'T00:00:00Z')).getUTCDay()
@@ -792,7 +790,7 @@ async function buildDigest(rest, date) {
     .filter(j => j.needs !== 'shoots_tomorrow' || hasShootsTomorrow)
     .map(j => ({ at: j.at, title: j.title }))
   return F.digestText({
-    date, tasks, posts, recurring,
+    date, posts, recurring,
     shoots: shoots.filter(s => s.shoot_date === date),
   })
 }
