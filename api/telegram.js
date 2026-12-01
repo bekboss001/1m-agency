@@ -24,7 +24,7 @@ import { pushTick } from '../server/push.js'
 import { isAdmin } from '../server/authz.js'
 import { chatHas, topicLabel } from '../src/lib/tgTopics.js'
 import { parseTargetArgs, buildTargetReport, reportMessages } from '../server/targetReport.js'
-import { buildKpiMonthly } from '../server/kpiMonthly.js'
+import { buildKpiMonthly, buildKpiReport } from '../server/kpiMonthly.js'
 
 const SHOOT_FIELDS = 'id,shoot_date,time_start,location,status,' +
   'client:client_id(name),operator:operator_id(name),smm:smm_id(name)'
@@ -48,6 +48,9 @@ const COMMANDS = {
   stories: 'stories', сторис: 'stories', сториз: 'stories',
   ask: 'ask', вопрос: 'ask',
   target: 'target', таргет: 'target', реклама: 'target',
+  // В меню бота (setMyCommands) и в /help её нет намеренно: оценки людей не
+  // для общего чата, команду знает только владелец.
+  kpi: 'kpi', кпи: 'kpi',
 }
 
 // Тема, к которой относится команда. Чат отвечает только на команды своих
@@ -59,6 +62,7 @@ const COMMAND_TOPIC = {
   posted: 'posts',
   stories: 'stories',
   target: 'target',
+  kpi: 'kpi',
 }
 
 // Какой тумблер в «Настройках» отвечает за какой вид рассылки.
@@ -293,13 +297,24 @@ async function handleMessage(msg, token, rest) {
   // туда, где их явно не включили, даже по прямой просьбе.
   const topic = COMMAND_TOPIC[cmd]
   const [chat] = await rest('GET', `telegram_chats?select=chat_id,topics,is_active&chat_id=eq.${chatId}`)
-  const allowed = cmd === 'target' ? Boolean(chat?.is_active) && chatHas(chat, topic) : chatHas(chat, topic)
+  // Таргет и KPI — только где тема включена явно, даже по прямой просьбе.
+  const explicit = cmd === 'target' || cmd === 'kpi'
+  const allowed = explicit ? Boolean(chat?.is_active) && chatHas(chat, topic) : chatHas(chat, topic)
   if (!allowed) {
     return sendMessage(token, chatId,
       `«${topicLabel(topic)}» в этом чате не включён. Владелец включает его в приложении: Настройки → Телеграм-бот.`)
   }
 
   if (cmd === 'target') return sendTarget(token, rest, chatId, arg)
+
+  if (cmd === 'kpi') {
+    // Сводка с выводами ИИ собирается несколько секунд.
+    await tg(token, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {})
+    const text = await buildKpiReport(rest, {
+      dateIso: astanaClock().date, arg, apiKey: (process.env.ANTHROPIC_API_KEY || '').trim(),
+    })
+    return sendMessage(token, chatId, text)
+  }
 
   const day = astanaClock().date
 
