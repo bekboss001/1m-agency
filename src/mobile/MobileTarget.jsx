@@ -9,7 +9,9 @@ import { supabase } from '../lib/supabase'
 import { ymd } from '../lib/tz'
 import { todayDate, addDays } from './todayTasks'
 import { streamAi } from '../lib/streamAi'
-import { extractAds, adsTotal, targetReportText } from '../lib/targetReport'
+import { targetReportText } from '../lib/targetReport'
+import { GOALS, mergeSummaries, goalMetrics, goalLine, goalResult, fmtNum, fmtMoney, fmtCompact } from '../lib/adGoals'
+import { loadAccounts, analysisPayload } from '../lib/targetAnalysis'
 import { sendToTelegram, chatsFor } from '../lib/telegramBot'
 import {
   T, SANS, OSW, MONO, mono, useToast, Toast, Sheet, SheetRow, ClientSelector, SectionTitle,
@@ -37,28 +39,7 @@ const QUICK_RANGES = [
   ['КВАРТАЛ', () => ({ since: ymd(addDays(todayDate(), -89)), until: ymd(todayDate()) })],
 ]
 
-const num = n => (n === null || n === undefined || isNaN(n) ? '—' : Math.round(n).toLocaleString('ru-RU'))
-const money = n => (n === null || n === undefined || isNaN(n) ? '—' : '$' + Math.round(n).toLocaleString('ru-RU'))
-const compact = n => (n >= 1000 ? (n / 1000).toFixed(1) + 'K' : String(Math.round(n)))
-
-const extract = extractAds
-
-// Цели кампаний Meta приходят машинными кодами.
-const OBJECTIVE = {
-  OUTCOME_ENGAGEMENT: 'Вовлечённость',
-  OUTCOME_LEADS: 'Лиды',
-  OUTCOME_SALES: 'Продажи',
-  OUTCOME_TRAFFIC: 'Трафик',
-  OUTCOME_AWARENESS: 'Узнаваемость',
-  OUTCOME_APP_PROMOTION: 'Продвижение приложения',
-  MESSAGES: 'Переписки',
-  LINK_CLICKS: 'Клики',
-  LEAD_GENERATION: 'Лиды',
-  CONVERSIONS: 'Конверсии',
-  POST_ENGAGEMENT: 'Вовлечённость',
-  REACH: 'Охват',
-  BRAND_AWARENESS: 'Узнаваемость',
-}
+const money = fmtMoney
 
 export default function MobileTarget() {
   const [toast, flash] = useToast()
@@ -75,7 +56,6 @@ export default function MobileTarget() {
   const [openRow, setOpenRow] = useState(null)
   const [exportOpen, setExportOpen] = useState(false)
   const [exportBody, setExportBody] = useState('')
-  const [exporting, setExporting] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [updatedAt, setUpdatedAt] = useState(null)
@@ -102,46 +82,16 @@ export default function MobileTarget() {
     setLoading(true)
     setError(null)
 
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) { setError('Сессия истекла — войдите заново'); setLoading(false); return }
-
     const wanted = targetClient === 'all' ? connected : connected.filter(c => c.id === targetClient)
-    // Кампании запрашиваем только для одного клиента: по всем кабинетам это
-    // пятнадцать лишних запросов, а показать их всё равно негде.
-    const single = targetClient !== 'all'
-
-    const results = await Promise.all(wanted.map(async c => {
-      try {
-        const res = await fetch('/api/meta-insights', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-          body: JSON.stringify({
-            accountId: c.meta_account_id,
-            ...windowBody,
-            withCampaigns: single,
-            withSeries: true,
-          }),
-        })
-        if (!res.ok) {
-          const body = await res.json().catch(() => ({}))
-          return { client: c, m: null, series: [], campaigns: [], error: body.error }
-        }
-        const data = await res.json()
-        return {
-          client: c,
-          m: extract(data.stats),
-          series: data.series || [],
-          campaigns: data.campaigns || [],
-        }
-      } catch {
-        return { client: c, m: null, series: [], campaigns: [] }
-      }
-    }))
+    // Кампании грузятся всегда, и по всем кабинетам тоже: без них не понять,
+    // на какие цели ушли деньги, а сводка «переписки на весь бюджет» врёт.
+    const { rows: results, error: fail } = await loadAccounts(wanted, windowBody)
+    if (fail) { setError(fail); setLoading(false); return }
 
     const firstError = results.find(r => r.error)?.error
-    if (firstError && results.every(r => !r.m)) setError(firstError)
+    if (firstError && results.every(r => !r.ads.m)) setError(firstError)
 
-    setRows(results.sort((a, b) => (b.m?.spend || 0) - (a.m?.spend || 0)))
+    setRows(results)
     setUpdatedAt(new Date())
     setLoading(false)
   }, [clients, windowBody, targetClient])
@@ -149,7 +99,10 @@ export default function MobileTarget() {
   useEffect(() => { load() }, [load])
 
   // Свод по выбранному срезу.
-  const total = useMemo(() => adsTotal(rows.map(r => r.m)), [rows])
+  const total = useMemo(() => ({
+    spend: rows.reduce((s, r) => s + (r.ads.m?.spend || 0), 0),
+    goals: mergeSummaries(rows.map(r => r.ads.goals)),
+  }), [rows])
 
   // Спарклайн: суммируем ряды по датам, чтобы «все клиенты» тоже были кривой,
   // а не набором столбиков из ниоткуда.
@@ -169,7 +122,7 @@ export default function MobileTarget() {
     return Math.round(((last - prev) / prev) * 100)
   }, [series])
 
-  const maxSpend = Math.max(...rows.map(r => r.m?.spend || 0), 1)
+  const maxSpend = Math.max(...rows.map(r => r.ads.m?.spend || 0), 1)
   const maxBar = Math.max(...series, 1)
   const active = clients.find(c => c.id === targetClient)
   const dmy = s => (s ? s.slice(8, 10) + '.' + s.slice(5, 7) : '')
@@ -177,45 +130,18 @@ export default function MobileTarget() {
     ? `${dmy(range.since)} — ${dmy(range.until)}`
     : PERIODS.find(p => p[0] === period)?.[1] || ''
 
-  // Экспорт разворачивает статистику по рекламным кампаниям. Кампании для всех
-  // кабинетов сразу на экране не грузятся (это пятнадцать лишних запросов на
-  // каждое переключение периода), поэтому здесь они догружаются по нажатию.
-  // Разбор идёт по тем же числам, что уже на экране: в Meta второй раз не
-  // ходим. Расхождение между тем, что человек видит, и тем, что разбирает
-  // модель, было бы хуже лишнего запроса.
+  // Разбор идёт по тем же числам, что уже на экране: текущий период в Meta
+  // второй раз не запрашивается, догружается только прошлый, для сравнения.
   async function analyze() {
     if (analyzing || rows.length === 0) return
     setAnalyzing(true)
     setAnalysisOpen(true)
     setAnalysis('')
 
-    const payload = {
-      action: 'analyze',
-      period: periodLabel,
+    const payload = await analysisPayload({
+      rows, windowBody, periodLabel,
       scope: targetClient === 'all' ? 'все кабинеты' : (active?.name || ''),
-      series,
-      rows: rows.filter(r => r.m).map(r => ({
-        name: r.client.name,
-        spend: r.m.spend,
-        reach: r.m.reach,
-        clicks: r.m.clicks,
-        ctr: r.m.ctr,
-        messaging: r.m.messaging,
-        cpm: r.m.cpm,
-        // Кампании грузятся только при выбранном клиенте, и только там они
-        // осмысленны: по пятнадцати кабинетам это каша, а не разбор.
-        campaigns: (r.campaigns || [])
-          .map(c => ({ name: c.name, m: extract(c.insights?.data?.[0]) }))
-          .filter(x => x.m && (x.m.spend > 0 || x.m.impressions > 0))
-          .sort((a, b) => b.m.spend - a.m.spend)
-          .slice(0, 15)
-          .map(x => ({
-            name: x.name,
-            spend: x.m.spend, reach: x.m.reach, ctr: x.m.ctr,
-            messaging: x.m.messaging, cpm: x.m.cpm,
-          })),
-      })),
-    }
+    })
 
     const { text, error } = await streamAi(payload, partial => setAnalysis(partial))
     setAnalyzing(false)
@@ -223,38 +149,14 @@ export default function MobileTarget() {
     else if (!text.trim()) setAnalysis('Модель вернула пустой ответ. Попробуйте ещё раз.')
   }
 
-  async function exportText() {
-    setExporting(true)
+  // Кампании уже загружены вместе со списком, догружать для выгрузки нечего.
+  function exportText() {
     setExportOpen(true)
-    setExportBody('')
-
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) { setExporting(false); setExportBody('Сессия истекла — войдите заново.'); return }
-
-    const targets = rows.filter(r => r.client.meta_account_id)
-
-    const withCamps = await Promise.all(targets.map(async r => {
-      if (r.campaigns?.length) return r
-      try {
-        const res = await fetch('/api/meta-insights', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-          body: JSON.stringify({ accountId: r.client.meta_account_id, ...windowBody, withSeries: false }),
-        })
-        if (!res.ok) return r
-        const data = await res.json()
-        return { ...r, campaigns: data.campaigns || [] }
-      } catch {
-        return r
-      }
-    }))
-
     setExportBody(targetReportText({
-      rows: withCamps.map(r => ({ name: r.client.name, m: r.m, campaigns: r.campaigns })),
+      rows: rows.map(r => ({ name: r.client.name, stats: r.stats, campaigns: r.campaigns, error: r.error })),
       periodLabel,
       dateLabel: new Date().toLocaleDateString('ru-RU'),
     }))
-    setExporting(false)
   }
 
   function copyExport() {
@@ -372,22 +274,15 @@ export default function MobileTarget() {
             </div>
           )}
 
-          {/* Сетка 2×2, а не четыре колонки в ряд: на 390px подписи вроде
-              «ЦЕНА ПЕРЕПИСКИ» в одну строку не помещаются и наезжают друг на друга. */}
-          <div style={{
-            display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px 12px',
-            borderTop: `1px solid ${T.hair}`, paddingTop: 14,
-          }}>
-            {[
-              ['ОХВАТ', compact(total.reach)],
-              ['КЛИКИ', compact(total.clicks)],
-              ['ПЕРЕПИСКИ', num(total.messaging)],
-              ['ЦЕНА ПЕРЕПИСКИ', total.cpm ? '$' + total.cpm.toFixed(2) : '—'],
-            ].map(([label, value]) => (
-              <div key={label} style={{ minWidth: 0 }}>
-                <div style={{ font: `700 18px ${OSW}`, color: T.text }}>{loading ? '·' : value}</div>
-                <div style={{ marginTop: 2, color: T.muted, ...mono(500, 9, '.1em') }}>{label}</div>
-              </div>
+          {/* По целям: у каждой свой результат и своя цена. Переписки на весь
+              бюджет, как раньше, считали и деньги трафика с охватом. */}
+          <div style={{ borderTop: `1px solid ${T.hair}`, paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {loading ? (
+              <span style={{ color: T.muted, ...mono(500, 10, '.08em') }}>·</span>
+            ) : total.goals.length === 0 ? (
+              <span style={{ color: T.muted, font: `400 12px ${SANS}` }}>За период кампаний не было.</span>
+            ) : total.goals.map(({ goal, m, count }) => (
+              <GoalSummaryRow key={goal} goal={goal} m={m} count={count} share={total.spend ? m.spend / total.spend : 0} />
             ))}
           </div>
         </div>
@@ -424,7 +319,8 @@ export default function MobileTarget() {
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {rows.map(({ client: c, m }) => {
+              {rows.map(({ client: c, ads, error: rowError }) => {
+                const m = ads.m
                 const open = openRow === c.id
                 return (
                   <button
@@ -452,32 +348,24 @@ export default function MobileTarget() {
                       }} />
                     </span>
 
-                    <span style={{ color: T.muted, ...mono(500, 10.5, '.08em') }}>
-                      {m
-                        ? `${num(m.messaging)} ПЕРЕПИСОК · ПО ${m.cpm ? '$' + m.cpm.toFixed(2) : '—'}`
-                        : 'ДАННЫЕ НЕДОСТУПНЫ'}
+                    <span style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                      {!m ? (
+                        <span style={{ color: T.muted, ...mono(500, 10.5, '.08em') }}>{rowError ? rowError.toUpperCase() : 'ДАННЫЕ НЕДОСТУПНЫ'}</span>
+                      ) : ads.goals.length === 0 ? (
+                        <span style={{ color: T.muted, ...mono(500, 10.5, '.08em') }}>НЕТ КАМПАНИЙ ЗА ПЕРИОД</span>
+                      ) : ads.goals.map(({ goal, m: gm }) => (
+                        <span key={goal} style={{ color: T.muted, ...mono(500, 10.5, '.06em') }}>
+                          <span style={{ color: T.text2 }}>{GOALS[goal].label.toUpperCase()}</span> · {goalLine(goal, gm).toUpperCase()}
+                        </span>
+                      ))}
                     </span>
 
-                    {open && m && (
-                      <div style={{
-                        display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px 10px',
-                        borderTop: `1px solid ${T.hair}`, paddingTop: 11,
-                      }}>
-                        {[
-                          ['ОХВАТ', compact(m.reach)],
-                          ['КЛИКИ', compact(m.clicks)],
-                          ['ПЕРЕПИСКИ', num(m.messaging)],
-                          ['ЦЕНА ПЕРЕПИСКИ', m.cpm ? '$' + m.cpm.toFixed(2) : '—'],
-                          ['ЦЕНА ЛИДА', m.cpl ? '$' + m.cpl.toFixed(2) : '—'],
-                          ['CPC', m.clicks ? '$' + (m.spend / m.clicks).toFixed(2) : '—'],
-                        ].map(([label, value]) => (
-                          <div key={label} style={{ minWidth: 0 }}>
-                            <div style={{ font: `700 15px ${OSW}` }}>{value}</div>
-                            <div style={{ marginTop: 2, color: T.muted, ...mono(500, 8.5, '.08em') }}>{label}</div>
-                          </div>
-                        ))}
+                    {open && m && ads.goals.map(({ goal, m: gm }) => (
+                      <div key={goal} style={{ borderTop: `1px solid ${T.hair}`, paddingTop: 11 }}>
+                        <div style={{ color: T.muted, marginBottom: 8, ...mono(600, 9, '.12em') }}>{GOALS[goal].label.toUpperCase()}</div>
+                        <MetricGrid items={goalMetrics(goal, gm).slice(0, 6)} />
                       </div>
-                    )}
+                    ))}
                   </button>
                 )
               })}
@@ -490,25 +378,24 @@ export default function MobileTarget() {
         {targetClient !== 'all' && !loading && (
           <div>
             {(() => {
-              const camps = rows[0]?.campaigns || []
+              // Только кампании, которые крутились за период: остальные
+              // показывали бы пустые карточки.
+              const camps = rows[0]?.ads.camps || []
               const running = camps.filter(c => c.status === 'ACTIVE')
               return (
                 <>
                   <SectionTitle>
-                    {`КАМПАНИИ · ${running.length} АКТИВНЫХ ИЗ ${camps.length}`}
+                    {`КАМПАНИИ ЗА ПЕРИОД · ${camps.length} · АКТИВНЫХ ${running.length}`}
                   </SectionTitle>
                   {camps.length === 0 ? (
                     <div style={{ color: T.muted, font: `400 12px ${SANS}` }}>
-                      В этом кабинете кампаний за выбранный период нет.
+                      За выбранный период кампании не крутились.
                     </div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                       {camps
-                        .slice()
-                        .sort((a, b) => (b.status === 'ACTIVE' ? 1 : 0) - (a.status === 'ACTIVE' ? 1 : 0))
                         .map(c => {
-                          const st = c.insights?.data?.[0]
-                          const cm = st ? extract(st) : null
+                          const cm = c.m
                           const on = c.status === 'ACTIVE'
                           return (
                             <div key={c.id || c.name} style={{
@@ -530,22 +417,12 @@ export default function MobileTarget() {
                               </div>
 
                               <span style={{ color: T.muted, ...mono(500, 10, '.08em') }}>
-                                ЦЕЛЬ: {(OBJECTIVE[c.objective] || c.objective || '—').toUpperCase()}
+                                ЦЕЛЬ: {GOALS[c.goal].label.toUpperCase()}
                               </span>
 
                               {cm && (
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px 10px', borderTop: `1px solid ${T.hair}`, paddingTop: 10 }}>
-                                  {[
-                                    ['ПОТРАЧЕНО', money(cm.spend)],
-                                    ['ОХВАТ', compact(cm.reach)],
-                                    ['ПЕРЕПИСКИ', num(cm.messaging)],
-                                    ['ЦЕНА ПЕРЕПИСКИ', cm.cpm ? '$' + cm.cpm.toFixed(2) : '—'],
-                                  ].map(([label, value]) => (
-                                    <div key={label} style={{ minWidth: 0 }}>
-                                      <div style={{ font: `700 15px ${OSW}`, color: T.text }}>{value}</div>
-                                      <div style={{ marginTop: 2, color: T.muted, ...mono(500, 8.5, '.08em') }}>{label}</div>
-                                    </div>
-                                  ))}
+                                <div style={{ borderTop: `1px solid ${T.hair}`, paddingTop: 10 }}>
+                                  <MetricGrid items={goalMetrics(c.goal, cm).slice(0, 6)} />
                                 </div>
                               )}
                             </div>
@@ -665,16 +542,17 @@ export default function MobileTarget() {
             СКОПИРОВАТЬ
           </button>
         )}
+
+        {/* Разбор отправляется туда же, куда выгрузка: в чаты с включённым «Таргетом». */}
+        {analysis && !analyzing && (
+          <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <TgSend body={analysis} flash={flash} />
+          </div>
+        )}
       </Sheet>
 
       <Sheet open={exportOpen} title="Выгрузка" onClose={() => setExportOpen(false)}>
-        {exporting ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '20px 0' }}>
-            <div className="spinner" style={{ width: 22, height: 22 }} />
-            <span style={{ color: T.muted, ...mono(500, 11, '.08em') }}>СОБИРАЕМ КАМПАНИИ…</span>
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <pre style={{
               margin: 0, padding: 14, borderRadius: 12, maxHeight: '46dvh', overflow: 'auto',
               background: T.surface2, border: `1px solid ${T.hair}`, color: T.text,
@@ -692,8 +570,7 @@ export default function MobileTarget() {
               СКОПИРОВАТЬ
             </button>
             {exportOpen && exportBody && <TgSend body={exportBody} flash={flash} />}
-          </div>
-        )}
+        </div>
       </Sheet>
 
       <Sheet open={picker} title="Клиент в таргете" onClose={() => setPicker(false)}>
@@ -755,4 +632,42 @@ function TgSend({ body, flash }) {
       {sending === c.chat_id ? 'ОТПРАВЛЯЕМ…' : `В TELEGRAM · ${(c.title || '').toUpperCase()}`}
     </button>
   ))
+}
+
+// Строка цели в сводке: название, главный результат крупно, цена справа,
+// под ней тонкая полоска доли расхода.
+function GoalSummaryRow({ goal, m, count, share }) {
+  const g = GOALS[goal]
+  const { value, cost } = goalResult(goal, m)
+  const big = goal === 'other' ? fmtMoney(m.spend) : goal === 'reach' ? fmtCompact(value) : fmtNum(value)
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+        <span style={{ flex: 1, minWidth: 0, color: T.muted, ...mono(500, 9.5, '.1em') }}>
+          {g.label.toUpperCase()}{count ? ` · ${count}` : ''}
+        </span>
+        <span style={{ font: `700 18px ${OSW}`, color: T.text }}>{big}</span>
+        <span style={{ minWidth: 92, textAlign: 'right', color: goal === 'other' ? T.muted : T.accentText, ...mono(600, 11, '.02em') }}>
+          {goal === 'other' ? '' : goal === 'reach' ? `CPM ${fmtMoney(cost)}` : cost ? `по ${fmtMoney(cost)}` : 'нет'}
+        </span>
+      </div>
+      <span style={{ height: 3, borderRadius: 2, background: T.track, overflow: 'hidden' }}>
+        <span style={{ display: 'block', height: '100%', width: `${Math.round(share * 100)}%`, background: T.accent, opacity: 0.7 }} />
+      </span>
+      <span style={{ color: T.faint, ...mono(500, 9, '.06em') }}>{fmtMoney(m.spend)} · {Math.round(share * 100)}% БЮДЖЕТА</span>
+    </div>
+  )
+}
+
+function MetricGrid({ items }) {
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px 10px' }}>
+      {items.map(([label, value]) => (
+        <div key={label} style={{ minWidth: 0 }}>
+          <div style={{ font: `700 15px ${OSW}`, color: T.text }}>{value}</div>
+          <div style={{ marginTop: 2, color: T.muted, ...mono(500, 8.5, '.08em') }}>{label.toUpperCase()}</div>
+        </div>
+      ))}
+    </div>
+  )
 }

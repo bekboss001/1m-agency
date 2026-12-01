@@ -11,7 +11,10 @@ import { supabase } from '../lib/supabase'
 import { today, parseYmd } from '../lib/tz'
 import { D, ARCHIVO, GROTESK, NUM } from './tokens'
 import { Icon, Pill, LimeButton, Divider } from './ui'
-import { extractAds, adsTotal, targetReportText } from '../lib/targetReport'
+import { targetReportText } from '../lib/targetReport'
+import { GOALS, mergeSummaries, goalMetrics, goalLine, goalResult, fmtNum, fmtMoney, fmtCompact } from '../lib/adGoals'
+import { loadAccounts, analysisPayload } from '../lib/targetAnalysis'
+import { streamAi } from '../lib/streamAi'
 import { sendToTelegram, chatsFor } from '../lib/telegramBot'
 
 const PERIODS = [
@@ -22,19 +25,8 @@ const PERIODS = [
   ['this_month', 'Этот месяц'],
 ]
 
-const OBJECTIVE = {
-  OUTCOME_ENGAGEMENT: 'Вовлечённость', OUTCOME_LEADS: 'Лиды', OUTCOME_SALES: 'Продажи',
-  OUTCOME_TRAFFIC: 'Трафик', OUTCOME_AWARENESS: 'Узнаваемость', OUTCOME_APP_PROMOTION: 'Приложение',
-  MESSAGES: 'Переписки', LINK_CLICKS: 'Клики', LEAD_GENERATION: 'Лиды',
-  CONVERSIONS: 'Конверсии', POST_ENGAGEMENT: 'Вовлечённость', REACH: 'Охват', BRAND_AWARENESS: 'Узнаваемость',
-}
-
-const num = n => (n === null || n === undefined || isNaN(n) ? '—' : Math.round(n).toLocaleString('ru-RU'))
-const money = n => (n === null || n === undefined || isNaN(n) ? '—' : '$' + Math.round(n).toLocaleString('ru-RU'))
-const compact = n => (n >= 1000 ? (n / 1000).toFixed(1) + 'K' : String(Math.round(n)))
+const money = fmtMoney
 const dmy = s => (s ? s.slice(8, 10) + '.' + s.slice(5, 7) : '')
-
-const extract = extractAds
 
 function addDays(iso, n) {
   const d = parseYmd(iso)
@@ -57,7 +49,9 @@ export default function ScreenTarget() {
 
   const [exportOpen, setExportOpen] = useState(false)
   const [exportBody, setExportBody] = useState('')
-  const [exporting, setExporting] = useState(false)
+  const [analysisOpen, setAnalysisOpen] = useState(false)
+  const [analysis, setAnalysis] = useState('')
+  const [analyzing, setAnalyzing] = useState(false)
 
   useEffect(() => {
     supabase.from('clients').select('id, name, color, meta_account_id')
@@ -81,41 +75,25 @@ export default function ScreenTarget() {
     setLoading(true)
     setErr(null)
 
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) { setErr('Сессия истекла — войдите заново'); setLoading(false); return }
-
-    const single = client !== 'all'
-    const wanted = single ? connected.filter(c => c.id === client) : connected
-
-    const results = await Promise.all(wanted.map(async c => {
-      try {
-        const res = await fetch('/api/meta-insights', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-          body: JSON.stringify({ accountId: c.meta_account_id, ...windowBody, withCampaigns: single, withSeries: true }),
-        })
-        if (!res.ok) {
-          const body = await res.json().catch(() => ({}))
-          return { client: c, m: null, series: [], campaigns: [], error: body.error }
-        }
-        const data = await res.json()
-        return { client: c, m: extract(data.stats), series: data.series || [], campaigns: data.campaigns || [] }
-      } catch {
-        return { client: c, m: null, series: [], campaigns: [] }
-      }
-    }))
+    const wanted = client !== 'all' ? connected.filter(c => c.id === client) : connected
+    // Кампании грузятся всегда: без них не понять, на какие цели ушли деньги.
+    const { rows: results, error: fail } = await loadAccounts(wanted, windowBody)
+    if (fail) { setErr(fail); setLoading(false); return }
 
     const firstError = results.find(r => r.error)?.error
-    if (firstError && results.every(r => !r.m)) setErr(firstError)
+    if (firstError && results.every(r => !r.ads.m)) setErr(firstError)
 
-    setRows(results.sort((a, b) => (b.m?.spend || 0) - (a.m?.spend || 0)))
+    setRows(results)
     setUpdatedAt(new Date())
     setLoading(false)
   }, [clients, windowBody, client])
 
   useEffect(() => { load() }, [load])
 
-  const total = useMemo(() => adsTotal(rows.map(r => r.m)), [rows])
+  const total = useMemo(() => ({
+    spend: rows.reduce((s, r) => s + (r.ads.m?.spend || 0), 0),
+    goals: mergeSummaries(rows.map(r => r.ads.goals)),
+  }), [rows])
 
   const series = useMemo(() => {
     const by = new Map()
@@ -130,35 +108,35 @@ export default function ScreenTarget() {
     return Math.round(((last - prev) / prev) * 100)
   }, [series])
 
-  const maxSpend = Math.max(...rows.map(r => r.m?.spend || 0), 1)
+  const maxSpend = Math.max(...rows.map(r => r.ads.m?.spend || 0), 1)
   const maxBar = Math.max(...series, 1)
   const active = clients.find(c => c.id === client)
 
-  async function buildExport() {
-    setExporting(true); setExportOpen(true); setExportBody('')
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) { setExporting(false); setExportBody('Сессия истекла'); return }
-
-    const withCamps = await Promise.all(rows.filter(r => r.client.meta_account_id).map(async r => {
-      if (r.campaigns?.length) return r
-      try {
-        const res = await fetch('/api/meta-insights', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-          body: JSON.stringify({ accountId: r.client.meta_account_id, ...windowBody, withSeries: false }),
-        })
-        if (!res.ok) return r
-        const data = await res.json()
-        return { ...r, campaigns: data.campaigns || [] }
-      } catch { return r }
-    }))
-
+  // Кампании уже загружены вместе со списком, догружать для выгрузки нечего.
+  function buildExport() {
+    setExportOpen(true)
     setExportBody(targetReportText({
-      rows: withCamps.map(r => ({ name: r.client.name, m: r.m, campaigns: r.campaigns })),
+      rows: rows.map(r => ({ name: r.client.name, stats: r.stats, campaigns: r.campaigns, error: r.error })),
       periodLabel,
       dateLabel: new Date().toLocaleDateString('ru-RU'),
     }))
-    setExporting(false)
+  }
+
+  // Разбор по тем же числам, что на экране; прошлый период для сравнения
+  // догружается по нажатию.
+  async function analyze() {
+    if (analyzing || rows.length === 0) return
+    setAnalyzing(true)
+    setAnalysisOpen(true)
+    setAnalysis('')
+    const payload = await analysisPayload({
+      rows, windowBody, periodLabel,
+      scope: client === 'all' ? 'все кабинеты' : (active?.name || ''),
+    })
+    const { text, error } = await streamAi(payload, partial => setAnalysis(partial))
+    setAnalyzing(false)
+    if (error) setAnalysis('Не удалось получить разбор.\n\n' + error)
+    else if (!text.trim()) setAnalysis('Модель вернула пустой ответ. Попробуйте ещё раз.')
   }
 
   return (
@@ -227,7 +205,19 @@ export default function ScreenTarget() {
           >
             Обновить
           </button>
-          <LimeButton onClick={buildExport}>Экспорт</LimeButton>
+          <button
+            onClick={buildExport}
+            disabled={loading || rows.length === 0}
+            style={{
+              height: 36, padding: '0 13px', borderRadius: 9, border: 'none', background: D.ctrl,
+              color: D.t4, fontFamily: GROTESK, fontSize: 12.5,
+            }}
+          >
+            Экспорт
+          </button>
+          <LimeButton onClick={analyze} disabled={loading || rows.length === 0 || analyzing}>
+            {analyzing ? 'Разбираем…' : 'Разбор ИИ'}
+          </LimeButton>
         </div>
       </div>
 
@@ -306,13 +296,17 @@ export default function ScreenTarget() {
             </div>
           )}
 
-          <div style={{ flex: '0 0 auto', display: 'flex', gap: 26, paddingLeft: 26, boxShadow: `inset 1px 0 0 ${D.b3}` }}>
-            <SumMetric value={loading ? '·' : compact(total.reach)} label="охват" />
-            <SumMetric value={loading ? '·' : compact(total.clicks)} label="клики" />
-            <SumMetric value={loading ? '·' : num(total.messaging)} label="переписки" />
-            <SumMetric value={loading ? '·' : total.cpm ? '$' + total.cpm.toFixed(2) : '—'} label="цена переписки" color={D.lime} />
-          </div>
         </div>
+
+        {/* По целям: у каждой свой результат и своя цена. Раньше переписки
+            делились на весь бюджет, включая деньги трафика и охвата. */}
+        {!loading && total.goals.length > 0 && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 8, marginTop: 8 }}>
+            {total.goals.map(({ goal, m, count }) => (
+              <GoalTile key={goal} goal={goal} m={m} count={count} share={total.spend ? m.spend / total.spend : 0} />
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Клиенты */}
@@ -332,10 +326,10 @@ export default function ScreenTarget() {
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {rows.map(({ client: c, m }) => (
+            {rows.map(({ client: c, ads, error: rowError }) => (
               <ClientRow
                 key={c.id}
-                c={c} m={m}
+                c={c} ads={ads} error={rowError}
                 max={maxSpend}
                 open={openRow === c.id}
                 onToggle={() => setOpenRow(openRow === c.id ? null : c.id)}
@@ -352,26 +346,29 @@ export default function ScreenTarget() {
 
       {exportOpen && (
         <ExportModal
+          title="Выгрузка по кампаниям"
           body={exportBody}
-          loading={exporting}
           onClose={() => setExportOpen(false)}
+        />
+      )}
+
+      {analysisOpen && (
+        <ExportModal
+          title={`Разбор ИИ · ${periodLabel} · ${client === 'all' ? 'все кабинеты' : active?.name || ''}`}
+          body={analysis}
+          loading={analyzing && !analysis}
+          loadingText="Читаем цифры и сравниваем с прошлым периодом…"
+          busy={analyzing}
+          onClose={() => setAnalysisOpen(false)}
         />
       )}
     </div>
   )
 }
 
-function SumMetric({ value, label, color = D.white }) {
-  return (
-    <div>
-      <div style={{ fontFamily: ARCHIVO, fontWeight: 800, fontSize: 20, color, lineHeight: 1.1, ...NUM }}>{value}</div>
-      <div style={{ fontFamily: GROTESK, fontSize: 10.5, color: D.mut2, marginTop: 3 }}>{label}</div>
-    </div>
-  )
-}
-
-function ClientRow({ c, m, max, open, onToggle }) {
+function ClientRow({ c, ads, error, max, open, onToggle }) {
   const [h, setH] = useState(false)
+  const m = ads.m
   return (
     <div
       onClick={onToggle}
@@ -402,56 +399,81 @@ function ClientRow({ c, m, max, open, onToggle }) {
           {m ? money(m.spend) : '—'}
         </span>
 
-        <span style={{ width: 210, textAlign: 'right', flex: 'none', fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, ...NUM }}>
-          {m ? `${num(m.messaging)} переписок · по ${m.cpm ? '$' + m.cpm.toFixed(2) : '—'}` : 'данные недоступны'}
+        <span style={{ width: 290, flex: 'none', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2, fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, ...NUM }}>
+          {!m ? (error || 'данные недоступны')
+            : ads.goals.length === 0 ? 'нет кампаний за период'
+              : ads.goals.map(({ goal, m: gm }) => (
+                <span key={goal} style={{ whiteSpace: 'nowrap' }}>
+                  <span style={{ color: D.t4 }}>{GOALS[goal].label}</span> · {goalLine(goal, gm)}
+                </span>
+              ))}
         </span>
       </div>
 
-      {open && m && (
-        <div style={{
-          display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 14,
-          marginTop: 12, paddingTop: 12, boxShadow: `inset 0 1px 0 ${D.b3}`,
-        }}>
-          {[
-            ['охват', compact(m.reach)],
-            ['показы', compact(m.impressions)],
-            ['клики', compact(m.clicks)],
-            ['CTR', m.ctr ? m.ctr.toFixed(2) + '%' : '—'],
-            ['цена переписки', m.cpm ? '$' + m.cpm.toFixed(2) : '—'],
-            ['цена лида', m.cpl ? '$' + m.cpl.toFixed(2) : '—'],
-          ].map(([label, value]) => (
-            <div key={label}>
-              <div style={{ fontFamily: ARCHIVO, fontWeight: 800, fontSize: 15, color: D.t2, ...NUM }}>{value}</div>
-              <div style={{ fontFamily: GROTESK, fontSize: 10.5, color: D.mut2, marginTop: 2 }}>{label}</div>
-            </div>
-          ))}
+      {open && m && ads.goals.map(({ goal, m: gm }) => (
+        <div key={goal} style={{ marginTop: 12, paddingTop: 12, boxShadow: `inset 0 1px 0 ${D.b3}` }}>
+          <div style={{ fontFamily: GROTESK, fontSize: 9.5, letterSpacing: '0.14em', color: D.mut2, marginBottom: 8 }}>
+            {GOALS[goal].label.toUpperCase()}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 14 }}>
+            {goalMetrics(goal, gm).slice(0, 7).map(([label, value]) => (
+              <div key={label}>
+                <div style={{ fontFamily: ARCHIVO, fontWeight: 800, fontSize: 15, color: D.t2, ...NUM }}>{value}</div>
+                <div style={{ fontFamily: GROTESK, fontSize: 10.5, color: D.mut2, marginTop: 2 }}>{label}</div>
+              </div>
+            ))}
+          </div>
         </div>
-      )}
+      ))}
+    </div>
+  )
+}
+
+// Плитка цели в сводке: главный результат, его цена и доля бюджета.
+function GoalTile({ goal, m, count, share }) {
+  const g = GOALS[goal]
+  const { value, cost } = goalResult(goal, m)
+  const big = goal === 'other' ? fmtMoney(m.spend) : goal === 'reach' ? fmtCompact(value) : fmtNum(value)
+  const costText = goal === 'other' ? '' : goal === 'reach' ? `CPM ${fmtMoney(cost)}` : cost ? `по ${fmtMoney(cost)}` : 'результата нет'
+  return (
+    <div style={{ borderRadius: 12, background: D.card, boxShadow: `inset 0 0 0 1px ${D.b4}`, padding: '14px 16px' }}>
+      <div style={{ fontFamily: GROTESK, fontSize: 10, letterSpacing: '0.14em', color: D.mut2 }}>
+        {g.label.toUpperCase()}{count ? ` · ${count} камп.` : ''}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginTop: 8 }}>
+        <span style={{ fontFamily: ARCHIVO, fontWeight: 800, fontSize: 24, color: D.white, ...NUM }}>{big}</span>
+        <span style={{ fontFamily: GROTESK, fontSize: 12.5, fontWeight: 700, color: goal === 'other' ? D.mut2 : D.lime, ...NUM }}>{costText}</span>
+      </div>
+      <div style={{ height: 3, borderRadius: 2, background: 'rgba(255,255,255,.09)', overflow: 'hidden', marginTop: 10 }}>
+        <span style={{ display: 'block', height: '100%', width: `${Math.round(share * 100)}%`, background: D.lime, opacity: 0.7 }} />
+      </div>
+      <div style={{ fontFamily: GROTESK, fontSize: 10.5, color: D.mut2, marginTop: 5, ...NUM }}>
+        {fmtMoney(m.spend)} · {Math.round(share * 100)}% бюджета
+      </div>
     </div>
   )
 }
 
 function Campaigns({ rows }) {
-  const camps = rows[0]?.campaigns || []
+  // Только кампании, которые крутились за период.
+  const camps = rows[0]?.ads.camps || []
   const running = camps.filter(c => c.status === 'ACTIVE')
 
   return (
     <div style={{ marginTop: 22 }}>
       <div style={{ fontFamily: GROTESK, fontSize: 9.5, letterSpacing: '0.16em', color: D.mut2, padding: '0 12px 10px' }}>
-        КАМПАНИИ · {running.length} АКТИВНЫХ ИЗ {camps.length}
+        КАМПАНИИ ЗА ПЕРИОД · {camps.length} · АКТИВНЫХ {running.length}
       </div>
 
       {camps.length === 0 ? (
         <div style={{ fontFamily: GROTESK, fontSize: 13, color: D.mut2, padding: '0 12px' }}>
-          В этом кабинете кампаний за выбранный период нет.
+          За выбранный период кампании не крутились.
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {camps
-            .slice()
-            .sort((a, b) => (b.status === 'ACTIVE' ? 1 : 0) - (a.status === 'ACTIVE' ? 1 : 0))
             .map(c => {
-              const m = extract(c.insights?.data?.[0])
+              const m = c.m
               const on = c.status === 'ACTIVE'
               return (
                 <div key={c.id || c.name} style={{
@@ -465,7 +487,7 @@ function Campaigns({ rows }) {
                     {c.name}
                   </span>
                   <span style={{ width: 120, flex: 'none', fontFamily: GROTESK, fontSize: 11.5, color: D.mut2 }}>
-                    {(OBJECTIVE[c.objective] || c.objective || '—')}
+                    {GOALS[c.goal].label}
                   </span>
                   <span style={{
                     flex: 'none', padding: '3px 7px', borderRadius: 5,
@@ -474,19 +496,14 @@ function Campaigns({ rows }) {
                   }}>
                     {on ? 'АКТИВНА' : 'ПАУЗА'}
                   </span>
-                  {m && (
-                    <>
-                      <span style={{ width: 80, textAlign: 'right', flex: 'none', fontFamily: GROTESK, fontSize: 12, color: D.mut2, ...NUM }}>
-                        {num(m.messaging)} переп.
+                  {m && goalMetrics(c.goal, m).slice(0, 3).map(([label, value], i) => (
+                    <span key={label} style={{ width: 110, textAlign: 'right', flex: 'none', ...NUM }}>
+                      <span style={{ display: 'block', fontFamily: i === 2 ? ARCHIVO : GROTESK, fontWeight: i === 2 ? 800 : 600, fontSize: i === 2 ? 14 : 12.5, color: i === 0 ? D.t2 : i === 1 ? D.lime : D.t1 }}>
+                        {value}
                       </span>
-                      <span style={{ width: 70, textAlign: 'right', flex: 'none', fontFamily: GROTESK, fontSize: 12, color: D.t4, ...NUM }}>
-                        {m.cpm ? '$' + m.cpm.toFixed(2) : '—'}
-                      </span>
-                      <span style={{ width: 80, textAlign: 'right', flex: 'none', fontFamily: ARCHIVO, fontWeight: 800, fontSize: 14, color: D.t1, ...NUM }}>
-                        {money(m.spend)}
-                      </span>
-                    </>
-                  )}
+                      <span style={{ display: 'block', fontFamily: GROTESK, fontSize: 10, color: D.mut2, marginTop: 1 }}>{label}</span>
+                    </span>
+                  ))}
                 </div>
               )
             })}
@@ -496,7 +513,7 @@ function Campaigns({ rows }) {
   )
 }
 
-function ExportModal({ body, loading, onClose }) {
+function ExportModal({ title, body, loading = false, loadingText = 'Собираем кампании…', busy = false, onClose }) {
   const [copied, setCopied] = useState(false)
   // Чаты, где включён таргет. Не грузим, пока не нужны: окно экспорта
   // открывают и просто чтобы скопировать.
@@ -534,7 +551,7 @@ function ExportModal({ body, loading, onClose }) {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', padding: '16px 20px', boxShadow: `inset 0 -1px 0 ${D.b2}`, flex: 'none' }}>
-          <span style={{ flex: 1, fontFamily: ARCHIVO, fontWeight: 800, fontSize: 16, color: D.t1 }}>Выгрузка по кампаниям</span>
+          <span style={{ flex: 1, fontFamily: ARCHIVO, fontWeight: 800, fontSize: 16, color: D.t1 }}>{title}</span>
           <button onClick={onClose} style={{ background: 'none', border: 'none', color: D.mut, padding: 4 }}>
             <Icon name="close" size={15} />
           </button>
@@ -542,7 +559,7 @@ function ExportModal({ body, loading, onClose }) {
 
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 20 }}>
           {loading ? (
-            <div style={{ fontFamily: GROTESK, fontSize: 13, color: D.mut2 }}>Собираем кампании…</div>
+            <div style={{ fontFamily: GROTESK, fontSize: 13, color: D.mut2 }}>{loadingText}</div>
           ) : (
             <pre style={{
               margin: 0, fontFamily: GROTESK, fontSize: 12.5, lineHeight: 1.6, color: D.t3,
@@ -571,7 +588,7 @@ function ExportModal({ body, loading, onClose }) {
               )}
               <button
                 onClick={send}
-                disabled={loading || sending || !body}
+                disabled={busy || loading || sending || !body}
                 style={{
                   height: 36, padding: '0 14px', borderRadius: 9, border: 'none', background: D.input3,
                   color: D.t2, fontSize: 13, fontWeight: 700, opacity: loading || sending ? 0.5 : 1,
@@ -589,7 +606,7 @@ function ExportModal({ body, loading, onClose }) {
                 setTimeout(() => setCopied(false), 2000)
               })
             }}
-            disabled={loading}
+            disabled={busy || loading}
           >
             {copied ? 'Скопировано' : 'Скопировать'}
           </LimeButton>

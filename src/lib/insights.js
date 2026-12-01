@@ -8,6 +8,7 @@
 // Поэтому один и тот же движок работает и на мобильной карточке, и на десктопе.
 
 import { today, parseYmd } from './tz'
+import { GOALS, accountAds, goalLine, goalResult } from './adGoals'
 
 /* ──────────────────────────── Вспомогательное ──────────────────────────── */
 
@@ -32,7 +33,9 @@ const MESSAGING_TYPES = [
   'onsite_conversion.total_messaging_connection',
 ]
 
-export function adMetrics(stats) {
+// campaigns — кампании из того же ответа: по ним реклама делится по целям,
+// и трафик с охватом не выглядят «рекламой без переписок».
+export function adMetrics(stats, campaigns = null) {
   if (!stats) return null
   const pick = (arr, types) => {
     if (!Array.isArray(arr)) return 0
@@ -49,6 +52,7 @@ export function adMetrics(stats) {
     ctr: parseFloat(stats.ctr) || 0,
     messaging,
     costPerMessage: messaging > 0 ? spend / messaging : null,
+    goals: campaigns ? accountAds(stats, campaigns).goals : null,
   }
 }
 
@@ -255,7 +259,19 @@ export function buildInsights({ analytics, snapshots = [], ads = null, client = 
   /* Реклама */
 
   if (ads && ads.spend > 0) {
-    if (ads.messaging > 0) {
+    if (ads.goals?.length) {
+      // Каждая цель своей метрикой. Тревога только там, где деньги ушли, а
+      // результата своей цели нет: охват и «другие цели» так не судятся.
+      const dead = ads.goals.find(g =>
+        !['reach', 'other'].includes(g.goal) && g.m.spend >= 1 && !(goalResult(g.goal, g.m).value > 0))
+      out.push({
+        id: 'ads',
+        tone: dead ? 'bad' : 'info',
+        text: `Реклама за ${days} дней: ${money(ads.spend)}. ` +
+          ads.goals.map(({ goal, m }) => `${GOALS[goal].label}: ${goalLine(goal, m)}`).join('; ') + '.' +
+          (dead ? ` По цели «${GOALS[dead.goal].label}» потрачено ${money(dead.m.spend)}, а результата нет: стоит проверить настройку кампании.` : ''),
+      })
+    } else if (ads.messaging > 0) {
       out.push({
         id: 'ads',
         tone: 'info',

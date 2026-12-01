@@ -16,7 +16,7 @@ import { supabase } from '../lib/supabase'
 import { today as todayIso } from '../lib/tz'
 import { planStateRow } from '../lib/postPlan'
 import { packageLabel, storiesPlan } from '../lib/packages'
-import { extractAds } from '../lib/targetReport'
+import { GOALS, accountAds, goalResult, goalLine, fmtNum, fmtCompact } from '../lib/adGoals'
 import { forgetPushDevice } from '../lib/usePush'
 import {
   fetchMyClient, contractPeriod, prevPeriod, nextPeriod, fetchPeriod, fetchShoots, fetchNextShoot, fetchMyAds,
@@ -331,11 +331,12 @@ function Ads() {
     fetchMyAds(preset).then(setRes)
   }, [preset])
 
-  const m = res?.data ? extractAds(res.data.stats) : null
-  const campaigns = (res?.data?.campaigns || [])
-    .map(c => ({ name: c.name, m: extractAds(c.insights?.data?.[0]) }))
-    .filter(x => x.m && (x.m.spend > 0 || x.m.impressions > 0))
-    .sort((a, b) => b.m.spend - a.m.spend)
+  // Каждая цель своей метрикой: у трафика клики, у лид-формы лиды, у охвата
+  // охват. Раньше клиент видел у трафика «0 переписок» и думал, что реклама
+  // не работает.
+  const ads = res?.data ? accountAds(res.data.stats, res.data.campaigns) : null
+  const m = ads?.m || null
+  const campaigns = ads?.camps || []
 
   return (
     <>
@@ -362,11 +363,14 @@ function Ads() {
               <>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8 }}>
                   <Metric value={money(m.spend)} label="ПОТРАЧЕНО" accent />
-                  <Metric value={num(m.messaging)} label="ПЕРЕПИСОК" />
-                  <Metric value={m.cpm ? money(m.cpm) : '—'} label="ЦЕНА ПЕРЕПИСКИ" />
-                  <Metric value={num(m.reach)} label="ОХВАТ" />
-                  <Metric value={num(m.clicks)} label="КЛИКОВ" />
-                  <Metric value={m.ctr ? m.ctr.toFixed(2) + '%' : '—'} label="CTR" />
+                  {ads.goals.filter(g => g.goal !== 'other').map(({ goal, m: gm }) => {
+                    const { value, cost } = goalResult(goal, gm)
+                    return [
+                      <Metric key={goal} value={goal === 'reach' ? fmtCompact(value) : fmtNum(value)} label={GOALS[goal].resultLabel.toUpperCase()} />,
+                      <Metric key={goal + '-cost'} value={cost ? money(cost) : '—'} label={GOALS[goal].costLabel.toUpperCase()} />,
+                    ]
+                  })}
+                  <Metric value={fmtNum(m.reach)} label="ОХВАТ ВСЕГО" />
                 </div>
                 {campaigns.length > 0 && (
                   <Card>
@@ -377,7 +381,7 @@ function Ads() {
                         <span style={{ flex: 'none', textAlign: 'right' }}>
                           <span style={{ display: 'block', ...mono(700, 12, '.02em') }}>{money(c.m.spend)}</span>
                           <span style={{ display: 'block', color: T.muted, ...mono(500, 9.5, '.06em') }}>
-                            {num(c.m.messaging)} ПЕРЕП.{c.m.cpm ? ` · ${money(c.m.cpm)}` : ''}
+                            {GOALS[c.goal].label.toUpperCase()} · {goalLine(c.goal, c.m).toUpperCase()}
                           </span>
                         </span>
                       </div>

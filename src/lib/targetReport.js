@@ -1,15 +1,21 @@
-// Отчёт по таргету: метрики из ответа Meta и текст отчёта по кампаниям.
+// Отчёт по таргету: текст выгрузки по кампаниям.
 //
 // Один на всех: экспорт на экранах «Таргет» (телефон и компьютер) и команда
 // /target в телеграм-боте. Поэтому в чат уходит ровно тот текст, что человек
 // видит в экспорте, а не похожий пересказ.
+//
+// Каждая кампания описывается метриками своей цели (src/lib/adGoals.js):
+// у трафика клики и цена клика, у лид-формы лиды, у охвата CPM и частота.
 
-// Что считается перепиской. Meta называет одно и то же по-разному в разных
-// целях кампании; берём первое найденное.
+import {
+  GOALS, accountAds, mergeSummaries, goalMetrics, goalLine, fmtMoney,
+} from './adGoals.js'
+
+// Что считается перепиской. Остаётся для старых мест (карточка клиента),
+// которые пока читают одну метрику.
 export const MESSAGING_TYPES = [
   'onsite_conversion.messaging_conversation_started_7d',
   'onsite_conversion.total_messaging_connection',
-  'omni_initiated_checkout',
 ]
 
 const LEAD_TYPES = ['lead', 'offsite_conversion.fb_pixel_lead']
@@ -20,7 +26,7 @@ export function pickAction(actions, types) {
   return hit ? parseFloat(hit.value) || 0 : 0
 }
 
-/** Строка insights Meta → числа для экрана и отчёта. */
+/** Строка insights Meta → числа в старом виде (переписки и лиды). */
 export function extractAds(stats) {
   if (!stats) return null
   const spend = parseFloat(stats.spend) || 0
@@ -32,78 +38,53 @@ export function extractAds(stats) {
     ctr: parseFloat(stats.ctr) || 0,
     impressions: parseFloat(stats.impressions) || 0,
     messaging,
-    // Цена за переписку: Meta её не отдаёт готовой, считаем из расхода.
     cpm: messaging > 0 ? spend / messaging : null,
     cpl: pickAction(stats.cost_per_action_type, LEAD_TYPES) || null,
   }
 }
 
 /**
- * Итог по кабинетам. Цена — по сумме, а не средним из строк: средняя цена по
- * клиентам и общая цена за переписку — разные числа, нужна вторая.
- */
-export function adsTotal(metrics) {
-  const acc = { spend: 0, reach: 0, clicks: 0, messaging: 0 }
-  for (const m of metrics) {
-    if (!m) continue
-    acc.spend += m.spend
-    acc.reach += m.reach
-    acc.clicks += m.clicks
-    acc.messaging += m.messaging
-  }
-  acc.cpm = acc.messaging > 0 ? acc.spend / acc.messaging : null
-  return acc
-}
-
-const num = n => (n === null || n === undefined || isNaN(n) ? '—' : Math.round(n).toLocaleString('ru-RU'))
-
-/**
  * Текст отчёта по кампаниям.
  *
- * @param rows        [{ name, m, campaigns }] — m: extractAds по кабинету,
- *                    campaigns: как их отдаёт Meta, с insights внутри
+ * @param rows        [{ name, stats, campaigns, error }]: stats и campaigns
+ *                    как их отдаёт Meta (кампании с insights внутри)
  * @param periodLabel «7 дней», «01.09 — 30.09»
  * @param dateLabel   дата составления
  */
 export function targetReportText({ rows = [], periodLabel, dateLabel }) {
   const out = [`ТАРГЕТ · ${periodLabel} · ${dateLabel}`, '']
   let n = 0
+  let spend = 0
+  const summaries = []
 
   for (const r of rows) {
-    // Кампании без единого показа за период только засоряют отчёт.
-    const active = (r.campaigns || [])
-      .map(c => ({ c, m: extractAds(c.insights?.data?.[0]) }))
-      .filter(x => x.m && (x.m.impressions > 0 || x.m.spend > 0))
-      .sort((a, b) => b.m.spend - a.m.spend)
+    const { m, camps, goals } = accountAds(r.stats, r.campaigns)
+    spend += m?.spend || 0
+    summaries.push(goals)
 
-    if (active.length === 0) {
+    if (camps.length === 0) {
       n += 1
-      out.push(`${n}. ${r.name} — ${r.error ? `нет данных: ${r.error}` : 'нет активных кампаний за период'}`, '')
+      out.push(`${n}. ${r.name}: ${r.error ? `нет данных, ${r.error}` : 'нет активных кампаний за период'}`, '')
       continue
     }
 
-    for (const { c, m } of active) {
+    for (const c of camps) {
       n += 1
       out.push(
-        `${n}. ${r.name} — ${c.name}`,
-        `Кол-во переписок: ${num(m.messaging)}`,
-        `Цена за переписку: ${m.cpm ? '$' + m.cpm.toFixed(2) : '—'}`,
-        `Клики (все): ${num(m.clicks)}`,
-        `CTR (все): ${m.ctr ? m.ctr.toFixed(2) + '%' : '—'}`,
-        `Охват: ${num(m.reach)}`,
-        `Сумма затрат: $${m.spend.toFixed(2)}`,
+        `${n}. ${r.name} · ${c.name}`,
+        `Цель: ${GOALS[c.goal].label}`,
+        ...goalMetrics(c.goal, c.m)
+          .filter(([, v]) => v !== '—')
+          .slice(0, 6)
+          .map(([label, value]) => `${label}: ${value}`),
         '',
       )
     }
   }
 
-  const total = adsTotal(rows.map(r => r.m))
-  out.push(
-    '—',
-    `ИТОГО ЗА ${periodLabel}`,
-    `Переписок: ${num(total.messaging)}`,
-    `Цена за переписку: ${total.cpm ? '$' + total.cpm.toFixed(2) : '—'}`,
-    `Затрачено: $${total.spend.toFixed(2)}`,
-  )
+  const total = mergeSummaries(summaries)
+  out.push('—', `ИТОГО ЗА ${periodLabel}`)
+  for (const { goal, m } of total) out.push(`${GOALS[goal].label}: ${goalLine(goal, m)}`)
+  out.push(`Затрачено всего: ${fmtMoney(spend)}`)
   return out.join('\n')
 }

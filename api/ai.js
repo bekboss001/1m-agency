@@ -266,12 +266,12 @@ export default async function handler(req, res) {
   /* ───────────────────────── Разбор рекламы ──────────────────────────── */
 
   if (req.body?.action === 'analyze') {
-    const { period, scope, rows, series } = req.body || {}
+    const { period, compare, scope, rows } = req.body || {}
     if (!Array.isArray(rows) || rows.length === 0) {
       return res.status(400).json({ error: 'Нет данных для разбора' })
     }
 
-    const data = renderTargetData({ period, scope, rows, series })
+    const data = renderTargetData({ period, compare, scope, rows })
 
     startStream(res)
     const send = obj => res.write(`data: ${JSON.stringify(obj)}\n\n`)
@@ -280,7 +280,11 @@ export default async function handler(req, res) {
       const anthropic = new Anthropic({ apiKey })
       const stream = anthropic.messages.stream({
         model: MODEL,
-        max_tokens: 4000,
+        // Разбор длинный (итог, каждая кампания, план, тесты), а модель ещё и
+        // думает перед ответом: с прежними 4000 его обрезало бы на середине.
+        max_tokens: 16000,
+        // medium, а не high: на high модель думает заметно дольше, и разбор
+        // по всем кабинетам рискует упереться в предел времени функции.
         output_config: { effort: 'medium' },
         // Инструкция стабильна, а выгрузка меняется каждый раз, поэтому кэш
         // ставим на инструкцию: иначе он не попадал бы ни разу.

@@ -5,11 +5,12 @@
 // Meta с сервера, разбор аргументов команды и нарезка под предел Telegram.
 
 import { esc } from './telegram.js'
-import { extractAds, targetReportText } from '../src/lib/targetReport.js'
+import { targetReportText } from '../src/lib/targetReport.js'
+import { INSIGHT_FIELDS, campaignFields } from '../src/lib/adGoals.js'
 import { astanaClock } from './tgSchedule.js'
 
 const GRAPH = 'https://graph.facebook.com/v19.0'
-const FIELDS = 'reach,impressions,clicks,ctr,spend,actions,cost_per_action_type'
+const FIELDS = INSIGHT_FIELDS
 
 // Кабинетов опрашиваем разом не больше стольких: у функции предел времени, а
 // последовательно полтора десятка кабинетов в него не уложатся.
@@ -72,11 +73,11 @@ export function parseTargetArgs(arg, clients = []) {
 export async function fetchAccount(metaToken, accountId, preset) {
   const base = `${GRAPH}/act_${accountId}`
   const q = new URLSearchParams({ fields: FIELDS, date_preset: preset, access_token: metaToken })
-  const [insRes, campRes] = await Promise.all([
-    fetch(`${base}/insights?${q}`),
-    fetch(`${base}/campaigns?fields=name,status,objective,insights.date_preset(${preset}){${FIELDS}}` +
-      `&limit=50&access_token=${encodeURIComponent(metaToken)}`),
-  ])
+  const campUrl = withAdsets => `${base}/campaigns?fields=${campaignFields(`insights.date_preset(${preset})`, withAdsets)}` +
+    `&limit=100&access_token=${encodeURIComponent(metaToken)}`
+  const [insRes, firstCampRes] = await Promise.all([fetch(`${base}/insights?${q}`), fetch(campUrl(true))])
+  // Без групп объявлений цель угадывается чуть грубее, но отчёт всё равно будет.
+  const campRes = firstCampRes.ok ? firstCampRes : await fetch(campUrl(false))
   const ins = await insRes.json().catch(() => ({}))
   if (!insRes.ok || ins.error) {
     // 190 — сам токен: говорим, где чинить, а не пересказываем Meta.
@@ -103,13 +104,13 @@ export async function buildTargetReport({ metaToken, clients, preset, now = Date
   const rows = await inBatches(clients, PARALLEL, async c => {
     try {
       const { stats, campaigns } = await fetchAccount(metaToken, c.meta_account_id, preset)
-      return { name: c.name, m: extractAds(stats), campaigns }
+      return { name: c.name, stats, campaigns }
     } catch (e) {
-      return { name: c.name, m: null, campaigns: [], error: e.message }
+      return { name: c.name, stats: null, campaigns: [], error: e.message }
     }
   })
   // Как на экране: сначала те, кто тратит больше.
-  rows.sort((a, b) => (b.m?.spend || 0) - (a.m?.spend || 0))
+  rows.sort((a, b) => (parseFloat(b.stats?.spend) || 0) - (parseFloat(a.stats?.spend) || 0))
 
   const [y, m, d] = astanaClock(now).date.split('-')
   return targetReportText({ rows, periodLabel: PRESET_LABEL[preset], dateLabel: `${d}.${m}.${y}` })

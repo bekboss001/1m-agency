@@ -8,9 +8,10 @@
 // через эту функцию нельзя.
 
 import { isAdmin, isClient } from '../server/authz.js'
+import { INSIGHT_FIELDS, campaignFields } from '../src/lib/adGoals.js'
 
 const GRAPH = 'https://graph.facebook.com/v19.0'
-const FIELDS = 'reach,impressions,clicks,ctr,spend,actions,cost_per_action_type'
+const FIELDS = INSIGHT_FIELDS
 const DATE_PRESETS = new Set(['yesterday', 'today', 'last_7d', 'last_30d', 'this_month'])
 
 export default async function handler(req, res) {
@@ -143,17 +144,22 @@ export default async function handler(req, res) {
     access_token: metaToken,
   })
 
+  const campaignsUrl = withAdsets =>
+    `${base}/campaigns?fields=${campaignFields(campaignWindow, withAdsets)}` +
+    `&limit=100&access_token=${encodeURIComponent(metaToken)}`
+
   try {
-    const [insightsRes, campaignsRes, seriesRes] = await Promise.all([
+    const [insightsRes, firstCampaignsRes, seriesRes] = await Promise.all([
       fetch(`${base}/insights?${insightsParams}`),
-      withCampaigns
-        ? fetch(
-            `${base}/campaigns?fields=name,status,objective,${campaignWindow}{${FIELDS}}` +
-              `&limit=50&access_token=${encodeURIComponent(metaToken)}`,
-          )
-        : null,
+      withCampaigns ? fetch(campaignsUrl(true)) : null,
       withSeries ? fetch(`${base}/insights?${seriesParams}`) : null,
     ])
+
+    // Группы объявлений нужны только чтобы точнее понять цель кампании. Если
+    // Meta их не отдала, лучше кампании без них, чем экран без кампаний.
+    const campaignsRes = firstCampaignsRes && !firstCampaignsRes.ok
+      ? await fetch(campaignsUrl(false))
+      : firstCampaignsRes
 
     if (!insightsRes.ok) {
       const body = await insightsRes.json().catch(() => null)

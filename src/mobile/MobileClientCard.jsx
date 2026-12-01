@@ -84,7 +84,7 @@ export default function MobileClientCard() {
       }).catch(() => null)
       if (!res || !res.ok || cancelled) return
       const data = await res.json().catch(() => null)
-      if (data?.stats && !cancelled) setAds(adMetrics(data.stats))
+      if (data?.stats && !cancelled) setAds(adMetrics(data.stats, data.campaigns))
     })()
     return () => { cancelled = true }
   }, [client?.meta_account_id, profile?.role])
