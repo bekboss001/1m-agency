@@ -97,6 +97,11 @@ export const JOBS = [
   {
     key: 'deadline', at: '20:00', days: EVERY_DAY, kind: 'deadline', topic: 'posts',
   },
+  {
+    // Итог KPI прошлого месяца. Только в чаты, где тема «KPI» включена явно:
+    // это оценки людей, в общий рабочий чат им не место.
+    key: 'kpi_month', at: '10:00', days: EVERY_DAY, monthDay: 1, kind: 'kpi', topic: 'kpi',
+  },
 ]
 
 export const toMinutes = hhmm => {
@@ -165,6 +170,7 @@ export function dueFixed(now = Date.now(), grace = GRACE_MINUTES) {
   const c = astanaClock(now)
   return JOBS
     .filter(j => j.days.includes(c.dow))
+    .filter(j => !j.monthDay || Number(c.date.slice(8, 10)) === j.monthDay)
     .filter(j => {
       const late = c.minutes - toMinutes(j.at)
       return late >= 0 && late <= grace

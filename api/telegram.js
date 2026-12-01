@@ -24,6 +24,7 @@ import { pushTick } from '../server/push.js'
 import { isAdmin } from '../server/authz.js'
 import { chatHas, topicLabel } from '../src/lib/tgTopics.js'
 import { parseTargetArgs, buildTargetReport, reportMessages } from '../server/targetReport.js'
+import { buildKpiMonthly } from '../server/kpiMonthly.js'
 
 const SHOOT_FIELDS = 'id,shoot_date,time_start,location,status,' +
   'client:client_id(name),operator:operator_id(name),smm:smm_id(name)'
@@ -519,6 +520,11 @@ async function runJob(job, token, rest, chatId, clock, shootRows, now) {
 
   if (job.kind === 'shoot') {
     return sendMessage(token, chatId, F.shootText({ shoot: job.shoot, hours: SHOOT_LEAD_HOURS }))
+  }
+
+  if (job.kind === 'kpi') {
+    const text = await buildKpiMonthly(rest, clock.date, (process.env.ANTHROPIC_API_KEY || '').trim())
+    return text ? sendMessage(token, chatId, text) : null
   }
 
   if (job.kind === 'ask') {

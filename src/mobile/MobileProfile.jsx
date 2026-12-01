@@ -318,9 +318,15 @@ export default function MobileProfile() {
                   open={open === 'stories'}
                   onToggle={() => setOpen(open === 'stories' ? null : 'stories')}
                 >
+                  {kpi.stories.override && (
+                    <span style={{ font: `400 11px/1.4 ${SANS}`, color: T.warn }}>
+                      Итог выставлен владельцем (по данным {kpi.stories.auto ?? '—'}%): {kpi.stories.override.reason}
+                    </span>
+                  )}
                   {kpi.stories.byClient.map(c => (
                     <Detail key={c.id} color={c.color} name={c.name} value={`${c.hit}/${c.total}`}
-                      note={c.missed.slice(-4).map(m => `${dm(m.day)} — ${m.done} из ${m.plan}`).join(' · ')} />
+                      note={c.missed.slice(-4).map(m => `${dm(m.day)} — ${m.done} из ${m.plan}`).join(' · ')}
+                      excused={c.excused.map(e => `${dm(e.day)}: ${e.reason}`)} />
                   ))}
                 </KpiRow>
               )}
@@ -335,9 +341,15 @@ export default function MobileProfile() {
                   open={open === 'plan'}
                   onToggle={() => setOpen(open === 'plan' ? null : 'plan')}
                 >
+                  {kpi.plan.override && (
+                    <span style={{ font: `400 11px/1.4 ${SANS}`, color: T.warn }}>
+                      Итог выставлен владельцем (по данным {kpi.plan.auto ?? '—'}%): {kpi.plan.override.reason}
+                    </span>
+                  )}
                   {kpi.plan.byClient.map(c => (
                     <Detail key={c.id} color={c.color} name={c.name} value={`${c.done}/${c.plan}`}
-                      note={c.source === 'plan' ? 'Instagram не подключён, по контент-плану' : ''} />
+                      note={c.source === 'plan' ? 'Instagram не подключён, по контент-плану' : ''}
+                      excused={c.cut ? [`план снижен с ${c.fullPlan} до ${c.plan}: ${c.cut.reason}`] : []} />
                   ))}
                 </KpiRow>
               )}
@@ -353,9 +365,15 @@ export default function MobileProfile() {
                   open={open === 'onTime'}
                   onToggle={() => setOpen(open === 'onTime' ? null : 'onTime')}
                 >
+                  {kpi.onTime.override && (
+                    <span style={{ font: `400 11px/1.4 ${SANS}`, color: T.warn }}>
+                      Итог выставлен владельцем (по данным {kpi.onTime.auto ?? '—'}%): {kpi.onTime.override.reason}
+                    </span>
+                  )}
                   {kpi.onTime.byClient.map(c => (
                     <Detail key={c.id} color={c.color} name={c.name} value={`${c.hit}/${c.total}`}
-                      note={c.missed.length ? 'нет поста: ' + c.missed.slice(-5).map(dm).join(', ') : ''} />
+                      note={c.missed.length ? 'нет поста: ' + c.missed.slice(-5).map(dm).join(', ') : ''}
+                      excused={c.excused.map(e => `${dm(e.day)}: ${e.reason}`)} />
                   ))}
                 </KpiRow>
               )}
@@ -712,13 +730,16 @@ function KpiRow({ first, label, value, sub, open, onToggle, children }) {
   )
 }
 
-function Detail({ color, name, value, note }) {
+function Detail({ color, name, value, note, excused = [] }) {
   return (
     <div style={{ display: 'flex', alignItems: 'flex-start', gap: 9 }}>
       <span style={{ marginTop: 4 }}><Dot color={color} /></span>
       <span style={{ flex: 1, minWidth: 0 }}>
         <span style={{ display: 'block', font: `500 12.5px ${SANS}`, color: T.text2, ...ellipsis }}>{name}</span>
         {note && <span style={{ display: 'block', marginTop: 2, font: `400 11px/1.4 ${SANS}`, color: T.faint }}>{note}</span>}
+        {excused.map(t => (
+          <span key={t} style={{ display: 'block', marginTop: 2, font: `400 11px/1.4 ${SANS}`, color: T.accentText }}>✓ зачтено {t}</span>
+        ))}
       </span>
       <span style={{ flex: 'none', color: T.text2, ...mono(600, 11, '.02em') }}>{value}</span>
     </div>

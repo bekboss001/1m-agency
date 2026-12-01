@@ -11,10 +11,11 @@ export const TOPICS = [
   { key: 'posts', label: 'Посты', hint: 'выкладка в 18:30, невышедшие посты, сдача на согласование, /posted, /plan' },
   { key: 'shoots', label: 'Съёмки', hint: 'напоминание за 12 часов, согласование на завтра, /shoots' },
   { key: 'target', label: 'Таргет', hint: 'только по запросу: /target и кнопка «В Telegram» на экране «Таргет»' },
+  { key: 'kpi', label: 'KPI команды', hint: '1-го числа в 10:00 итог прошлого месяца по каждому сотруднику и выводы ИИ' },
 ]
 
-// Чат без настроек получает всё, кроме таргета: расходы на рекламу видны
-// только там, где их включили явно.
+// Чат без настроек получает всё, кроме таргета и KPI: расходы на рекламу и
+// оценки сотрудников видны только там, где их включили явно.
 export const DEFAULT_TOPICS = ['digest', 'stories', 'posts', 'shoots']
 
 export const chatTopics = chat => (Array.isArray(chat?.topics) ? chat.topics : DEFAULT_TOPICS)

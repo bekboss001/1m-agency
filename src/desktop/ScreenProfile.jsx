@@ -23,6 +23,7 @@ import { useStaffProfile } from '../lib/useStaffProfile'
 import { D, ARCHIVO, GROTESK, NUM } from './tokens'
 import { Icon, LimeButton, Input, Badge, Toggle } from './ui'
 import { usePush, forgetPushDevice, PUSH_PREFS } from '../lib/usePush'
+import { AdjustModal, KpiReview } from './KpiAdjust'
 
 const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь']
 const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
@@ -62,7 +63,9 @@ export default function ScreenProfile() {
     return [n.getFullYear(), n.getMonth()]
   })
   const month = useMemo(() => monthBounds(ym[0], ym[1]), [ym])
-  const { base, monthData, reload } = useStaffProfile(month)
+  const { base, monthData, reload, reloadMonth } = useStaffProfile(month)
+  // Какую метрику владелец сейчас корректирует.
+  const [adjusting, setAdjusting] = useState(null)
 
   const [uid, setUid] = useState(null)
   useEffect(() => { supabase.auth.getUser().then(({ data }) => setUid(data?.user?.id || null)) }, [])
@@ -156,6 +159,9 @@ export default function ScreenProfile() {
   const name = me?.name || (own ? profile?.full_name || profile?.email?.split('@')[0] : '') || ''
   const joined = me?.created_at ? new Date(me.created_at) : null
   const linked = Boolean(empId) || seeAll
+  // Поправлять KPI может только владелец и только в чужом профиле, и только
+  // когда таблица поправок уже создана миграцией.
+  const canAdjust = isAdmin && Boolean(viewing) && Boolean(monthData) && !monthData.adjustmentsMissing
 
   return (
     <div style={{ height: '100%', overflowY: 'auto' }}>
@@ -268,6 +274,8 @@ export default function ScreenProfile() {
                   <KpiCard
                     title="Норма сторис"
                     value={kpi.stories.pct}
+                    override={kpi.stories.override} auto={kpi.stories.auto}
+                    onAdjust={canAdjust ? () => setAdjusting('stories') : null}
                     sub={kpi.stories.total
                       ? `${kpi.stories.hit} из ${kpi.stories.total} ${plural(kpi.stories.total, 'дня', 'дней', 'дней')} норма закрыта к 12:00`
                       : monthData.storiesMissing
@@ -276,6 +284,7 @@ export default function ScreenProfile() {
                     rows={kpi.stories.byClient.map(c => ({
                       ...c, value: `${c.hit}/${c.total}`, p: c.total ? Math.round((c.hit / c.total) * 100) : null,
                       note: c.missed.slice(-3).map(m => `${dm(m.day)}: ${m.done} из ${m.plan}`).join(' · '),
+                      excused: c.excused.map(e => `${dm(e.day)}: ${e.reason}`),
                     }))}
                   />
                 )}
@@ -283,10 +292,13 @@ export default function ScreenProfile() {
                   <KpiCard
                     title="План постов"
                     value={kpi.plan.pct}
+                    override={kpi.plan.override} auto={kpi.plan.auto}
+                    onAdjust={canAdjust ? () => setAdjusting('plan') : null}
                     sub={`${kpi.plan.done} из ${kpi.plan.plan}` + (isCurrentMonth ? ` · по графику к сегодня ${kpi.plan.expected}` : '')}
                     rows={kpi.plan.byClient.map(c => ({
                       ...c, value: `${c.done}/${c.plan}`, p: c.plan ? Math.min(100, Math.round((c.done / c.plan) * 100)) : null,
                       note: c.source === 'plan' ? 'Instagram не подключён, по контент-плану' : '',
+                      excused: c.cut ? [`план снижен с ${c.fullPlan} до ${c.plan}: ${c.cut.reason}`] : [],
                     }))}
                   />
                 )}
@@ -294,16 +306,37 @@ export default function ScreenProfile() {
                   <KpiCard
                     title="Выкладка в срок"
                     value={kpi.onTime.pct}
+                    override={kpi.onTime.override} auto={kpi.onTime.auto}
+                    onAdjust={canAdjust ? () => setAdjusting('onTime') : null}
                     sub={kpi.onTime.total ? `${kpi.onTime.hit} из ${kpi.onTime.total} дней выкладки · вт, пт, вс` : 'Дней выкладки в месяце ещё не было'}
                     rows={kpi.onTime.byClient.map(c => ({
                       ...c, value: `${c.hit}/${c.total}`, p: c.total ? Math.round((c.hit / c.total) * 100) : null,
                       note: c.missed.length ? 'нет поста: ' + c.missed.slice(-5).map(dm).join(', ') : '',
+                      excused: c.excused.map(e => `${dm(e.day)}: ${e.reason}`),
                     }))}
                   />
                 )}
               </>
             )}
           </div>
+        )}
+
+        {/* Разбор ИИ: только владелец, в профиле сотрудника. Держится
+            смонтированным при перезагрузке месяца, чтобы не терять ответ. */}
+        {isAdmin && viewing && base && (kpi?.stories || kpi?.plan || kpi?.onTime) && (
+          <KpiReview
+            emp={empId} empName={me?.name || ''} role={ROLE_LABEL[role] || role || ''}
+            kpi={kpi} base={base} month={month} monthData={monthData}
+            monthLabel={`${MONTHS[ym[1]]} ${ym[0]}`}
+            onChanged={reloadMonth}
+          />
+        )}
+
+        {adjusting && kpi?.[adjusting] && (
+          <AdjustModal
+            metric={adjusting} k={kpi[adjusting]} emp={empId} month={month}
+            onClose={() => setAdjusting(null)} onChanged={reloadMonth}
+          />
         )}
 
         {/* KPI команды */}
@@ -611,7 +644,7 @@ function NavButton({ dir, onClick, disabled }) {
   )
 }
 
-function KpiCard({ title, value, sub, rows }) {
+function KpiCard({ title, value, sub, rows, override, auto, onAdjust }) {
   const color = GRADE_COLOR[grade(value)]
   return (
     <div style={{ borderRadius: 14, background: D.card, boxShadow: `inset 0 0 0 1px ${D.b4}`, padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -619,6 +652,19 @@ function KpiCard({ title, value, sub, rows }) {
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontFamily: GROTESK, fontSize: 10.5, letterSpacing: '0.16em', color: D.mut2, textTransform: 'uppercase' }}>{title}</div>
           <div style={{ fontFamily: GROTESK, fontSize: 12, color: D.mut2, marginTop: 6, lineHeight: 1.45 }}>{sub}</div>
+          {override && (
+            <div style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.warn, marginTop: 6, lineHeight: 1.45 }}>
+              Итог выставлен владельцем (по данным {auto ?? '—'}%): {override.reason}
+            </div>
+          )}
+          {onAdjust && (
+            <button onClick={onAdjust} style={{
+              marginTop: 8, height: 28, padding: '0 10px', borderRadius: 8, border: 'none', cursor: 'pointer',
+              background: D.input3, color: D.t3, fontFamily: GROTESK, fontSize: 12,
+            }}>
+              Коррекция
+            </button>
+          )}
         </div>
         <div style={{ fontFamily: ARCHIVO, fontWeight: 800, fontSize: 34, lineHeight: 1, color, ...NUM }}>
           {value === null ? '—' : `${value}%`}
@@ -634,6 +680,9 @@ function KpiCard({ title, value, sub, rows }) {
                 <span style={{ fontSize: 12, fontWeight: 700, color: GRADE_COLOR[grade(r.p)], ...NUM }}>{r.value}</span>
               </div>
               {r.note && <div style={{ fontSize: 11, color: D.quiet, marginTop: 2, paddingLeft: 17 }}>{r.note}</div>}
+              {r.excused?.map(t => (
+                <div key={t} style={{ fontSize: 11, color: D.okSoft, marginTop: 2, paddingLeft: 17 }}>✓ зачтено {t}</div>
+              ))}
             </div>
           ))}
         </div>

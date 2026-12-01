@@ -13,6 +13,14 @@
 //   План постов      — сколько вышло за месяц против плана клиента.
 //   Выкладка в срок  — в сколько вторников, пятниц и воскресений пост вышел.
 //
+// Поправки владельца (db/kpi_adjustments.sql) применяются здесь же:
+//   excuse    — пропущенный день не учитывается вовсе, ни в числителе, ни в
+//               знаменателе: задержка не по вине человека не должна ни
+//               снижать, ни повышать KPI;
+//   plan_cut  — план постов клиента на месяц меньше;
+//   override  — итоговый процент выставлен руками, автоматический остаётся
+//               рядом, чтобы было видно, от чего ушли.
+//
 // Все даты — строки 'YYYY-MM-DD' по Астане. Арифметика через UTC, чтобы
 // браузер в другом поясе не сдвигал дни.
 
@@ -66,21 +74,49 @@ export const pct = (a, b) => (b ? Math.round((a / b) * 100) : null)
  * @param firstMedia  { client_id: 'YYYY-MM-DD' } — первая известная публикация
  * @param planPosts   выпущенные посты КП за месяц: { client_id, publish_date, post_type }
  * @param stories     замеры сторис за месяц: строки stories_daily
+ * @param adjustments поправки владельца за месяц: строки kpi_adjustments
  */
-export function staffKpi({ emp, clients = [], month, today, media = [], firstMedia = {}, planPosts = [], stories = [] }) {
+export function staffKpi({ emp, clients = [], month, today, media = [], firstMedia = {}, planPosts = [], stories = [], adjustments = [] }) {
+  const adj = adjustmentsFor(adjustments, emp, month)
   return {
-    stories: storiesKpi({ emp, clients, month, stories }),
-    plan: planKpi({ emp, clients, month, today, media, planPosts }),
-    onTime: onTimeKpi({ emp, clients, month, today, media, firstMedia }),
+    stories: withOverride(storiesKpi({ emp, clients, month, stories, adj }), adj.override.stories),
+    plan: withOverride(planKpi({ emp, clients, month, today, media, planPosts, adj }), adj.override.plan),
+    onTime: withOverride(onTimeKpi({ emp, clients, month, today, media, firstMedia, adj }), adj.override.onTime),
   }
 }
+
+/* ── Поправки владельца ─────────────────────────────────────────────────── */
+
+/** Поправки человека за месяц, разложенные для быстрого поиска. */
+export function adjustmentsFor(rows, emp, month) {
+  const out = { excuse: new Map(), planCut: new Map(), override: {} }
+  for (const r of rows || []) {
+    if (r.employee_id !== emp) continue
+    if (r.kind === 'excuse' && r.day >= month.from && r.day <= month.to) {
+      out.excuse.set(`${r.metric}|${r.client_id}|${r.day}`, r)
+    } else if (r.kind === 'plan_cut' && r.month === month.from) {
+      out.planCut.set(r.client_id, r)
+    } else if (r.kind === 'override' && r.month === month.from) {
+      out.override[r.metric] = r
+    }
+  }
+  return out
+}
+
+// Итог руками: процент заменяется, автоматический остаётся в auto.
+function withOverride(k, o) {
+  if (!k || !o) return k
+  return { ...k, auto: k.pct, pct: o.amount, override: { id: o.id, pct: o.amount, reason: o.reason } }
+}
+
+const excuseOf = (adj, metric, clientId, day) => adj?.excuse.get(`${metric}|${clientId}|${day}`) || null
 
 /* ── Норма сторис ───────────────────────────────────────────────────────── */
 
 // Чья это работа, решает сама строка замера: в ней записаны пакет и люди на
 // тот день. Клиента могли передать другому, и прошлый месяц не должен
 // переехать на нового человека.
-function storiesKpi({ emp, clients, month, stories }) {
+function storiesKpi({ emp, clients, month, stories, adj }) {
   const rows = stories.filter(r => r.day >= month.from && r.day <= month.to && duties(r, emp).stories)
   const mine = clients.some(c => duties(c, emp).stories)
   if (!rows.length && !mine) return null
@@ -91,11 +127,15 @@ function storiesKpi({ emp, clients, month, stories }) {
     const c = names.get(r.client_id)
     const acc = by.get(r.client_id) || {
       id: r.client_id, name: c?.name || 'Клиент в архиве', color: c?.color || null,
-      hit: 0, total: 0, missed: [],
+      hit: 0, total: 0, missed: [], excused: [],
     }
-    acc.total += 1
-    if (r.done >= r.plan) acc.hit += 1
-    else acc.missed.push({ day: r.day, done: r.done, plan: r.plan })
+    const ex = r.done >= r.plan ? null : excuseOf(adj, 'stories', r.client_id, r.day)
+    if (ex) acc.excused.push({ day: r.day, done: r.done, plan: r.plan, id: ex.id, reason: ex.reason })
+    else {
+      acc.total += 1
+      if (r.done >= r.plan) acc.hit += 1
+      else acc.missed.push({ day: r.day, done: r.done, plan: r.plan })
+    }
     by.set(r.client_id, acc)
   }
 
@@ -112,7 +152,7 @@ function storiesKpi({ emp, clients, month, stories }) {
 //
 // Перевыполнение у одного клиента не закрывает недобор у другого: в общий
 // процент идёт не больше плана каждого.
-function planKpi({ emp, clients, month, today, media, planPosts }) {
+function planKpi({ emp, clients, month, today, media, planPosts, adj }) {
   const mine = clients.filter(c => duties(c, emp).posts)
   if (!mine.length) return null
 
@@ -128,11 +168,14 @@ function planKpi({ emp, clients, month, today, media, planPosts }) {
   const passed = today > month.to ? monthDays : today < month.from ? 0 : daysBetween(month.from, today) + 1
 
   const byClient = mine.map(c => {
-    const plan = Number(c.total_posts) || 0
+    const full = Number(c.total_posts) || 0
+    const cut = adj?.planCut.get(c.id) || null
+    const plan = Math.max(full - (cut?.amount || 0), 0)
     const done = c.instagram_account_id ? (igCount.get(c.id) || 0) : (kpCount.get(c.id) || 0)
     return {
       id: c.id, name: c.name, color: c.color || null,
-      done, plan,
+      done, plan, fullPlan: full,
+      cut: cut ? { id: cut.id, amount: cut.amount, reason: cut.reason } : null,
       expected: Math.floor((plan * passed) / monthDays),
       source: c.instagram_account_id ? 'instagram' : 'plan',
     }
@@ -150,7 +193,7 @@ function planKpi({ emp, clients, month, today, media, planPosts }) {
 // Считаются только прошедшие дни: лента сверяется ночью, и про сегодня база
 // ещё не знает. И только с первой известной публикации клиента: до неё в
 // базе нет его ленты, и пустые дни были бы не пропуском, а отсутствием данных.
-function onTimeKpi({ emp, clients, month, today, media, firstMedia }) {
+function onTimeKpi({ emp, clients, month, today, media, firstMedia, adj }) {
   const mine = clients.filter(c => duties(c, emp).posts && c.instagram_account_id && hasPostDays(c.package))
   if (!mine.length) return null
 
@@ -159,12 +202,15 @@ function onTimeKpi({ emp, clients, month, today, media, firstMedia }) {
 
   const byClient = mine.map(c => {
     const start = firstMedia[c.id] && firstMedia[c.id] > month.from ? firstMedia[c.id] : month.from
-    const acc = { id: c.id, name: c.name, color: c.color || null, hit: 0, total: 0, missed: [] }
+    const acc = { id: c.id, name: c.name, color: c.color || null, hit: 0, total: 0, missed: [], excused: [] }
     if (!firstMedia[c.id]) return acc
     for (let d = start; d <= last; d = addDaysIso(d, 1)) {
       if (!POST_DAYS.includes(dowOf(d))) continue
+      const hit = posted.has(`${c.id}|${d}`)
+      const ex = hit ? null : excuseOf(adj, 'onTime', c.id, d)
+      if (ex) { acc.excused.push({ day: d, id: ex.id, reason: ex.reason }); continue }
       acc.total += 1
-      if (posted.has(`${c.id}|${d}`)) acc.hit += 1
+      if (hit) acc.hit += 1
       else acc.missed.push(d)
     }
     return acc

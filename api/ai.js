@@ -11,8 +11,9 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { ASK_TOOL, renderAsk, validAsk } from '../server/askTool.js'
 import { renderBrief } from '../server/briefFields.js'
-import { isStaff } from '../server/authz.js'
+import { isStaff, isAdmin } from '../server/authz.js'
 import { TARGET_SYSTEM, renderTargetData } from '../server/targetPrompt.js'
+import { KPI_SYSTEM, KPI_SCHEMA, renderKpiData } from '../server/kpiPrompt.js'
 import {
   buildScriptTool, buildScriptSystem, parseBlocks, validScript,
   FORMAT_LABEL, GOAL_LABEL, DEFAULT_BLOCKS,
@@ -264,6 +265,42 @@ export default async function handler(req, res) {
   }
 
   /* ───────────────────────── Разбор рекламы ──────────────────────────── */
+
+  /* ───────────────────────── Разбор KPI ──────────────────────────────── */
+
+  // Только владелец: это оценка человека, и в выгрузке KPI всей его работы.
+  // Ответ не потоком, а JSON по схеме: кроме текста нужны пропуски, которые
+  // модель предлагает зачесть, и их экран превращает в кнопки.
+  if (req.body?.action === 'kpi') {
+    if (!isAdmin(me)) return res.status(403).json({ error: 'Разбор KPI доступен только владельцу' })
+    const data = renderKpiData(req.body || {})
+    try {
+      const anthropic = new Anthropic({ apiKey })
+      const msg = await anthropic.messages.create({
+        model: MODEL,
+        max_tokens: 16000,
+        output_config: { effort: 'medium', format: { type: 'json_schema', schema: KPI_SCHEMA } },
+        system: [{ type: 'text', text: KPI_SYSTEM, cache_control: { type: 'ephemeral' } }],
+        messages: [{ role: 'user', content: data }],
+      })
+      logUsage({ supabaseUrl, sb, user, kind: 'kpi', usage: msg.usage })
+
+      if (msg.stop_reason === 'refusal') return res.status(502).json({ error: 'Модель отказалась отвечать. Попробуйте ещё раз.' })
+      if (msg.stop_reason === 'max_tokens') return res.status(502).json({ error: 'Разбор оборвался на середине. Попробуйте ещё раз.' })
+      const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('')
+      let out
+      try { out = JSON.parse(text) } catch { return res.status(502).json({ error: 'Модель вернула ответ не в том виде. Попробуйте ещё раз.' }) }
+      return res.status(200).json({
+        review: String(out.review || ''),
+        suggestions: (Array.isArray(out.suggestions) ? out.suggestions : [])
+          .map(s => ({ miss: String(s.miss || ''), reason: String(s.reason || '').slice(0, 300) }))
+          .filter(s => s.miss && s.reason),
+      })
+    } catch (e) {
+      console.error('ai kpi:', e)
+      return res.status(502).json({ error: describeError(e) })
+    }
+  }
 
   if (req.body?.action === 'analyze') {
     const { period, compare, scope, rows } = req.body || {}

@@ -64,14 +64,19 @@ export function useStaffProfile(month) {
 
   const loadMonth = useCallback(async () => {
     if (!month) return
-    setMonthData(null)
-    const [mRes, pRes, sRes] = await Promise.all([
+    // Перезагрузка того же месяца (после поправки владельца) не гасит экран:
+    // старые цифры стоят, пока не придут новые.
+    setMonthData(d => (d && d.key === month.from ? d : null))
+    const [mRes, pRes, sRes, aRes] = await Promise.all([
       supabase.from('instagram_media').select('client_id, published_on')
         .gte('published_on', month.from).lte('published_on', month.to),
       supabase.from('posts').select('client_id, publish_date, post_type')
         .eq('status', 'published').gte('publish_date', month.from).lte('publish_date', month.to),
       supabase.from('stories_daily').select('client_id, day, plan, done, package, smm_id, operator_id')
         .gte('day', month.from).lte('day', month.to),
+      supabase.from('kpi_adjustments')
+        .select('id, employee_id, kind, metric, client_id, day, month, amount, reason, created_at')
+        .eq('month', month.from),
     ])
     setMonthData({
       key: month.from,
@@ -81,6 +86,10 @@ export function useStaffProfile(month) {
       // Таблицы замеров нет, пока не выполнен db/stories_daily.sql. Это не
       // ошибка экрана: KPI сторис просто скажет, что замеров ещё нет.
       storiesMissing: Boolean(sRes.error),
+      adjustments: aRes.data || [],
+      // До миграции db/kpi_adjustments.sql таблицы нет: KPI считается как
+      // раньше, а кнопки поправок не показываются.
+      adjustmentsMissing: Boolean(aRes.error),
     })
   }, [month?.from, month?.to]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -94,5 +103,6 @@ export function useStaffProfile(month) {
     monthData: monthData && month && monthData.key === month.from ? monthData : null,
     error,
     reload: loadBase,
+    reloadMonth: loadMonth,
   }
 }
