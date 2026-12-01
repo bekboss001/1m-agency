@@ -430,7 +430,7 @@ export async function fetchTeamLoad(from, to) {
 export async function fetchShoots(from, to) {
   const { data, error } = await supabase
     .from('shoots')
-    .select('id, client_id, shoot_date, time_start, location, status, operator_id, smm_id, client:client_id(name, color)')
+    .select('id, client_id, shoot_date, time_start, time_end, location, status, operator_id, smm_id, client:client_id(name, color)')
     .gte('shoot_date', from)
     .lte('shoot_date', to)
     .order('shoot_date')
@@ -440,12 +440,21 @@ export async function fetchShoots(from, to) {
 
 export async function patchShoot(id, patch) {
   const row = { ...patch }
-  for (const k of ['time_start', 'operator_id', 'smm_id', 'location']) {
+  for (const k of ['time_start', 'time_end', 'operator_id', 'smm_id', 'location']) {
     if (row[k] === '') row[k] = null
   }
   const { data, error } = await supabase.from('shoots').update(row).eq('id', id).select('id')
   if (error) return { error }
   if (!data || data.length === 0) return { error: { message: 'База не разрешила изменение' } }
+  return { error: null }
+}
+
+/** Одно изменение сразу для нескольких съёмок: «Подтвердить все». */
+export async function patchShoots(ids, patch) {
+  if (!ids.length) return { error: null }
+  const { data, error } = await supabase.from('shoots').update(patch).in('id', ids).select('id')
+  if (error) return { error }
+  if (!data || data.length !== ids.length) return { error: { message: 'База разрешила изменить не все съёмки' } }
   return { error: null }
 }
 
@@ -456,7 +465,7 @@ export async function createShoot(payload) {
   const { data, error } = await supabase
     .from('shoots')
     .insert(clean)
-    .select('id, client_id, shoot_date, time_start, location, status, operator_id, smm_id, client:client_id(name, color)')
+    .select('id, client_id, shoot_date, time_start, time_end, location, status, operator_id, smm_id, client:client_id(name, color)')
     .single()
   if (error) return { data: null, error }
   return { data, error: null }

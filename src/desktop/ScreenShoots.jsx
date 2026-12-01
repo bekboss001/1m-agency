@@ -1,22 +1,44 @@
-// Экран «Съёмки»: календарь месяца и панель выбранного дня.
+// Экран «Съёмки» на компьютере (редизайн 02.12.2026, design_handoff_1m_agency_redesign).
 //
-// В макете календарь захардкожен на сентябрь 2026 сеткой 5×7. Здесь месяц
-// генерируется, количество недель считается по факту (5 или 6), а переключение
-// месяцев добавлено — в прототипе его не было.
+// Слева: таймлайн выбранного дня по операторам и месяц сеткой. Справа:
+// выбранная съёмка, очередь «Ждут подтверждения» и форма новой съёмки.
+//
+// Шрифты и лаймовый — нынешние десктопные (решение владельца): из макета
+// взяты раскладка и элементы. Поведение прежнее, сверх него только
+// «Подтвердить все» и смена даты через «Перенести».
 
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { today, parseYmd, nowAstana } from '../lib/tz'
 import { D, ARCHIVO, GROTESK, NUM, SHOOT_STATUS } from './tokens'
 import { Icon, LimeButton } from './ui'
-import { fetchClients, fetchEmployees, fetchShoots, patchShoot, createShoot, deleteShoot } from './data'
+import {
+  fetchClients, fetchEmployees, fetchShoots, patchShoot, patchShoots, createShoot, deleteShoot,
+} from './data'
 
 const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь']
-const DOW = ['ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ', 'ВС']
-const DOW_FULL = ['ВОСКРЕСЕНЬЕ', 'ПОНЕДЕЛЬНИК', 'ВТОРНИК', 'СРЕДА', 'ЧЕТВЕРГ', 'ПЯТНИЦА', 'СУББОТА']
+const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
+const DOW = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс']
+const DOW_FULL = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота']
+const DOW_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
+
+// Шкала дня: с 9 до 20, одиннадцать часовых колонок.
+const H_FROM = 9
+const H_SPAN = 11
+const LANE_W = 160
+
+// Сколько дней вперёд смотрим очередь «Ждут подтверждения».
+const WAIT_DAYS = 60
+
+const ORANGE = D.alert
+const LABEL = { fontFamily: GROTESK, fontSize: 10.5, fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: D.quiet }
 
 const ymdOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-const dm = iso => (iso ? `${String(parseYmd(iso).getDate()).padStart(2, '0')}.${String(parseYmd(iso).getMonth() + 1).padStart(2, '0')}` : '')
+const addDays = (iso, n) => { const d = parseYmd(iso); return ymdOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)) }
+const dm = iso => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}` : '')
+const hm = t => (t ? String(t).slice(0, 5) : '')
+const toH = t => { if (!t) return null; const [h, m] = String(t).split(':').map(Number); return h + (m || 0) / 60 }
+const st = s => SHOOT_STATUS[s] || SHOOT_STATUS.planned
 
 function plural(n, one, few, many) {
   const a = Math.abs(n)
@@ -25,43 +47,43 @@ function plural(n, one, few, many) {
   return many
 }
 
-// Сетка месяца с началом недели в понедельник. Недель ровно столько, сколько
-// нужно: у месяца, начинающегося в воскресенье, их шесть, и жёсткие пять из
-// макета обрезали бы последние дни.
+const byTime = (a, b) => (a.time_start || '99').localeCompare(b.time_start || '99')
+
+// Сетка месяца с понедельника; недель столько, сколько нужно (5 или 6).
 function buildGrid(year, month) {
   const first = new Date(year, month, 1)
   const lead = (first.getDay() + 6) % 7
   const days = new Date(year, month + 1, 0).getDate()
   const weeks = Math.ceil((lead + days) / 7)
-
-  return {
-    weeks,
-    cells: Array.from({ length: weeks * 7 }, (_, i) => {
-      const d = new Date(year, month, i - lead + 1)
-      return { date: d, iso: ymdOf(d), inMonth: d.getMonth() === month, dow: (d.getDay() + 6) % 7 }
-    }),
-  }
+  return Array.from({ length: weeks * 7 }, (_, i) => {
+    const d = new Date(year, month, i - lead + 1)
+    return { date: d, iso: ymdOf(d), inMonth: d.getMonth() === month, dow: (d.getDay() + 6) % 7 }
+  })
 }
 
 export default function ScreenShoots() {
   const [params, setParams] = useSearchParams()
-  const n = nowAstana()
+  const todayIso = today()
 
-  const initial = parseYmd(params.get('date')) || parseYmd(today())
+  const initial = parseYmd(params.get('date')) || parseYmd(todayIso)
   const [selected, setSelected] = useState(ymdOf(initial))
   const [year, setYear] = useState(initial.getFullYear())
   const [month, setMonth] = useState(initial.getMonth())
+  const [selId, setSelId] = useState(null)
 
   const [shoots, setShoots] = useState([])
   const [clients, setClients] = useState([])
   const [employees, setEmployees] = useState([])
-  const [err, setErr] = useState(null)
+  const [msg, setMsg] = useState(null)     // { text, bad, undo }
 
   const [draft, setDraft] = useState({ client_id: '', time_start: '', location: '' })
 
-  const grid = useMemo(() => buildGrid(year, month), [year, month])
-  const from = grid.cells[0].iso
-  const to = grid.cells[grid.cells.length - 1].iso
+  const cells = useMemo(() => buildGrid(year, month), [year, month])
+  // Грузим и сетку месяца, и очередь ожидающих: одна выборка на оба блока.
+  const from = cells[0].iso < todayIso ? cells[0].iso : todayIso
+  const lastCell = cells[cells.length - 1].iso
+  const waitTo = addDays(todayIso, WAIT_DAYS)
+  const to = lastCell > waitTo ? lastCell : waitTo
 
   useEffect(() => {
     Promise.all([fetchClients(), fetchEmployees()]).then(([c, e]) => {
@@ -70,13 +92,15 @@ export default function ScreenShoots() {
     })
   }, [])
 
-  useEffect(() => {
-    fetchShoots(from, to).then(({ data }) => setShoots(data))
-  }, [from, to])
+  useEffect(() => { fetchShoots(from, to).then(({ data }) => setShoots(data)) }, [from, to])
 
-  const fail = useCallback(msg => {
-    setErr(msg)
-    setTimeout(() => setErr(null), 4000)
+  // Линия «сейчас» двигается раз в минуту.
+  const [, tick] = useState(0)
+  useEffect(() => { const t = setInterval(() => tick(x => x + 1), 60000); return () => clearInterval(t) }, [])
+
+  const flash = useCallback((text, extra = {}) => {
+    setMsg({ text, ...extra })
+    setTimeout(() => setMsg(m => (m && m.text === text ? null : m)), extra.undo ? 7000 : 4000)
   }, [])
 
   const apply = useCallback(async (id, patch) => {
@@ -89,13 +113,17 @@ export default function ScreenShoots() {
     const { error } = await patchShoot(id, patch)
     if (error) {
       setShoots(ss => ss.map(s => (s.id === id && prev ? prev : s)))
-      fail(error.message)
+      flash(error.message, { bad: true })
     }
-  }, [fail])
+  }, [flash])
 
-  function pickDay(iso) {
+  function pickDay(iso, shootId = null) {
+    const d = parseYmd(iso)
     setSelected(iso)
-    setParams(iso === today() ? {} : { date: iso }, { replace: true })
+    setYear(d.getFullYear())
+    setMonth(d.getMonth())
+    setSelId(shootId)
+    setParams(iso === todayIso ? {} : { date: iso }, { replace: true })
   }
 
   function shiftMonth(delta) {
@@ -104,377 +132,624 @@ export default function ScreenShoots() {
     setMonth(d.getMonth())
   }
 
+  /* ── Производные ── */
+
   const monthShoots = shoots.filter(s => {
     const d = parseYmd(s.shoot_date)
     return d.getFullYear() === year && d.getMonth() === month
   })
-  const daySelected = shoots.filter(s => s.shoot_date === selected)
-  const todayCount = shoots.filter(s => s.shoot_date === today()).length
+  const dayShoots = shoots.filter(s => s.shoot_date === selected).sort(byTime)
+  const current = dayShoots.find(s => s.id === selId) || dayShoots[0] || null
+
+  const waiting = shoots
+    .filter(s => s.status === 'planned' && s.shoot_date >= todayIso && s.shoot_date <= waitTo)
+    .sort((a, b) => a.shoot_date.localeCompare(b.shoot_date) || byTime(a, b))
+
+  const operators = employees.filter(e => e.role === 'operator')
+  const smms = employees.filter(e => e.role === 'smm')
+  const opName = id => employees.find(e => e.id === id)?.name || ''
+
+  const freeWeekdays = cells.filter(c =>
+    c.inMonth && c.dow < 5 && c.iso >= todayIso &&
+    !shoots.some(s => s.shoot_date === c.iso && s.status !== 'cancelled'),
+  ).length
+
+  /* ── Действия ── */
 
   async function add() {
     if (!draft.client_id) return
-    const payload = {
+    const { data, error } = await createShoot({
       client_id: draft.client_id,
       shoot_date: selected,
       time_start: draft.time_start || null,
       location: draft.location || null,
       status: 'planned',
-    }
-    const { data, error } = await createShoot(payload)
-    if (error) { fail(error.message); return }
+    })
+    if (error) { flash(error.message, { bad: true }); return }
     setShoots(ss => [...ss, data])
+    setSelId(data.id)
     setDraft({ client_id: '', time_start: '', location: '' })
   }
 
   async function remove(id) {
     const snapshot = shoots
     setShoots(ss => ss.filter(s => s.id !== id))
+    setSelId(null)
     const { error } = await deleteShoot(id)
-    if (error) { setShoots(snapshot); fail(error.message) }
+    if (error) { setShoots(snapshot); flash(error.message, { bad: true }) }
+  }
+
+  // Все ожидающие разом. Отмена возвращает «План» тем же списком.
+  async function confirmAll() {
+    const ids = waiting.map(s => s.id)
+    if (!ids.length) return
+    const before = shoots
+    setShoots(ss => ss.map(s => (ids.includes(s.id) ? { ...s, status: 'confirmed' } : s)))
+    const { error } = await patchShoots(ids, { status: 'confirmed' })
+    if (error) { setShoots(before); flash(error.message, { bad: true }); return }
+    flash(`Подтверждено ${ids.length} ${plural(ids.length, 'съёмка', 'съёмки', 'съёмок')}`, {
+      undo: async () => {
+        setMsg(null)
+        setShoots(ss => ss.map(s => (ids.includes(s.id) ? { ...s, status: 'planned' } : s)))
+        const r = await patchShoots(ids, { status: 'planned' })
+        if (r.error) { setShoots(ss => ss.map(s => (ids.includes(s.id) ? { ...s, status: 'confirmed' } : s))); flash(r.error.message, { bad: true }) }
+      },
+    })
+  }
+
+  async function move(shoot, patch) {
+    await apply(shoot.id, patch)
+    if (patch.shoot_date && patch.shoot_date !== selected) pickDay(patch.shoot_date, shoot.id)
   }
 
   const sel = parseYmd(selected)
+  const isToday = selected === todayIso
+  const isCurrentMonth = year === sel.getFullYear() && month === sel.getMonth()
+
+  /* ── Таймлайн ── */
+
+  const lanes = [
+    ...operators.map(o => ({ key: o.id, name: o.name, ini: o.name.slice(0, 1).toUpperCase(), items: dayShoots.filter(s => s.operator_id === o.id) })),
+    {
+      key: 'none', name: 'Без оператора', ini: '?', orange: true,
+      items: dayShoots.filter(s => !s.operator_id || !operators.some(o => o.id === s.operator_id)),
+    },
+  ]
+  const busyLanes = lanes.filter(l => !l.orange && l.items.length).length
+
+  const n = nowAstana()
+  const nowH = n.getHours() + n.getMinutes() / 60
+  const nowFrac = (nowH - H_FROM) / H_SPAN
+  const showNow = isToday && nowFrac >= 0 && nowFrac <= 1
 
   return (
     <div style={{ height: '100%', display: 'flex', minHeight: 0 }}>
 
-      {/* Календарь */}
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', padding: '22px 26px 18px', minHeight: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 20, flex: 'none' }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <h1 style={{ margin: 0, fontFamily: ARCHIVO, fontWeight: 800, fontSize: 24, letterSpacing: '-0.02em', color: D.t1 }}>
-                {MONTHS[month]} {year}
-              </h1>
-              <MonthNav onPrev={() => shiftMonth(-1)} onNext={() => shiftMonth(1)} />
-              {(year !== n.getFullYear() || month !== n.getMonth()) && (
+      <main style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: '26px 28px 32px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+
+        {/* Шапка */}
+        <div style={{ flex: 'none', display: 'flex', alignItems: 'flex-end', gap: 20, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              <h1 style={{ margin: 0, fontFamily: ARCHIVO, fontSize: 32, fontWeight: 900, letterSpacing: '-0.02em', color: D.t1 }}>Съёмки</h1>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                <NavBtn dir={-1} onClick={() => shiftMonth(-1)} label="Предыдущий месяц" />
+                <span style={{ fontFamily: GROTESK, fontWeight: 700, fontSize: 15, padding: '0 8px', color: D.t2 }}>{MONTHS[month]} {year}</span>
+                <NavBtn dir={1} onClick={() => shiftMonth(1)} label="Следующий месяц" />
+              </div>
+              {(year !== n.getFullYear() || month !== n.getMonth() || !isToday) && (
                 <button
-                  onClick={() => { setYear(n.getFullYear()); setMonth(n.getMonth()); pickDay(today()) }}
-                  style={{
-                    height: 28, padding: '0 10px', borderRadius: 8, border: 'none',
-                    background: D.limeBg, color: D.lime, fontFamily: GROTESK, fontSize: 11.5, fontWeight: 700,
-                  }}
+                  onClick={() => pickDay(todayIso)}
+                  style={{ height: 30, padding: '0 11px', borderRadius: 8, border: 'none', background: D.limeBg, color: D.lime, fontFamily: GROTESK, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
                 >
-                  К текущему
+                  Сегодня
                 </button>
               )}
             </div>
-            <div style={{ fontFamily: GROTESK, fontSize: 12, color: D.mut2, marginTop: 5 }}>
-              {monthShoots.length} {plural(monthShoots.length, 'съёмка', 'съёмки', 'съёмок')} · {todayCount} сегодня
-            </div>
           </div>
-
-          <div style={{ display: 'flex', gap: 18, flex: 'none' }}>
-            <CalMetric value={monthShoots.length} label="в месяце" />
-            <CalMetric value={monthShoots.filter(s => s.status === 'confirmed').length} label="подтверждено" color={D.ok} />
-            <CalMetric value={monthShoots.filter(s => s.status === 'planned').length} label="ждут подтверждения" color={D.warn} />
+          <div style={{ flex: 1 }} />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Tile value={monthShoots.length} label="в месяце" />
+            <Tile value={monthShoots.filter(s => s.status === 'confirmed').length} label="подтверждено" color={D.ok} />
+            <Tile value={waiting.length} label="ждут подтверждения" color={D.warn} warm />
           </div>
         </div>
 
-        {err && (
+        {msg && (
           <div style={{
-            marginTop: 12, padding: '10px 14px', borderRadius: 9, flex: 'none',
-            background: D.errBg, color: D.err, fontFamily: GROTESK, fontSize: 12.5,
+            flex: 'none', display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 10,
+            background: msg.bad ? D.errBg : D.okBg, color: msg.bad ? D.err : D.ok, fontFamily: GROTESK, fontSize: 13,
           }}>
-            {err}
+            <span style={{ flex: 1 }}>{msg.text}</span>
+            {msg.undo && (
+              <button onClick={msg.undo} style={{ border: 'none', background: 'none', color: D.lime, fontFamily: GROTESK, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+                Вернуть
+              </button>
+            )}
           </div>
         )}
 
-        {/* Дни недели */}
-        <div style={{
-          display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0,1fr))', gap: 4,
-          margin: '18px 0 6px', flex: 'none',
-        }}>
-          {DOW.map((d, i) => (
-            <span key={d} style={{
-              fontFamily: GROTESK, fontSize: 9.5, letterSpacing: '0.18em',
-              color: i >= 5 ? D.weekend : D.mut2, paddingLeft: 2,
-            }}>
-              {d}
-            </span>
-          ))}
-        </div>
-
-        {/* Сетка */}
-        <div style={{
-          flex: 1, minHeight: 0, display: 'grid',
-          gridTemplateColumns: 'repeat(7, minmax(0,1fr))',
-          gridTemplateRows: `repeat(${grid.weeks}, minmax(0,1fr))`,
-          gap: 4,
-        }}>
-          {grid.cells.map(cell => (
-            <DayCell
-              key={cell.iso}
-              cell={cell}
-              selected={cell.iso === selected}
-              isToday={cell.iso === today()}
-              shoots={shoots.filter(s => s.shoot_date === cell.iso)}
-              onPick={() => cell.inMonth && pickDay(cell.iso)}
-            />
-          ))}
-        </div>
-
-        {/* Легенда */}
-        <div style={{ display: 'flex', gap: 16, marginTop: 12, flex: 'none' }}>
-          {Object.entries(SHOOT_STATUS).map(([k, s]) => (
-            <span key={k} style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: GROTESK, fontSize: 11, color: D.mut2 }}>
-              <span style={{ width: 7, height: 7, borderRadius: '50%', background: s.color }} />
-              {s.label}
-            </span>
-          ))}
-        </div>
-      </div>
-
-      {/* Панель дня */}
-      <aside style={{
-        width: 296, flex: 'none', background: D.side, boxShadow: `inset 1px 0 0 ${D.b2}`,
-        display: 'flex', flexDirection: 'column', minHeight: 0,
-      }}>
-        <div style={{ padding: '22px 18px 14px', flex: 'none' }}>
-          <div style={{ fontFamily: GROTESK, fontSize: 9.5, letterSpacing: '0.2em', color: D.mut2 }}>
-            {DOW_FULL[sel.getDay()]}
-          </div>
-          <div style={{ fontFamily: ARCHIVO, fontWeight: 800, fontSize: 22, color: D.t1, marginTop: 5, ...NUM }}>
-            {dm(selected)} · {daySelected.length} {plural(daySelected.length, 'съёмка', 'съёмки', 'съёмок')}
-          </div>
-        </div>
-
-        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 18px 14px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {daySelected.length === 0 ? (
-            <div style={{
-              padding: '22px 14px', borderRadius: 12, textAlign: 'center',
-              boxShadow: `inset 0 0 0 1px ${D.b5}`,
-              fontFamily: GROTESK, fontSize: 12.5, color: D.mut2,
-            }}>
-              Съёмок нет
+        {/* Таймлайн дня */}
+        <section style={{ flex: 'none', background: '#101010', border: `1px solid ${D.b5}`, borderRadius: 18, overflowX: 'auto', overflowY: 'hidden' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '16px 20px', minWidth: 780, borderBottom: `1px solid ${D.b4}` }}>
+            <NavBtn dir={-1} onClick={() => pickDay(addDays(selected, -1))} label="Предыдущий день" />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span style={{ fontFamily: ARCHIVO, fontSize: 19, fontWeight: 800, color: D.t1 }}>
+                  {DOW_FULL[sel.getDay()]}, {sel.getDate()} {MONTHS_GEN[sel.getMonth()]}
+                </span>
+                {isToday && (
+                  <span style={{ fontFamily: GROTESK, fontSize: 10, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', padding: '3px 7px', borderRadius: 5, background: D.lime, color: D.onLime }}>
+                    сегодня
+                  </span>
+                )}
+              </div>
+              <span style={{ fontFamily: GROTESK, fontSize: 12.5, color: D.quiet }}>
+                {dayShoots.length
+                  ? `${dayShoots.length} ${plural(dayShoots.length, 'съёмка', 'съёмки', 'съёмок')} · занято ${busyLanes} из ${operators.length} ${plural(operators.length, 'оператора', 'операторов', 'операторов')}`
+                  : 'съёмок нет'}
+              </span>
             </div>
-          ) : (
-            daySelected.map(s => (
-              <ShootCard
-                key={s.id}
-                shoot={s}
-                employees={employees}
-                onPatch={apply}
-                onDelete={() => remove(s.id)}
+            <NavBtn dir={1} onClick={() => pickDay(addDays(selected, 1))} label="Следующий день" />
+            <div style={{ flex: 1 }} />
+            <div style={{ display: 'flex', gap: 10, fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, flex: 'none' }}>
+              {Object.entries(SHOOT_STATUS).map(([k, s]) => (
+                <span key={k} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ width: 8, height: 8, borderRadius: 3, background: s.color }} />{s.label}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: `${LANE_W}px 1fr`, padding: '0 20px', height: 30, alignItems: 'end', minWidth: 780 }}>
+            <span />
+            <div style={{ display: 'flex' }}>
+              {Array.from({ length: H_SPAN }, (_, i) => (
+                <span key={i} style={{ flex: 1, fontFamily: GROTESK, fontSize: 10.5, fontWeight: 500, color: D.quiet2, paddingBottom: 6, ...NUM }}>
+                  {String(H_FROM + i).padStart(2, '0')}:00
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ position: 'relative', padding: '0 20px 14px', minWidth: 780 }}>
+            {lanes.map(lane => (
+              <div key={lane.key} style={{ display: 'grid', gridTemplateColumns: `${LANE_W}px 1fr`, height: 64, borderTop: `1px solid ${D.b4}` }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                  <div style={{
+                    width: 28, height: 28, borderRadius: 8, background: D.active, flex: 'none',
+                    display: 'grid', placeItems: 'center', fontFamily: GROTESK, fontSize: 11, fontWeight: 800,
+                    color: lane.orange ? ORANGE : lane.items.length ? D.lime : D.mut,
+                  }}>
+                    {lane.ini}
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.25, minWidth: 0 }}>
+                    <span style={{
+                      fontFamily: GROTESK, fontSize: 13, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                      color: lane.orange ? ORANGE : lane.items.length ? D.t1 : D.mut,
+                    }}>
+                      {lane.name}
+                    </span>
+                    <span style={{ fontFamily: GROTESK, fontSize: 11, color: D.quiet2 }}>
+                      {lane.items.length ? `${lane.items.length} ${plural(lane.items.length, 'съёмка', 'съёмки', 'съёмок')}` : lane.orange ? '—' : 'свободен'}
+                    </span>
+                  </div>
+                </div>
+                <div style={{
+                  position: 'relative',
+                  backgroundImage: `linear-gradient(to right, ${D.b4} 1px, transparent 1px)`,
+                  backgroundSize: `calc(100% / ${H_SPAN}) 100%`,
+                }}>
+                  {lane.items.map(s => (
+                    <Block key={s.id} shoot={s} selected={current?.id === s.id} onPick={() => setSelId(s.id)} />
+                  ))}
+                </div>
+              </div>
+            ))}
+
+            {showNow && (
+              <div style={{
+                position: 'absolute', top: 0, bottom: 14, width: 2, background: D.lime, pointerEvents: 'none',
+                left: `calc(${20 + LANE_W}px + (100% - ${40 + LANE_W}px) * ${nowFrac})`,
+                boxShadow: `0 0 12px ${D.lime}`,
+              }}>
+                <span style={{
+                  position: 'absolute', top: -24, left: -22, padding: '3px 6px', borderRadius: 5,
+                  background: D.lime, color: D.onLime, fontFamily: GROTESK, fontSize: 10, fontWeight: 700, ...NUM,
+                }}>
+                  {String(n.getHours()).padStart(2, '0')}:{String(n.getMinutes()).padStart(2, '0')}
+                </span>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Месяц */}
+        <section style={{ flex: 'none', background: '#101010', border: `1px solid ${D.b5}`, borderRadius: 18, padding: '16px 20px 20px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+            <span style={LABEL}>Месяц · нажмите на день</span>
+            <span style={{ fontFamily: GROTESK, fontSize: 12, color: D.quiet2 }}>свободные будни: {freeWeekdays}</span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0,1fr))', gap: 6 }}>
+            {DOW.map((w, i) => (
+              <span key={w} style={{ ...LABEL, fontSize: 10, letterSpacing: '0.1em', color: i >= 5 ? D.weekend : D.quiet2, padding: '0 4px 4px' }}>{w}</span>
+            ))}
+            {cells.map(c => (
+              <DayCell
+                key={c.iso}
+                cell={c}
+                selected={isCurrentMonth && c.iso === selected}
+                isToday={c.iso === todayIso}
+                past={c.iso < todayIso}
+                shoots={shoots.filter(s => s.shoot_date === c.iso).sort(byTime)}
+                onPick={() => pickDay(c.iso)}
               />
-            ))
+            ))}
+          </div>
+        </section>
+      </main>
+
+      {/* Правая панель */}
+      <aside style={{ width: 380, flex: 'none', borderLeft: `1px solid ${D.b4}`, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+        <div style={{ flex: 1, overflow: 'auto', padding: '22px 20px', display: 'flex', flexDirection: 'column', gap: 22 }}>
+          {current ? (
+            <ShootPanel
+              key={current.id}
+              shoot={current}
+              operators={operators}
+              smms={smms}
+              onPatch={patch => apply(current.id, patch)}
+              onMove={patch => move(current, patch)}
+              onDelete={() => remove(current.id)}
+            />
+          ) : (
+            <div style={{
+              flex: 'none', borderRadius: 18, border: `1px dashed ${D.b6}`, padding: '28px 18px', textAlign: 'center',
+              fontFamily: GROTESK, fontSize: 13, color: D.quiet, lineHeight: 1.5,
+            }}>
+              {dm(selected)} съёмок нет.<br />Добавьте внизу.
+            </div>
           )}
+
+          {dayShoots.length > 1 && (
+            <div style={{ flex: 'none', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {dayShoots.map(s => (
+                <button
+                  key={s.id}
+                  onClick={() => setSelId(s.id)}
+                  style={{
+                    height: 28, padding: '0 10px', borderRadius: 999, cursor: 'pointer',
+                    border: `1px solid ${current?.id === s.id ? D.lime : D.b6}`,
+                    background: current?.id === s.id ? D.limeBg : 'transparent',
+                    color: current?.id === s.id ? D.lime : D.t4, fontFamily: GROTESK, fontSize: 12, fontWeight: 600,
+                  }}
+                >
+                  {hm(s.time_start) || '—'} {s.client?.name || ''}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Ждут подтверждения */}
+          <div style={{ flex: 'none', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 10 }}>
+              <span style={LABEL}>Ждут подтверждения · {waiting.length}</span>
+              {waiting.length > 0 && (
+                <button onClick={confirmAll} style={{ border: 'none', background: 'none', color: D.lime, fontFamily: GROTESK, fontSize: 12, fontWeight: 700, cursor: 'pointer', padding: 0 }}>
+                  Подтвердить все
+                </button>
+              )}
+            </div>
+            {waiting.length === 0 && (
+              <div style={{ fontFamily: GROTESK, fontSize: 12.5, color: D.quiet, padding: '6px 0' }}>Все съёмки подтверждены.</div>
+            )}
+            {waiting.slice(0, 30).map(w => {
+              const d = parseYmd(w.shoot_date)
+              const wd = w.shoot_date === todayIso ? 'сег' : w.shoot_date === addDays(todayIso, 1) ? 'зав' : DOW_SHORT[d.getDay()]
+              return (
+                <div key={w.id} style={{ display: 'grid', gridTemplateColumns: '52px 1fr auto', alignItems: 'center', gap: 10, padding: '10px 0', borderTop: `1px solid ${D.b4}` }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.15 }}>
+                    <span style={{ fontFamily: GROTESK, fontSize: 10, fontWeight: 600, textTransform: 'uppercase', color: w.shoot_date === todayIso ? D.lime : D.quiet }}>{wd}</span>
+                    <span style={{ fontFamily: ARCHIVO, fontWeight: 800, fontSize: 13, color: D.t2, ...NUM }}>{dm(w.shoot_date)}</span>
+                  </div>
+                  <button
+                    onClick={() => pickDay(w.shoot_date, w.id)}
+                    style={{ border: 'none', background: 'none', textAlign: 'left', padding: 0, cursor: 'pointer', minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.25 }}
+                  >
+                    <span style={{ fontFamily: GROTESK, fontSize: 13, fontWeight: 700, color: D.t2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{w.client?.name || 'Без клиента'}</span>
+                    <span style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.quiet }}>
+                      {[hm(w.time_start) || 'без времени', opName(w.operator_id) || 'без оператора'].join(' · ')}
+                    </span>
+                  </button>
+                  <ConfirmBtn onClick={() => apply(w.id, { status: 'confirmed' })} />
+                </div>
+              )
+            })}
+            {waiting.length > 30 && (
+              <div style={{ fontFamily: GROTESK, fontSize: 12, color: D.quiet, paddingTop: 8 }}>и ещё {waiting.length - 30}</div>
+            )}
+          </div>
         </div>
 
         {/* Новая съёмка */}
-        <div style={{ flex: 'none', padding: '14px 18px 18px', boxShadow: `inset 0 1px 0 ${D.b2}` }}>
-          <div style={{ fontFamily: GROTESK, fontSize: 9.5, letterSpacing: '0.2em', color: D.mut2, marginBottom: 10 }}>
-            НОВАЯ СЪЁМКА
-          </div>
-
+        <div style={{ flex: 'none', borderTop: `1px solid ${D.b4}`, padding: '14px 20px 18px', display: 'flex', flexDirection: 'column', gap: 8, background: '#0d0d0d' }}>
+          <span style={LABEL}>Новая съёмка на {dm(selected)}</span>
           <select
             value={draft.client_id}
             onChange={e => setDraft({ ...draft, client_id: e.target.value })}
-            style={{ ...panelField, width: '100%', marginBottom: 8 }}
+            style={{ ...field, width: '100%', color: draft.client_id ? D.t2 : D.quiet }}
           >
-            <option value="">Выберите клиента</option>
+            <option value="">Клиент</option>
             {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '86px 1fr', gap: 8, marginBottom: 10 }}>
-            <input
-              type="time"
-              value={draft.time_start}
-              onChange={e => setDraft({ ...draft, time_start: e.target.value })}
-              style={{ ...panelField, colorScheme: 'dark' }}
-            />
-            <input
-              value={draft.location}
-              onChange={e => setDraft({ ...draft, location: e.target.value })}
-              placeholder="Локация"
-              style={panelField}
-            />
+          <div style={{ display: 'grid', gridTemplateColumns: '96px 1fr auto', gap: 8 }}>
+            <input type="time" value={draft.time_start} onChange={e => setDraft({ ...draft, time_start: e.target.value })} style={{ ...field, colorScheme: 'dark' }} />
+            <input value={draft.location} onChange={e => setDraft({ ...draft, location: e.target.value })} placeholder="Локация" style={field} />
+            <LimeButton onClick={add} disabled={!draft.client_id} height={40} style={{ padding: '0 14px', opacity: draft.client_id ? 1 : 0.5 }}>
+              + Добавить
+            </LimeButton>
           </div>
-
-          <LimeButton onClick={add} disabled={!draft.client_id} style={{ width: '100%' }}>
-            Добавить на {dm(selected)}
-          </LimeButton>
         </div>
       </aside>
     </div>
   )
 }
 
-function MonthNav({ onPrev, onNext }) {
-  const btn = {
-    width: 28, height: 28, borderRadius: 8, border: 'none', background: D.ctrl, color: D.t3,
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-  }
+/* ─────────────────────────────── Части ─────────────────────────────── */
+
+const field = {
+  height: 40, borderRadius: 10, border: `1px solid ${D.b6}`, outline: 'none', padding: '0 12px',
+  background: '#151515', color: D.t2, fontFamily: GROTESK, fontSize: 13.5, minWidth: 0,
+}
+
+function NavBtn({ dir, onClick, label }) {
   return (
-    <div style={{ display: 'flex', gap: 4 }}>
-      <button onClick={onPrev} aria-label="Предыдущий месяц" style={btn}>
-        <span style={{ display: 'inline-flex', transform: 'rotate(90deg)' }}><Icon name="chevron" size={13} /></span>
-      </button>
-      <button onClick={onNext} aria-label="Следующий месяц" style={btn}>
-        <span style={{ display: 'inline-flex', transform: 'rotate(-90deg)' }}><Icon name="chevron" size={13} /></span>
-      </button>
+    <button
+      onClick={onClick}
+      aria-label={label}
+      style={{
+        width: 30, height: 30, borderRadius: 8, border: 'none', background: D.ctrl2, color: D.t4, cursor: 'pointer',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none',
+      }}
+    >
+      <span style={{ display: 'inline-flex', transform: `rotate(${dir < 0 ? 90 : -90}deg)` }}><Icon name="chevron" size={13} /></span>
+    </button>
+  )
+}
+
+function Tile({ value, label, color = D.t1, warm = false }) {
+  return (
+    <div style={{
+      padding: '10px 16px', borderRadius: 12, minWidth: warm ? 130 : 110,
+      background: warm ? '#17150c' : '#111', border: `1px solid ${warm ? '#3a3414' : D.b6}`,
+    }}>
+      <div style={{ fontFamily: ARCHIVO, fontSize: 24, fontWeight: 900, lineHeight: 1, color, ...NUM }}>{value}</div>
+      <div style={{ fontFamily: GROTESK, fontSize: 11.5, color: warm ? '#a89c5c' : D.quiet, marginTop: 4 }}>{label}</div>
     </div>
   )
 }
 
-function CalMetric({ value, label, color = D.white }) {
+// Съёмка на таймлайне. Без времени начала стоит в начале дня с подписью.
+function Block({ shoot, selected, onPick }) {
+  const [h, setH] = useState(false)
+  const s = st(shoot.status)
+  const start = toH(shoot.time_start)
+  const end = toH(shoot.time_end)
+  const a = Math.min(Math.max(start ?? H_FROM, H_FROM), H_FROM + H_SPAN - 0.5)
+  const b = Math.min(Math.max(end && start !== null && end > start ? end : a + 1, a + 0.5), H_FROM + H_SPAN)
+  const cancelled = shoot.status === 'cancelled'
+  const range = start === null ? 'без времени' : `${hm(shoot.time_start)}–${end && end > start ? hm(shoot.time_end) : String(Math.floor(start + 1)).padStart(2, '0') + ':' + String(shoot.time_start).slice(3, 5)}`
+
   return (
-    <div>
-      <div style={{ fontFamily: ARCHIVO, fontWeight: 800, fontSize: 18, color, lineHeight: 1.1, ...NUM }}>{value}</div>
-      <div style={{ fontFamily: GROTESK, fontSize: 10.5, color: D.mut2, marginTop: 2 }}>{label}</div>
-    </div>
+    <button
+      onClick={onPick}
+      onMouseEnter={() => setH(true)}
+      onMouseLeave={() => setH(false)}
+      title={`${shoot.client?.name || ''} · ${range}${shoot.location ? ' · ' + shoot.location : ''}`}
+      style={{
+        position: 'absolute', top: 8, bottom: 8,
+        left: `${((a - H_FROM) / H_SPAN) * 100}%`, width: `calc(${((b - a) / H_SPAN) * 100}% - 3px)`,
+        border: 'none', borderLeft: `3px solid ${s.color}`, borderRadius: 9, background: s.bg,
+        color: D.t1, padding: '6px 10px', textAlign: 'left', cursor: 'pointer', overflow: 'hidden',
+        display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 2, minWidth: 0,
+        boxShadow: selected ? `0 0 0 2px ${D.lime}` : 'none',
+        transform: h ? 'translateY(-1px)' : 'none', transition: 'transform 150ms ease, box-shadow 150ms ease',
+      }}
+    >
+      <span style={{
+        fontFamily: GROTESK, fontSize: 12.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+        textDecoration: cancelled ? 'line-through' : 'none', opacity: cancelled ? 0.6 : 1,
+      }}>
+        {shoot.client?.name || 'Без клиента'}
+      </span>
+      <span style={{ fontFamily: GROTESK, fontSize: 10.5, fontWeight: 500, color: D.mut2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', ...NUM }}>
+        {range}
+      </span>
+    </button>
   )
 }
 
-function DayCell({ cell, selected, isToday, shoots, onPick }) {
+function DayCell({ cell, selected, isToday, past, shoots, onPick }) {
   const [h, setH] = useState(false)
   const weekend = cell.dow >= 5
-
-  const bg = selected ? '#161c0e' : !cell.inMonth ? '#080808' : h ? '#141414' : '#0d0d0d'
-  const numColor = !cell.inMonth ? D.off2 : isToday ? D.lime : weekend ? D.weekendNum : '#e0e0e0'
-
+  const op = !cell.inMonth ? 0.4 : past && !isToday ? 0.65 : 1
   return (
-    <div
+    <button
       onClick={onPick}
       onMouseEnter={() => setH(true)}
       onMouseLeave={() => setH(false)}
       style={{
-        borderRadius: 10, padding: '7px 8px', minHeight: 0, overflow: 'hidden',
-        background: bg,
-        boxShadow: selected ? `inset 0 0 0 1.5px ${D.lime}` : `inset 0 0 0 1px ${D.b1}`,
-        cursor: cell.inMonth ? 'pointer' : 'default',
-        display: 'flex', flexDirection: 'column', gap: 4,
-        transition: 'background 120ms ease',
+        border: `1px solid ${selected ? D.lime : h ? '#3a3a3a' : D.b4}`,
+        background: selected ? '#151a08' : '#0d0d0d',
+        borderRadius: 12, height: 84, padding: '8px 9px', textAlign: 'left', cursor: 'pointer',
+        display: 'flex', flexDirection: 'column', gap: 5, color: D.t1, opacity: op, overflow: 'hidden',
+        transition: 'border-color 150ms ease',
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, flex: 'none' }}>
-        <span style={{ fontFamily: ARCHIVO, fontWeight: 800, fontSize: 13, color: numColor, ...NUM }}>
-          {cell.date.getDate()}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 4 }}>
+        <span style={{
+          fontFamily: ARCHIVO, fontSize: 13, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0,
+          color: isToday ? D.lime : weekend ? D.weekendNum : D.t2, ...NUM,
+        }}>
+          {cell.date.getDate()}{isToday ? ' · сегодня' : ''}
         </span>
-        {isToday && (
-          <span style={{ fontFamily: GROTESK, fontSize: 9, letterSpacing: '0.1em', color: D.lime }}>СЕГОДНЯ</span>
-        )}
+        {shoots.length > 0 && <span style={{ fontFamily: GROTESK, fontSize: 10, fontWeight: 600, color: D.mut2, ...NUM }}>{shoots.length}</span>}
       </div>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minHeight: 0, overflow: 'hidden' }}>
-        {shoots.slice(0, 2).map(s => {
-          const st = SHOOT_STATUS[s.status] || SHOOT_STATUS.planned
-          return (
-            <div key={s.id} style={{
-              padding: '3px 6px', borderRadius: 6, background: '#1a1a1a',
-              boxShadow: `inset 2px 0 0 ${s.client?.color || D.off}`,
-              display: 'flex', alignItems: 'center', gap: 5, minWidth: 0,
-            }}>
-              <span style={{ fontFamily: GROTESK, fontSize: 10.5, fontWeight: 700, color: st.color, flex: 'none', ...NUM }}>
-                {(s.time_start || '').slice(0, 5) || '—'}
-              </span>
-              <span style={{
-                fontFamily: GROTESK, fontSize: 10.5, color: '#a0a0a0',
-                overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-              }}>
-                {s.client?.name || ''}
-              </span>
-            </div>
-          )
-        })}
-        {shoots.length > 2 && (
-          <span style={{ fontFamily: GROTESK, fontSize: 10, color: D.mut2, paddingLeft: 2 }}>
-            +{shoots.length - 2} ещё
-          </span>
-        )}
-      </div>
-    </div>
+      {shoots.slice(0, 2).map(s => (
+        <span key={s.id} style={{
+          fontFamily: GROTESK, fontSize: 10.5, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', width: '100%',
+          paddingLeft: 6, borderLeft: `2px solid ${st(s.status).color}`, color: '#c8c8c2',
+          textDecoration: s.status === 'cancelled' ? 'line-through' : 'none',
+        }}>
+          {hm(s.time_start) || '—'} {s.client?.name || ''}
+        </span>
+      ))}
+      {shoots.length > 2 && <span style={{ fontFamily: GROTESK, fontSize: 10, color: D.quiet }}>+{shoots.length - 2} ещё</span>}
+    </button>
   )
 }
 
-function ShootCard({ shoot, employees, onPatch, onDelete }) {
+function ConfirmBtn({ onClick }) {
   const [h, setH] = useState(false)
-  const ops = employees.filter(e => e.role === 'operator')
-  const smms = employees.filter(e => e.role === 'smm')
+  return (
+    <button
+      onClick={onClick}
+      title="Подтвердить"
+      onMouseEnter={() => setH(true)}
+      onMouseLeave={() => setH(false)}
+      style={{
+        height: 30, padding: '0 12px', borderRadius: 8, cursor: 'pointer',
+        border: `1px solid ${h ? D.lime : '#2a3a1a'}`, background: h ? D.lime : '#141c0c', color: h ? D.onLime : D.lime,
+        fontFamily: GROTESK, fontSize: 12, fontWeight: 700, transition: 'background 150ms ease, color 150ms ease',
+      }}
+    >
+      ✓
+    </button>
+  )
+}
+
+function Chip({ active, onClick, children }) {
+  return (
+    <button
+      onClick={onClick}
+      style={{
+        height: 32, padding: '0 12px', borderRadius: 999, cursor: 'pointer',
+        border: `1px solid ${active ? D.t1 : D.b6}`, background: active ? D.t1 : 'transparent',
+        color: active ? D.onLime : D.t4, fontFamily: GROTESK, fontSize: 12.5, fontWeight: 600,
+        transition: 'background 150ms ease, border-color 150ms ease',
+      }}
+    >
+      {children}
+    </button>
+  )
+}
+
+// Карточка выбранной съёмки. «Перенести» раскрывает дату, время и локацию:
+// раньше время и локация правились прямо в карточке, теперь за кнопкой.
+function ShootPanel({ shoot, operators, smms, onPatch, onMove, onDelete }) {
+  const [editing, setEditing] = useState(false)
+  const s = st(shoot.status)
+  const d = parseYmd(shoot.shoot_date)
+  const sub = [
+    shoot.time_start ? `${hm(shoot.time_start)}${shoot.time_end ? '–' + hm(shoot.time_end) : ''}` : 'время не указано',
+    shoot.location || 'локация не указана',
+  ].join(' · ')
 
   return (
-    <div style={{
-      borderRadius: 12, background: '#101010', padding: 12,
-      boxShadow: `inset 0 0 0 1px ${D.b3}, inset 3px 0 0 ${shoot.client?.color || D.off}`,
-      display: 'flex', flexDirection: 'column', gap: 9,
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span style={{
-          flex: 1, minWidth: 0, fontFamily: ARCHIVO, fontWeight: 800, fontSize: 14, color: D.t2,
-          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-        }}>
-          {shoot.client?.name || 'Без клиента'}
-        </span>
-        <button
-          onClick={onDelete}
-          title="Удалить съёмку"
-          onMouseEnter={() => setH(true)}
-          onMouseLeave={() => setH(false)}
-          style={{
-            width: 24, height: 24, borderRadius: 7, border: 'none', flex: 'none',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            background: h ? D.errBg2 : 'transparent', color: h ? D.err : D.quiet,
-            transition: 'background 120ms ease, color 120ms ease',
-          }}
-        >
-          <Icon name="trash" size={13} stroke={1.7} />
-        </button>
+    <div style={{ flex: 'none', borderRadius: 18, background: '#121212', border: `1px solid ${D.b6}`, overflow: 'hidden' }}>
+      <div style={{ height: 4, background: s.color }} />
+      <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <span style={LABEL}>{DOW_FULL[d.getDay()]}, {dm(shoot.shoot_date)}</span>
+          <span style={{ fontFamily: ARCHIVO, fontSize: 24, fontWeight: 900, letterSpacing: '-0.01em', color: D.t1 }}>{shoot.client?.name || 'Без клиента'}</span>
+          <span style={{ fontFamily: GROTESK, fontSize: 13, color: D.t4 }}>{sub}</span>
+        </div>
+
+        <Group label="Статус">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
+            {Object.entries(SHOOT_STATUS).map(([k, o]) => {
+              const on = (shoot.status || 'planned') === k
+              return (
+                <button
+                  key={k}
+                  onClick={() => !on && onPatch({ status: k })}
+                  style={{
+                    height: 36, borderRadius: 10, cursor: 'pointer',
+                    border: `1px solid ${on ? o.color : D.b6}`, background: on ? o.bg : 'transparent',
+                    color: on ? o.color : D.mut2, fontFamily: GROTESK, fontSize: 12.5, fontWeight: 700,
+                  }}
+                >
+                  {o.label}
+                </button>
+              )
+            })}
+          </div>
+        </Group>
+
+        <Group label="Оператор">
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {operators.map(o => <Chip key={o.id} active={shoot.operator_id === o.id} onClick={() => onPatch({ operator_id: o.id })}>{o.name}</Chip>)}
+            <Chip active={!shoot.operator_id} onClick={() => onPatch({ operator_id: '' })}>Нет</Chip>
+          </div>
+        </Group>
+
+        <Group label="SMM">
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {smms.map(o => <Chip key={o.id} active={shoot.smm_id === o.id} onClick={() => onPatch({ smm_id: o.id })}>{o.name}</Chip>)}
+            <Chip active={!shoot.smm_id} onClick={() => onPatch({ smm_id: '' })}>Нет</Chip>
+          </div>
+        </Group>
+
+        {editing && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <Labeled label="Дата">
+              <input type="date" value={shoot.shoot_date} onChange={e => e.target.value && onMove({ shoot_date: e.target.value })} style={{ ...field, height: 36, colorScheme: 'dark', width: '100%' }} />
+            </Labeled>
+            <Labeled label="Локация">
+              <input value={shoot.location || ''} onChange={e => onPatch({ location: e.target.value })} placeholder="Локация" style={{ ...field, height: 36, width: '100%' }} />
+            </Labeled>
+            <Labeled label="Начало">
+              <input type="time" value={hm(shoot.time_start)} onChange={e => onPatch({ time_start: e.target.value })} style={{ ...field, height: 36, colorScheme: 'dark', width: '100%' }} />
+            </Labeled>
+            <Labeled label="Конец">
+              <input type="time" value={hm(shoot.time_end)} onChange={e => onPatch({ time_end: e.target.value })} style={{ ...field, height: 36, colorScheme: 'dark', width: '100%' }} />
+            </Labeled>
+          </div>
+        )}
+
+        <div style={{ display: 'flex', gap: 8, paddingTop: 4 }}>
+          <button
+            onClick={() => setEditing(v => !v)}
+            style={{ flex: 1, height: 38, borderRadius: 10, border: 'none', background: editing ? D.limeBg : D.active, color: editing ? D.lime : D.t1, fontFamily: GROTESK, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+          >
+            {editing ? 'Готово' : 'Перенести'}
+          </button>
+          <button
+            onClick={onDelete}
+            style={{ height: 38, padding: '0 14px', borderRadius: 10, border: 'none', background: D.active, color: D.err, fontFamily: GROTESK, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+          >
+            Удалить
+          </button>
+        </div>
       </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: '80px 1fr', gap: 8 }}>
-        <input
-          type="time"
-          value={(shoot.time_start || '').slice(0, 5)}
-          onChange={e => onPatch(shoot.id, { time_start: e.target.value })}
-          style={{ ...panelField, colorScheme: 'dark' }}
-        />
-        <input
-          value={shoot.location || ''}
-          onChange={e => onPatch(shoot.id, { location: e.target.value })}
-          placeholder="Локация"
-          style={panelField}
-        />
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-        <select
-          value={shoot.operator_id || ''}
-          onChange={e => onPatch(shoot.id, { operator_id: e.target.value })}
-          style={{ ...panelField, color: shoot.operator_id ? D.t3 : D.mut }}
-        >
-          <option value="">Нет опер.</option>
-          {ops.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-        </select>
-
-        <select
-          value={shoot.status || 'planned'}
-          onChange={e => onPatch(shoot.id, { status: e.target.value })}
-          style={{
-            ...panelField,
-            background: (SHOOT_STATUS[shoot.status] || SHOOT_STATUS.planned).bg,
-            color: (SHOOT_STATUS[shoot.status] || SHOOT_STATUS.planned).color,
-            fontWeight: 700,
-          }}
-        >
-          {Object.entries(SHOOT_STATUS).map(([v, s]) => <option key={v} value={v}>{s.label}</option>)}
-        </select>
-      </div>
-
-      {/* СММ добавлен сверх макета: поле появилось в базе по отдельной просьбе,
-          и заводить съёмку без него на десктопе было бы шагом назад. */}
-      <select
-        value={shoot.smm_id || ''}
-        onChange={e => onPatch(shoot.id, { smm_id: e.target.value })}
-        style={{ ...panelField, width: '100%', color: shoot.smm_id ? D.t3 : D.mut }}
-      >
-        <option value="">Нет СММ</option>
-        {smms.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-      </select>
     </div>
   )
 }
 
-const panelField = {
-  height: 30, borderRadius: 8, border: 'none', outline: 'none', padding: '0 8px',
-  background: D.input3, color: D.t3, fontFamily: GROTESK, fontSize: 12.5, minWidth: 0,
+function Group({ label, children }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <span style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.quiet }}>{label}</span>
+      {children}
+    </div>
+  )
+}
+
+function Labeled({ label, children }) {
+  return (
+    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+      <span style={{ fontFamily: GROTESK, fontSize: 11, color: D.quiet }}>{label}</span>
+      {children}
+    </label>
+  )
 }
