@@ -187,6 +187,30 @@ function planKpi({ emp, clients, month, today, media, planPosts, adj }) {
   return { done, plan, expected, pct: pct(done, plan), byClient }
 }
 
+/**
+ * План постов за месяц по каждому клиенту агентства, без привязки к человеку
+ * и без поправок владельца: для сводки в профиле владельца.
+ *
+ * @returns [{ id, name, color, done, plan, expected, debt }]
+ *   expected  сколько должно было выйти к сегодня, если идти ровно
+ *   debt      насколько вышедшее отстаёт от expected (не меньше нуля)
+ */
+export function clientsPlan({ clients = [], month, today, media = [], planPosts = [] }) {
+  const igCount = countBy(media.filter(m => m.published_on >= month.from && m.published_on <= month.to), 'client_id')
+  const kpCount = countBy(
+    planPosts.filter(p => p.publish_date >= month.from && p.publish_date <= month.to && p.post_type !== 'stories'),
+    'client_id',
+  )
+  const monthDays = daysBetween(month.from, month.to) + 1
+  const passed = today > month.to ? monthDays : today < month.from ? 0 : daysBetween(month.from, today) + 1
+  return clients.map(c => {
+    const plan = Number(c.total_posts) || 0
+    const done = c.instagram_account_id ? (igCount.get(c.id) || 0) : (kpCount.get(c.id) || 0)
+    const expected = Math.floor((plan * passed) / monthDays)
+    return { id: c.id, name: c.name, color: c.color || null, done, plan, expected, debt: Math.max(0, expected - done) }
+  })
+}
+
 /* ── Выкладка в срок ────────────────────────────────────────────────────── */
 
 // Слот — вторник, пятница или воскресенье у клиента, чья выкладка на человеке.
