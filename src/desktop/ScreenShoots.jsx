@@ -224,15 +224,20 @@ export default function ScreenShoots() {
 
   // Дорожка у каждого, кто бывает на съёмках: операторы и SMM. Съёмка
   // стоит у того, кто снимает, и у SMM проекта — оба в это время заняты.
-  // Отдельной строки «Без оператора» нет (решение владельца): съёмка, где
-  // никто не выбран, видна в списке дня справа и в сетке месяца.
+  // Постоянной строки «Без оператора» нет (решение владельца). Но съёмка,
+  // которая не попала ни к кому (никто не выбран или выбран не оператор и не
+  // SMM), не должна пропадать: для неё строка «Никто не назначен», только в
+  // те дни, когда такие съёмки есть.
   const lanes = [
     ...team.map(p => ({
       key: p.id, name: p.name, ini: p.name.slice(0, 1).toUpperCase(), role: p.role === 'smm' ? 'SMM' : 'оператор',
       items: dayShoots.filter(s => s.operator_id === p.id || s.smm_id === p.id),
     })),
   ]
+  const placed = new Set(lanes.flatMap(l => l.items.map(s => s.id)))
+  const unplaced = dayShoots.filter(s => !placed.has(s.id))
   const busyLanes = lanes.filter(l => l.items.length).length
+  if (unplaced.length) lanes.push({ key: 'none', name: 'Никто не назначен', ini: '?', alert: true, items: unplaced })
 
   const n = nowAstana()
   const nowH = n.getHours() + n.getMinutes() / 60
@@ -343,14 +348,14 @@ export default function ScreenShoots() {
                   <div style={{
                     width: 28, height: 28, borderRadius: 8, background: D.active, flex: 'none',
                     display: 'grid', placeItems: 'center', fontFamily: GROTESK, fontSize: 11, fontWeight: 800,
-                    color: lane.items.length ? D.lime : D.mut,
+                    color: lane.alert ? D.alert : lane.items.length ? D.lime : D.mut,
                   }}>
                     {lane.ini}
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.25, minWidth: 0 }}>
                     <span style={{
                       fontFamily: GROTESK, fontSize: 13, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                      color: lane.items.length ? D.t1 : D.mut,
+                      color: lane.alert ? D.alert : lane.items.length ? D.t1 : D.mut,
                     }}>
                       {lane.name}
                     </span>
