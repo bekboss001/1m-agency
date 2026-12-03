@@ -16,7 +16,7 @@ import { targetReportText } from '../lib/targetReport'
 import { GOALS, mergeSummaries, goalMetrics, goalResult, plural, fmtNum, fmtMoney, fmtCompact } from '../lib/adGoals'
 import { loadAccounts, analysisPayload } from '../lib/targetAnalysis'
 import { streamAi } from '../lib/streamAi'
-import { sendToTelegram, chatsFor } from '../lib/telegramBot'
+import TgSend from './TgSend'
 
 const PERIODS = [
   ['yesterday', 'Вчера'],
@@ -765,52 +765,10 @@ function AiPanel({ text, running, disabled, scope, periodLabel, onRun, onClose }
               {running ? 'Разбираем…' : 'Ещё раз'}
             </button>
           </div>
-          {!running && <TgSend body={text} />}
+          {!running && <TgSend body={text} topic="target" />}
         </div>
       )}
     </aside>
-  )
-}
-
-// Отправка в чаты, где включён «Таргет».
-function TgSend({ body }) {
-  const [tg, setTg] = useState(null)
-  const [chatId, setChatId] = useState('')
-  const [sending, setSending] = useState(false)
-  const [note, setNote] = useState(null)
-
-  useEffect(() => {
-    chatsFor('target').then(r => {
-      setTg(r)
-      if (r.chats?.length) setChatId(String(r.chats[0].chat_id))
-    })
-  }, [])
-
-  if (!tg) return null
-  const chats = tg.chats || []
-  if (!chats.length) {
-    return <span style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.quiet, lineHeight: 1.45 }}>{tg.error || 'В Telegram можно отправить в чат, где включён «Таргет».'}</span>
-  }
-
-  async function send() {
-    setSending(true); setNote(null)
-    const r = await sendToTelegram(Number(chatId), body, 'target')
-    setSending(false)
-    setNote(r.error ? { bad: true, text: r.error } : { text: 'Отправлено' })
-  }
-
-  return (
-    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-      {chats.length > 1 && (
-        <select value={chatId} onChange={e => setChatId(e.target.value)} style={{ height: 36, flex: 1, minWidth: 0, padding: '0 8px', borderRadius: 10, border: 'none', outline: 'none', background: D.active, color: D.t3, fontFamily: GROTESK, fontSize: 12.5 }}>
-          {chats.map(c => <option key={c.chat_id} value={String(c.chat_id)}>{c.title}</option>)}
-        </select>
-      )}
-      <LimeButton onClick={send} disabled={sending} style={{ flex: chats.length > 1 ? 'none' : 1 }}>
-        {sending ? 'Отправляем…' : chats.length > 1 ? 'В Telegram' : `В Telegram · ${chats[0].title}`}
-      </LimeButton>
-      {note && <span style={{ fontFamily: GROTESK, fontSize: 11.5, color: note.bad ? D.err : D.okSoft }}>{note.text}</span>}
-    </div>
   )
 }
 
@@ -840,7 +798,7 @@ function ExportModal({ title, body, onClose }) {
           </pre>
         </div>
         <div style={{ padding: '14px 20px', borderTop: `1px solid ${D.b4}`, flex: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <TgSend body={body} />
+          <TgSend body={body} topic="target" />
           <LimeButton
             onClick={() => navigator.clipboard?.writeText(body).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) })}
             style={{ alignSelf: 'flex-end' }}

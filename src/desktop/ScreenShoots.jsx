@@ -15,6 +15,7 @@ import { Icon, LimeButton } from './ui'
 import {
   fetchClients, fetchEmployees, fetchShoots, patchShoot, patchShoots, createShoot, deleteShoot,
 } from './data'
+import ShootsExport from './ShootsExport'
 
 const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь']
 const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
@@ -75,6 +76,7 @@ export default function ScreenShoots() {
   const [clients, setClients] = useState([])
   const [employees, setEmployees] = useState([])
   const [msg, setMsg] = useState(null)     // { text, bad, undo }
+  const [exporting, setExporting] = useState(false)
 
   const [draft, setDraft] = useState({ client_id: '', time_start: '', location: '' })
 
@@ -147,6 +149,7 @@ export default function ScreenShoots() {
 
   const operators = employees.filter(e => e.role === 'operator')
   const smms = employees.filter(e => e.role === 'smm')
+  const team = [...operators, ...smms]
   const opName = id => employees.find(e => e.id === id)?.name || ''
 
   const freeWeekdays = cells.filter(c =>
@@ -208,11 +211,16 @@ export default function ScreenShoots() {
 
   /* ── Таймлайн ── */
 
+  // Дорожка у каждого, кто бывает на съёмках: операторы и SMM. Съёмка
+  // стоит у того, кто снимает, и у SMM проекта — оба в это время заняты.
   const lanes = [
-    ...operators.map(o => ({ key: o.id, name: o.name, ini: o.name.slice(0, 1).toUpperCase(), items: dayShoots.filter(s => s.operator_id === o.id) })),
+    ...team.map(p => ({
+      key: p.id, name: p.name, ini: p.name.slice(0, 1).toUpperCase(), role: p.role === 'smm' ? 'SMM' : 'оператор',
+      items: dayShoots.filter(s => s.operator_id === p.id || s.smm_id === p.id),
+    })),
     {
       key: 'none', name: 'Без оператора', ini: '?', orange: true,
-      items: dayShoots.filter(s => !s.operator_id || !operators.some(o => o.id === s.operator_id)),
+      items: dayShoots.filter(s => !s.operator_id || !team.some(o => o.id === s.operator_id)),
     },
   ]
   const busyLanes = lanes.filter(l => !l.orange && l.items.length).length
@@ -248,6 +256,12 @@ export default function ScreenShoots() {
             </div>
           </div>
           <div style={{ flex: 1 }} />
+          <button
+            onClick={() => setExporting(true)}
+            style={{ alignSelf: 'center', height: 40, padding: '0 16px', borderRadius: 12, border: 'none', background: '#141414', color: D.t1, cursor: 'pointer', fontFamily: GROTESK, fontSize: 13, fontWeight: 600 }}
+          >
+            Экспорт
+          </button>
           <div style={{ display: 'flex', gap: 8 }}>
             <Tile value={monthShoots.length} label="в месяце" />
             <Tile value={monthShoots.filter(s => s.status === 'confirmed').length} label="подтверждено" color={D.ok} />
@@ -286,7 +300,7 @@ export default function ScreenShoots() {
               </div>
               <span style={{ fontFamily: GROTESK, fontSize: 12.5, color: D.quiet }}>
                 {dayShoots.length
-                  ? `${dayShoots.length} ${plural(dayShoots.length, 'съёмка', 'съёмки', 'съёмок')} · занято ${busyLanes} из ${operators.length} ${plural(operators.length, 'оператора', 'операторов', 'операторов')}`
+                  ? `${dayShoots.length} ${plural(dayShoots.length, 'съёмка', 'съёмки', 'съёмок')} · заняты ${busyLanes} из ${team.length} ${plural(team.length, 'сотрудника', 'сотрудников', 'сотрудников')}`
                   : 'съёмок нет'}
               </span>
             </div>
@@ -314,7 +328,7 @@ export default function ScreenShoots() {
 
           <div style={{ position: 'relative', padding: '0 20px 14px', minWidth: 780 }}>
             {lanes.map(lane => (
-              <div key={lane.key} style={{ display: 'grid', gridTemplateColumns: `${LANE_W}px 1fr`, height: 64, borderTop: `1px solid ${D.b4}` }}>
+              <div key={lane.key} style={{ display: 'grid', gridTemplateColumns: `${LANE_W}px 1fr`, height: 56, borderTop: `1px solid ${D.b4}` }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                   <div style={{
                     width: 28, height: 28, borderRadius: 8, background: D.active, flex: 'none',
@@ -331,7 +345,7 @@ export default function ScreenShoots() {
                       {lane.name}
                     </span>
                     <span style={{ fontFamily: GROTESK, fontSize: 11, color: D.quiet2 }}>
-                      {lane.items.length ? `${lane.items.length} ${plural(lane.items.length, 'съёмка', 'съёмки', 'съёмок')}` : lane.orange ? '—' : 'свободен'}
+                      {[lane.role, lane.items.length ? `${lane.items.length} ${plural(lane.items.length, 'съёмка', 'съёмки', 'съёмок')}` : lane.orange ? '—' : 'нет съёмок'].filter(Boolean).join(' · ')}
                     </span>
                   </div>
                 </div>
@@ -491,6 +505,10 @@ export default function ScreenShoots() {
           </div>
         </div>
       </aside>
+
+      {exporting && (
+        <ShootsExport selected={selected} year={year} month={month} employees={employees} onClose={() => setExporting(false)} />
+      )}
     </div>
   )
 }
@@ -547,7 +565,7 @@ function Block({ shoot, selected, onPick }) {
       onMouseLeave={() => setH(false)}
       title={`${shoot.client?.name || ''} · ${range}${shoot.location ? ' · ' + shoot.location : ''}`}
       style={{
-        position: 'absolute', top: 8, bottom: 8,
+        position: 'absolute', top: 6, bottom: 6,
         left: `${((a - H_FROM) / H_SPAN) * 100}%`, width: `calc(${((b - a) / H_SPAN) * 100}% - 3px)`,
         border: 'none', borderLeft: `3px solid ${s.color}`, borderRadius: 9, background: s.bg,
         color: D.t1, padding: '6px 10px', textAlign: 'left', cursor: 'pointer', overflow: 'hidden',
@@ -686,9 +704,10 @@ function ShootPanel({ shoot, operators, smms, onPatch, onMove, onDelete }) {
           </div>
         </Group>
 
-        <Group label="Оператор">
+        {/* Снимают и операторы, и SMM: SMM в этом списке пишется в operator_id. */}
+        <Group label="Снимает · оператор или SMM">
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {operators.map(o => <Chip key={o.id} active={shoot.operator_id === o.id} onClick={() => onPatch({ operator_id: o.id })}>{o.name}</Chip>)}
+            {[...operators, ...smms].map(o => <Chip key={o.id} active={shoot.operator_id === o.id} onClick={() => onPatch({ operator_id: o.id })}>{o.name}</Chip>)}
             <Chip active={!shoot.operator_id} onClick={() => onPatch({ operator_id: '' })}>Нет</Chip>
           </div>
         </Group>
