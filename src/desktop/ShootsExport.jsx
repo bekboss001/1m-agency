@@ -1,13 +1,14 @@
 // Экспорт расписания съёмок на компьютере: день, неделя или месяц.
-// Текстом (скопировать или отправить в Telegram, как на телефоне) и файлом
-// CSV для Excel. Отменённые съёмки в расписание не входят.
+// Текстом, как на телефоне: скопировать или (админу) отправить в чат, где
+// у бота включены «Съёмки». Отменённые съёмки в расписание не входят.
 
 import { useState, useEffect } from 'react'
 import { parseYmd } from '../lib/tz'
-import { D, ARCHIVO, GROTESK, SHOOT_STATUS } from './tokens'
+import { D, ARCHIVO, GROTESK } from './tokens'
 import { Icon, LimeButton } from './ui'
 import { fetchShoots } from './data'
 import TgSend from './TgSend'
+import { useProfile } from '../lib/useProfile'
 
 const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь']
 const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
@@ -64,29 +65,13 @@ function scheduleText(list, head, name) {
   return `Съёмки · ${head}\n\n${blocks.join('\n\n———\n\n')}`
 }
 
-// CSV через точку с запятой: так его открывает Excel с русскими настройками.
-function csvOf(list, name) {
-  const cell = v => {
-    const s = String(v ?? '')
-    return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-  }
-  const rows = [['Дата', 'День', 'Начало', 'Конец', 'Клиент', 'Статус', 'Снимает', 'SMM', 'Локация']]
-  for (const s of list) {
-    const d = parseYmd(s.shoot_date)
-    rows.push([
-      `${s.shoot_date.slice(8, 10)}.${s.shoot_date.slice(5, 7)}.${s.shoot_date.slice(0, 4)}`,
-      DOW_FULL[d.getDay()], hm(s.time_start), hm(s.time_end), s.client?.name || '',
-      (SHOOT_STATUS[s.status] || SHOOT_STATUS.planned).label, name(s.operator_id), name(s.smm_id), s.location || '',
-    ])
-  }
-  return '﻿' + rows.map(r => r.map(cell).join(';')).join('\r\n')
-}
-
 export default function ShootsExport({ selected, year, month, employees, onClose }) {
   const [scope, setScope] = useState('week')
   const [list, setList] = useState(null)
   const [error, setError] = useState(null)
   const [copied, setCopied] = useState(false)
+  const { profile } = useProfile()
+  const isAdmin = profile?.role === 'admin'
 
   const [from, to] = range(scope, selected, year, month)
   const head = title(scope, from, to, year, month)
@@ -106,18 +91,6 @@ export default function ShootsExport({ selected, year, month, employees, onClose
   }, [from, to])
 
   const text = list ? scheduleText(list, head, name) : ''
-
-  function download() {
-    const blob = new Blob([csvOf(list, name)], { type: 'text/csv;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `shoots_${from === to ? from : from + '_' + to}.csv`
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }
 
   return (
     <div
@@ -170,19 +143,11 @@ export default function ShootsExport({ selected, year, month, employees, onClose
           )}
         </div>
 
-        <div style={{ padding: '14px 20px', borderTop: `1px solid ${D.b4}`, flex: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {list && list.length > 0 && <TgSend body={text} topic="shoots" quietError />}
-          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-            <button
-              onClick={download}
-              disabled={!list || !list.length}
-              style={{
-                height: 40, padding: '0 16px', borderRadius: 12, border: 'none', background: D.active, color: D.t1, cursor: 'pointer',
-                fontFamily: GROTESK, fontSize: 13, fontWeight: 600, opacity: list && list.length ? 1 : 0.5,
-              }}
-            >
-              Скачать для Excel
-            </button>
+        <div style={{ padding: '14px 20px', borderTop: `1px solid ${D.b4}`, flex: 'none', display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            {isAdmin && list && list.length > 0 && <TgSend body={text} topic="shoots" />}
+          </div>
+          <div style={{ flex: 'none' }}>
             <LimeButton
               onClick={() => navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) })}
               disabled={!list}

@@ -1,6 +1,5 @@
 // Кнопка «В Telegram»: готовый текст уходит в чат, где включена тема.
-// Список чатов и отправка — только у админа. С quietError тем, кому бот
-// недоступен, не показываем ни кнопку, ни ошибку.
+// Список чатов и отправка — только у админа: показывайте кнопку только ему.
 
 import { useState, useEffect } from 'react'
 import { D, GROTESK } from './tokens'
@@ -8,7 +7,7 @@ import { LimeButton } from './ui'
 import { sendToTelegram, chatsFor } from '../lib/telegramBot'
 import { TOPICS } from '../lib/tgTopics'
 
-export default function TgSend({ body, topic, quietError = false }) {
+export default function TgSend({ body, topic }) {
   const [tg, setTg] = useState(null)
   const [chatId, setChatId] = useState('')
   const [sending, setSending] = useState(false)
@@ -25,8 +24,7 @@ export default function TgSend({ body, topic, quietError = false }) {
   if (!tg) return null
   const chats = tg.chats || []
   if (!chats.length) {
-    if (quietError && tg.error) return null
-    return <span style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.quiet, lineHeight: 1.45 }}>{tg.error || `В Telegram можно отправить в чат, где включено «${topicName}».`}</span>
+    return <span style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.quiet, lineHeight: 1.45 }}>{tg.error || `В Telegram можно отправить в чат, где у бота включена тема «${topicName}».`}</span>
   }
 
   async function send() {

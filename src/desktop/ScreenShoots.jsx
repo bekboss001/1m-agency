@@ -23,9 +23,10 @@ const DOW = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс']
 const DOW_FULL = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота']
 const DOW_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
 
-// Шкала дня: с 9 до 20, одиннадцать часовых колонок.
-const H_FROM = 9
-const H_SPAN = 11
+// Шкала дня по умолчанию с 9 до 20. Если в этот день есть съёмка раньше
+// или позже, шкала раздвигается до неё (dayHours).
+const DAY_FROM = 9
+const DAY_TO = 20
 const LANE_W = 160
 
 // Сколько дней вперёд смотрим очередь «Ждут подтверждения».
@@ -40,6 +41,17 @@ const dm = iso => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}` : '')
 const hm = t => (t ? String(t).slice(0, 5) : '')
 const toH = t => { if (!t) return null; const [h, m] = String(t).split(':').map(Number); return h + (m || 0) / 60 }
 const st = s => SHOOT_STATUS[s] || SHOOT_STATUS.planned
+
+// Конец съёмки на шкале: time_end, а без него — час после начала.
+const endH = s => { const a = toH(s.time_start); const b = toH(s.time_end); return a === null ? null : b && b > a ? b : a + 1 }
+
+function dayHours(list) {
+  const starts = list.map(s => toH(s.time_start)).filter(h => h !== null)
+  const ends = list.map(endH).filter(h => h !== null)
+  const from = Math.max(0, Math.min(DAY_FROM, ...starts.map(Math.floor)))
+  const to = Math.min(24, Math.max(DAY_TO, ...ends.map(Math.ceil)))
+  return { H_FROM: from, H_SPAN: to - from }
+}
 
 function plural(n, one, few, many) {
   const a = Math.abs(n)
@@ -227,6 +239,7 @@ export default function ScreenShoots() {
 
   const n = nowAstana()
   const nowH = n.getHours() + n.getMinutes() / 60
+  const { H_FROM, H_SPAN } = dayHours(dayShoots)
   const nowFrac = (nowH - H_FROM) / H_SPAN
   const showNow = isToday && nowFrac >= 0 && nowFrac <= 1
 
@@ -355,7 +368,7 @@ export default function ScreenShoots() {
                   backgroundSize: `calc(100% / ${H_SPAN}) 100%`,
                 }}>
                   {lane.items.map(s => (
-                    <Block key={s.id} shoot={s} selected={current?.id === s.id} onPick={() => setSelId(s.id)} />
+                    <Block key={s.id} hFrom={H_FROM} hSpan={H_SPAN} shoot={s} selected={current?.id === s.id} onPick={() => setSelId(s.id)} />
                   ))}
                 </div>
               </div>
@@ -547,8 +560,8 @@ function Tile({ value, label, color = D.t1, warm = false }) {
   )
 }
 
-// Съёмка на таймлайне. Без времени начала стоит в начале дня с подписью.
-function Block({ shoot, selected, onPick }) {
+// Съёмка на таймлайне. Без времени начала стоит в начале шкалы с подписью.
+function Block({ shoot, hFrom: H_FROM, hSpan: H_SPAN, selected, onPick }) {
   const [h, setH] = useState(false)
   const s = st(shoot.status)
   const start = toH(shoot.time_start)
