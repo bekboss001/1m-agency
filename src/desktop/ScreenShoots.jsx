@@ -32,7 +32,6 @@ const LANE_W = 160
 // Сколько дней вперёд смотрим очередь «Ждут подтверждения».
 const WAIT_DAYS = 60
 
-const ORANGE = D.alert
 const LABEL = { fontFamily: GROTESK, fontSize: 10.5, fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: D.quiet }
 
 const ymdOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -225,17 +224,15 @@ export default function ScreenShoots() {
 
   // Дорожка у каждого, кто бывает на съёмках: операторы и SMM. Съёмка
   // стоит у того, кто снимает, и у SMM проекта — оба в это время заняты.
+  // Отдельной строки «Без оператора» нет (решение владельца): съёмка, где
+  // никто не выбран, видна в списке дня справа и в сетке месяца.
   const lanes = [
     ...team.map(p => ({
       key: p.id, name: p.name, ini: p.name.slice(0, 1).toUpperCase(), role: p.role === 'smm' ? 'SMM' : 'оператор',
       items: dayShoots.filter(s => s.operator_id === p.id || s.smm_id === p.id),
     })),
-    {
-      key: 'none', name: 'Без оператора', ini: '?', orange: true,
-      items: dayShoots.filter(s => !s.operator_id || !team.some(o => o.id === s.operator_id)),
-    },
   ]
-  const busyLanes = lanes.filter(l => !l.orange && l.items.length).length
+  const busyLanes = lanes.filter(l => l.items.length).length
 
   const n = nowAstana()
   const nowH = n.getHours() + n.getMinutes() / 60
@@ -346,19 +343,19 @@ export default function ScreenShoots() {
                   <div style={{
                     width: 28, height: 28, borderRadius: 8, background: D.active, flex: 'none',
                     display: 'grid', placeItems: 'center', fontFamily: GROTESK, fontSize: 11, fontWeight: 800,
-                    color: lane.orange ? ORANGE : lane.items.length ? D.lime : D.mut,
+                    color: lane.items.length ? D.lime : D.mut,
                   }}>
                     {lane.ini}
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.25, minWidth: 0 }}>
                     <span style={{
                       fontFamily: GROTESK, fontSize: 13, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                      color: lane.orange ? ORANGE : lane.items.length ? D.t1 : D.mut,
+                      color: lane.items.length ? D.t1 : D.mut,
                     }}>
                       {lane.name}
                     </span>
                     <span style={{ fontFamily: GROTESK, fontSize: 11, color: D.quiet2 }}>
-                      {[lane.role, lane.items.length ? `${lane.items.length} ${plural(lane.items.length, 'съёмка', 'съёмки', 'съёмок')}` : lane.orange ? '—' : 'нет съёмок'].filter(Boolean).join(' · ')}
+                      {[lane.role, lane.items.length ? `${lane.items.length} ${plural(lane.items.length, 'съёмка', 'съёмки', 'съёмок')}` : 'нет съёмок'].filter(Boolean).join(' · ')}
                     </span>
                   </div>
                 </div>
