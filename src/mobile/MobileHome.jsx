@@ -1,325 +1,281 @@
-// Главная (вариант 1a): «что мне делать сегодня» за две секунды.
-// Вместо витрины цифр — список дел, полоса недели и три отстающих клиента.
+// Главная телефона, вторая версия (22.12.2026).
+//
+// Порядок сверху вниз отвечает на вопросы по важности: успеваем ли месяц, что
+// сегодня, где нужна рука, когда съёмки, что с каждым клиентом. Списка задач
+// больше нет: он занимал пол-экрана одинаковыми каждый день строками.
+//
+// Сотрудник видит своих клиентов, владелец всё агентство. Счёт в homeData.js.
 
-import { useState, useEffect, useCallback } from 'react'
+import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
+import { Sun, Moon, Camera, CircleDashed, Eye, ChevronRight, Check } from 'lucide-react'
 import { useProfile } from '../lib/useProfile'
-import { ymd } from '../lib/tz'
-import { planStateRow, PLAN_COLUMNS } from '../lib/postPlan'
 import { useTheme } from '../lib/ThemeContext'
-import { T, MONO, SANS, OSW, mono, useToast, Toast, SectionTitle, WeekStrip, GLASS, GLASS_SM } from './ui'
-import { loadTodayTasks, toggleTask, todayLabel, todayDayMonth, weekDays } from './todayTasks'
+import { nowAstana, parseYmd } from '../lib/tz'
+import { addDaysIso } from '../lib/staffKpi'
+import InstallHint from './InstallHint'
+import { useHomeData } from './homeData'
+import './home.css'
+
+const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь']
+const DOW = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
+const HERO = { light: '#4338D4', dark: '#2F27A0' }
+
+function plural(n, one, few, many) {
+  const a = Math.abs(n)
+  if (a % 10 === 1 && a % 100 !== 11) return one
+  if (a % 10 >= 2 && a % 10 <= 4 && (a % 100 < 12 || a % 100 > 14)) return few
+  return many
+}
+const posts = n => `${n} ${plural(n, 'пост', 'поста', 'постов')}`
+const hm = t => (t || '').slice(0, 5)
+const names = list => list.map(c => c.name).join(', ')
+// Отстал меньше чем наполовину от графика — жёлтый, сильнее — красный.
+const tone = p => (p.debt === 0 ? 'ok' : p.done >= p.expected / 2 ? 'mid' : 'lag')
 
 export default function MobileHome() {
   const navigate = useNavigate()
-  const { profile, loading: profileLoading } = useProfile()
+  const { profile, can } = useProfile()
   const { theme, toggle } = useTheme()
-  const [toast, flash] = useToast()
-
-  const [userId, setUserId] = useState(null)
-  const [tasks, setTasks] = useState([])
-  const [clients, setClients] = useState([])
-  const [monthPosts, setMonthPosts] = useState([])
-  const [weekShoots, setWeekShoots] = useState([])
-  const [reviewCount, setReviewCount] = useState(0)
-  const [loading, setLoading] = useState(true)
-
-  const days = weekDays()
-
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => setUserId(data?.user?.id || null))
-  }, [])
-
-  const load = useCallback(async () => {
-    if (profileLoading) return
-    setLoading(true)
-
-    const { data: userData } = await supabase.auth.getUser()
-    const uid = userData?.user?.id || null
-    setUserId(uid)
-
-    const first = ymd(new Date(days[0].date.getFullYear(), days[0].date.getMonth(), 1))
-    const last = ymd(new Date(days[0].date.getFullYear(), days[0].date.getMonth() + 1, 0))
-    const weekFrom = ymd(days[0].date)
-    const weekTo = ymd(days[6].date)
-
-    const [tasksRes, clientsRes, postsRes, shootsRes] = await Promise.all([
-      loadTodayTasks(supabase, profile, uid),
-      supabase.from('clients').select(`id, name, color, ${PLAN_COLUMNS}, smm_id, operator_id`).eq('is_active', true).order('number'),
-      supabase.from('posts').select('id, client_id, status, publish_date').gte('publish_date', first).lte('publish_date', last),
-      supabase.from('shoots').select('id, shoot_date').gte('shoot_date', weekFrom).lte('shoot_date', weekTo).neq('status', 'cancelled'),
-    ])
-
-    setTasks(tasksRes)
-    setClients(clientsRes.data || [])
-    setMonthPosts(postsRes.data || [])
-    setWeekShoots(shootsRes.data || [])
-    setReviewCount((postsRes.data || []).filter(p => p.status === 'review').length)
-    setLoading(false)
-  }, [profile, profileLoading])
-
-  useEffect(() => { load() }, [load])
-
-  async function onToggle(task) {
-    const next = !task.done
-    // Оптимистично: отметка дела — самое частое действие на экране,
-    // ждать ответ сервера здесь нельзя.
-    setTasks(ts => ts.map(t => (t.id === task.id ? { ...t, done: next } : t)))
-    try {
-      await toggleTask(supabase, task, userId)
-      if (next) flash('ГОТОВО: ' + task.title.toUpperCase())
-    } catch {
-      setTasks(ts => ts.map(t => (t.id === task.id ? { ...t, done: task.done } : t)))
-      flash('НЕ УДАЛОСЬ СОХРАНИТЬ')
-    }
-  }
-
-  const left = tasks.filter(t => !t.done).length
-
-  // Полоса недели: точки постов и съёмок по дням.
-  const strip = days.map(d => {
-    const key = ymd(d.date)
-    const posts = monthPosts.filter(p => p.publish_date === key).length
-    const shoots = weekShoots.filter(s => s.shoot_date === key).length
-    return {
-      key: d.key,
-      dow: d.dow,
-      num: d.num,
-      date: d.date,
-      active: d.isToday,
-      dots: [
-        ...Array(Math.min(posts, 4)).fill(T.accent),
-        ...Array(Math.min(shoots, 2)).fill(T.hotDot),
-      ],
-    }
-  })
-
-  // Сотрудник видит только своих клиентов — те, где он СММ или оператор.
-  // Админ видит всех, клиент — свою компанию. Смысл блока в том, чтобы человек
-  // видел, где горит лично у него, а не общий список из пятнадцати.
+  const { data: d, error, reload } = useHomeData(profile)
   const isAdmin = profile?.role === 'admin'
-  const isClientRole = profile?.role === 'client'
-  const myClients = isAdmin
-    ? clients
-    : isClientRole
-      ? clients.filter(c => c.id === profile?.client_id)
-      : profile?.employee_id
-        ? clients.filter(c => c.smm_id === profile.employee_id || c.operator_id === profile.employee_id)
-        : []
+  const now = nowAstana()
 
-  // «Требуют внимания» — три клиента с худшей готовностью плана.
-  //
-  // Выпущенное берём из clients.published_posts, а не из записей в posts:
-  // это число ведут вручную во вкладке «Клиенты» и синхронизируют с рабочей
-  // таблицей, тогда как контент-план заполняется не для всех клиентов. Считать
-  // по posts значило бы показывать 0% там, где на деле план закрыт.
-  const risk = myClients
-    .map(c => {
-      // К выполнению с учётом долга: клиент с долгом не должен выглядеть лучше, чем есть.
-      const { due: total, done } = planStateRow(c)
-      return { ...c, total, done, pct: total ? Math.min(Math.round((done / total) * 100), 100) : 0 }
-    })
-    .filter(c => c.total > 0)
-    .sort((a, b) => a.pct - b.pct)
-    .slice(0, 3)
+  // Полоса с часами продолжает шапку, на других экранах цвет прежний.
+  useEffect(() => {
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (!meta) return
+    const id = setTimeout(() => { meta.content = HERO[theme] }, 0)
+    return () => { clearTimeout(id); meta.content = theme === 'light' ? '#EEF0F4' : '#08090B' }
+  }, [theme])
 
-  const initial = (profile?.name || profile?.email || '1').trim().charAt(0).toUpperCase()
+  const name = profile?.full_name || profile?.email || ''
 
   return (
-    <div className="g-safe-top" style={{ display: 'flex', flexDirection: 'column', gap: 22, padding: '8px 20px 24px' }}>
-
-      {/* Хедер */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <span style={{ font: `700 15px ${OSW}`, letterSpacing: '.06em', color: T.text }}>
-          1M<span style={{ color: T.accentText }}>.</span>AGENCY
-        </span>
-        <div style={{ display: 'flex', gap: 8 }}>
-          {/* Тумблер темы: мгновенный свет↔ночь. Полный выбор, включая «как в
-              системе», живёт в Профиль → Настройки — здесь нужна скорость. */}
-          <button
-            onClick={toggle}
-            aria-label={theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему'}
-            className={GLASS_SM}
-            style={{
-              minHeight: 36, padding: '0 11px', borderRadius: 12, color: T.text,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              ...mono(700, 10, '.1em'),
-            }}
-          >
-            {theme === 'dark' ? 'НОЧЬ' : 'СВЕТ'}
+    <div className="nh">
+      <header className="nh-hero">
+        <div className="nh-top">
+          <button className="nh-ava" aria-label="Мой профиль" onClick={() => navigate('/profile')}
+            style={{ textAlign: 'center' }}>
+            {d?.avatar ? <img src={d.avatar} alt="" /> : (name.trim()[0] || '·').toUpperCase()}
           </button>
-          <button
-            onClick={() => navigate('/content')}
-            className={GLASS_SM}
-            style={{
-              position: 'relative', width: 36, height: 36, borderRadius: 12, color: T.text,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              font: `500 11px ${MONO}`,
-            }}
-          >
-            {reviewCount}
-            {reviewCount > 0 && (
-              <span style={{ position: 'absolute', top: 6, right: 6, width: 5, height: 5, borderRadius: '50%', background: T.hotDot }} />
-            )}
-          </button>
-          <button
-            onClick={() => navigate('/profile')}
-            style={{
-              width: 36, height: 36, borderRadius: 12, border: 'none',
-              background: T.accent, color: T.onAccent,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              font: `700 14px ${OSW}`,
-            }}
-          >
-            {initial}
+          <span className="nh-month">{MONTHS[now.getMonth()]} {now.getFullYear()}</span>
+          <button className="nh-ava" onClick={toggle} aria-label={theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему'}>
+            {theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
           </button>
         </div>
-      </div>
 
-      {/* Подпись дня */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: -12 }}>
-        <span style={{ color: T.muted, ...mono(600, 11, '.14em') }}>{todayLabel()}</span>
-        <span style={{ color: T.accentText, ...mono(600, 11, '.14em') }}>
-          {loading ? '…' : left > 0 ? `ОСТАЛОСЬ ${left}` : 'ВСЁ ЗАКРЫТО'}
-        </span>
-      </div>
-
-      {/* Дела на сегодня — главная стеклянная панель экрана */}
-      <div className={GLASS} style={{ padding: 18 }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-          <span style={{ font: `700 34px/.92 ${OSW}`, color: T.text }}>ЗАДАЧИ<br />НА {todayDayMonth()}</span>
-          <span style={{ font: `700 52px/.8 ${OSW}`, color: T.accentText }}>{loading ? '·' : left}</span>
+        <div className="nh-main">
+          <p>{isAdmin ? 'Вышло постов за месяц' : 'Вышло постов у ваших клиентов'}</p>
+          <div className="nh-num">{d ? d.done : '–'}{d && d.plan > 0 && <span>из {d.plan}</span>}</div>
+          <div className="nh-meter"><i style={{ width: `${d?.pct || 0}%` }} /></div>
+          <p>{!d ? (error ? 'Нет данных' : 'Загружаем…') : d.plan === 0 ? 'План постов не задан' : `${d.pct}% плана, ${daysLeft(d.daysLeft)}`}</p>
         </div>
 
-        <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 9 }}>
-          {loading ? (
-            <div style={{ padding: '4px 0', color: T.muted, ...mono(500, 11, '.1em') }}>ЗАГРУЗКА…</div>
-          ) : tasks.length === 0 ? (
-            <div style={{ background: T.surface, border: `1px solid ${T.hair}`, borderRadius: 16, padding: '12px 13px' }}>
-              <div style={{ font: `600 13.5px ${SANS}`, color: T.text }}>На сегодня задач нет</div>
-              <div style={{ marginTop: 3, color: T.muted, ...mono(500, 10, '.1em') }}>
-                СЪЁМОК НЕ НАЗНАЧЕНО
-              </div>
-            </div>
-          ) : tasks.map(t => (
-            // Строка внутри стекла — плотный фон без своего backdrop-filter:
-            // второй слой размытия дал бы грязь и просадку кадров.
-            <button
-              key={t.id}
-              onClick={() => onToggle(t)}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 11, width: '100%',
-                minHeight: 44, padding: '11px 12px', textAlign: 'left',
-                background: T.surface, border: `1px solid ${T.hair}`, borderRadius: 16,
-                color: T.text,
-              }}
-            >
-              <span style={{
-                width: 20, height: 20, flex: 'none', borderRadius: 7,
-                border: `1.5px solid ${t.done ? 'transparent' : T.muted}`,
-                background: t.done ? T.accent : 'transparent',
-                color: T.onAccent, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                font: `700 11px ${MONO}`,
-              }}>
-                {t.done ? '✓' : ''}
-              </span>
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{
-                  display: 'block', font: `600 13.5px/1.2 ${SANS}`,
-                  color: t.done ? T.muted : T.text,
-                  textDecoration: t.done ? 'line-through' : 'none',
-                }}>
-                  {t.title}
-                </span>
-                <span style={{ display: 'block', marginTop: 3, color: T.muted, ...mono(500, 10, '.1em') }}>
-                  {t.meta}
-                </span>
-              </span>
-              <span style={{
-                width: 8, height: 8, borderRadius: '50%', flex: 'none',
-                background: t.dot, opacity: t.done ? 0.3 : 1,
-              }} />
-            </button>
-          ))}
-        </div>
-      </div>
+        <Trio d={d} navigate={navigate} can={can} now={now} />
+      </header>
 
-      {/* Эта неделя */}
-      <div>
-        <SectionTitle>ЭТА НЕДЕЛЯ</SectionTitle>
-        {/* Тап по дню открывает съёмки этого дня — там же виден весь его состав. */}
-        <WeekStrip days={strip} onPick={day => navigate(`/shoots?date=${ymd(day.date)}`)} />
-        <div style={{ display: 'flex', gap: 16, marginTop: 10 }}>
-          {[['ПОСТЫ', T.accent], ['СЪЁМКИ', T.hotDot]].map(([label, color]) => (
-            <span key={label} style={{ display: 'flex', alignItems: 'center', gap: 6, color: T.muted, ...mono(500, 10, '.1em') }}>
-              <span style={{ width: 5, height: 5, borderRadius: '50%', background: color }} />
-              {label}
-            </span>
-          ))}
-        </div>
+      <div className="nh-body">
+        <InstallHint />
+        {error && (
+          <div className="nh-card nh-empty">
+            Не удалось загрузить данные. <button className="nh-more" onClick={reload}>Повторить</button>
+          </div>
+        )}
+        {d && d.clients.length === 0 && (
+          <div className="nh-card nh-empty">
+            {isAdmin ? 'Активных клиентов пока нет.' : 'За вами пока не закреплён ни один клиент. Это делает владелец в карточке клиента.'}
+          </div>
+        )}
+        {d && d.plan > 0 && <Pace d={d} />}
+        {d && d.clients.length > 0 && <Attention d={d} navigate={navigate} can={can} />}
+        {d && <Shoots d={d} navigate={navigate} can={can} isAdmin={isAdmin} />}
+        {d && d.plans.length > 0 && <Clients d={d} navigate={navigate} can={can} />}
       </div>
-
-      {/* Требуют внимания */}
-      <div>
-        <SectionTitle action={`ВСЕ ${myClients.length} →`} onAction={() => navigate('/clients')}>
-          {isAdmin ? 'ТРЕБУЮТ ВНИМАНИЯ' : 'МОИ КЛИЕНТЫ · ТРЕБУЮТ ВНИМАНИЯ'}
-        </SectionTitle>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {risk.map(c => {
-            const hot = c.pct < 40
-            return (
-              <button
-                key={c.id}
-                onClick={() => navigate(`/client/${c.id}`)}
-                style={{
-                  display: 'flex', flexDirection: 'column', gap: 10, width: '100%', textAlign: 'left',
-                  background: T.surface, border: `1px solid ${T.hair}`, borderRadius: 16,
-                  padding: '14px 16px', color: T.text, boxShadow: T.shadowS,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  {/* Метке нужен собственный контур: светлые цвета клиентов
-                      (NEW COLOR, ВИВА) на светлом стекле иначе исчезают. */}
-                  <span style={{
-                    width: 10, height: 10, borderRadius: 3, flex: 'none',
-                    background: c.color || T.muted, boxShadow: 'inset 0 0 0 1px rgba(16,19,24,.22)',
-                  }} />
-                  <span style={{ flex: 1, minWidth: 0, font: `600 14px ${SANS}`, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {c.name}
-                  </span>
-                  <span style={{
-                    flex: 'none', borderRadius: 7, padding: '4px 7px',
-                    color: hot ? T.hot : T.warn,
-                    border: `1px solid ${T.hair}`,
-                    ...mono(600, 9.5, '.08em'),
-                  }}>
-                    {hot ? 'ГОРИТ' : 'ОТСТАЁТ'}
-                  </span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ flex: 1, height: 6, borderRadius: 3, background: T.track, overflow: 'hidden' }}>
-                    <span style={{ display: 'block', width: `${c.pct}%`, height: '100%', borderRadius: 3, background: hot ? T.hotDot : (c.color || T.accent) }} />
-                  </span>
-                  <span style={{ flex: 'none', ...mono(600, 12, '.04em') }}>{c.pct}%</span>
-                </div>
-                <span style={{ color: T.faint, ...mono(500, 10.5, '.1em') }}>
-                  {c.done} ИЗ {c.total} ПОСТОВ
-                </span>
-              </button>
-            )
-          })}
-          {!loading && risk.length === 0 && (
-            <div style={{ color: T.muted, font: `400 12px ${SANS}` }}>
-              {myClients.length === 0
-                ? 'За вами пока не закреплён ни один клиент.'
-                : 'У клиентов не задан план постов — укажите его во вкладке «Клиенты».'}
-            </div>
-          )}
-        </div>
-      </div>
-
-      <Toast text={toast} />
     </div>
+  )
+}
+
+const daysLeft = n => (n === 0 ? 'сегодня последний день' : `${plural(n, 'остался', 'осталось', 'осталось')} ${n} ${plural(n, 'день', 'дня', 'дней')}`)
+
+/* ─────────────────────── Три показателя в шапке ─────────────────────── */
+
+function Trio({ d, navigate, can, now }) {
+  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+  const list = d?.todayShoots || []
+  const next = list.find(s => s.status !== 'done' && s.time_start && hm(s.time_start) >= hhmm)
+  const untimed = list.some(s => s.status !== 'done' && !s.time_start)
+  const st = d?.stories
+  const go = (page, to) => () => { if (can(page)) navigate(to) }
+  return (
+    <div className="nh-trio">
+      <button onClick={go('shoots', '/shoots')}>
+        <span>Съёмки сегодня</span><b>{d ? list.length : '–'}</b>
+        <small>{!d ? '' : !list.length ? 'свободный день' : next ? `ближняя в ${hm(next.time_start)}` : untimed ? 'есть без времени' : 'все прошли'}</small>
+      </button>
+      {!d || st ? (
+        <button onClick={go('clients', '/clients')}>
+          <span>Сторис</span><b>{!d ? '–' : st.total ? `${st.hit} из ${st.total}` : '–'}</b>
+          <small>{!d ? '' : st.total ? (st.hit === st.total ? 'норма закрыта' : 'норма к 12:00') : st.waiting ? 'замер в 12:00' : 'замера нет'}</small>
+        </button>
+      ) : (
+        <button onClick={go('shoots', '/shoots')}>
+          <span>Нужна съёмка</span><b>{d.needShoot.length}</b>
+          <small>{d.needShoot.length ? plural(d.needShoot.length, 'клиенту', 'клиентам', 'клиентам') : d.clients.length ? 'всех снимаем' : 'нет клиентов'}</small>
+        </button>
+      )}
+      <button onClick={go('clients', '/clients')}>
+        <span>Отстают</span><b>{d ? d.lagging : '–'}</b>
+        <small>{!d ? '' : d.lagging ? `на ${posts(d.debt)}` : d.clients.length ? 'все в графике' : 'нет клиентов'}</small>
+      </button>
+    </div>
+  )
+}
+
+/* ───────────────────────────── Темп месяца ──────────────────────────── */
+
+function Pace({ d }) {
+  const { days, points } = d.pace
+  const W = 320
+  const H = 104
+  const top = Math.max(d.plan, 1)
+  const x = i => (i / Math.max(days - 1, 1)) * W
+  const y = v => H - 3 - (v / top) * (H - 9)
+  // Кривая без выбросов: между точками касательные горизонтальны, поэтому
+  // нарастающий итог на рисунке нигде не идёт вниз.
+  const line = points.map((v, i) => {
+    if (!i) return `M0 ${y(v)}`
+    const m = (x(i - 1) + x(i)) / 2
+    return `C${m} ${y(points[i - 1])} ${m} ${y(v)} ${x(i)} ${y(v)}`
+  }).join(' ')
+  const last = points.length - 1
+  const t = d.behind === 0 ? 'ok' : d.behind / top > 0.15 ? 'lag' : 'mid'
+  const ticks = [1, Math.round(days * 0.25), Math.round(days * 0.5), Math.round(days * 0.75), days]
+  return (
+    <section className="nh-card nh-chart">
+      <header>
+        <h2>Темп месяца</h2>
+        <span className={`nh-tag ${t}`}>{d.behind ? 'ниже плана' : 'идём по графику'}</span>
+      </header>
+      <div className="nh-plot">
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img"
+          aria-label={`Вышло ${d.done} из ${d.plan} за ${points.length} дней месяца`}>
+          <defs>
+            <linearGradient id="nh-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="var(--h-brand)" stopOpacity=".26" /><stop offset="1" stopColor="var(--h-brand)" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <path d={`M0 ${y(0)}L${W} ${y(d.plan)}`} stroke="var(--h-mut)" strokeOpacity=".7" strokeWidth="1.5" strokeDasharray="4 5" fill="none" vectorEffect="non-scaling-stroke" />
+          {last > 0 && <path d={`${line} L${x(last)} ${H} L0 ${H}Z`} fill="url(#nh-fill)" />}
+          {last > 0 && <path d={line} stroke="var(--h-brand)" strokeWidth="3" strokeLinecap="round" fill="none" vectorEffect="non-scaling-stroke" />}
+        </svg>
+        {last >= 0 && <i style={{ left: `${(x(last) / W) * 100}%`, top: y(points[last]) }} />}
+      </div>
+      <div className="nh-axis" aria-hidden="true">{ticks.map(n => <span key={n}>{n}</span>)}</div>
+      <div className="nh-key"><span>вышло</span><span>план</span></div>
+    </section>
+  )
+}
+
+/* ────────────────────────── Требует внимания ────────────────────────── */
+
+function Attention({ d, navigate, can }) {
+  const one = list => (list.length === 1 ? `/client/${list[0].id}` : null)
+  const missed = d.stories?.missed || []
+  const rows = [
+    missed.length && {
+      key: 'st', t: 'lag', icon: CircleDashed, title: 'Сторис не закрыты', hint: names(missed), n: missed.length,
+      to: one(missed) || (can('clients') && '/clients'),
+    },
+    d.needShoot.length && {
+      key: 'sh', t: 'mid', icon: Camera, title: 'Пора назначить съёмку', hint: names(d.needShoot), n: d.needShoot.length,
+      to: can('shoots') && '/shoots?new=1',
+    },
+    d.review > 0 && {
+      key: 'rv', t: '', icon: Eye, title: 'Посты на проверке', hint: 'Ждут согласования', n: d.review,
+      to: can('content') && '/content',
+    },
+  ].filter(Boolean)
+  return (
+    <section>
+      <div className="nh-head"><h2>Требует внимания</h2></div>
+      <div className="nh-card nh-rows">
+        {rows.length === 0 && (
+          <div className="nh-row">
+            <span className="nh-ico ok"><Check size={20} strokeWidth={2.6} /></span>
+            <span className="txt"><strong>Всё под контролем</strong><span>Съёмки назначены, на проверке пусто</span></span>
+          </div>
+        )}
+        {rows.map(({ key, t, icon: Icon, title, hint, n, to }) => (
+          <button key={key} className="nh-row" onClick={() => { if (to) navigate(to) }}>
+            <span className={`nh-ico ${t}`}><Icon size={20} strokeWidth={2.1} /></span>
+            <span className="txt"><strong>{title}</strong><span>{hint}</span></span>
+            <b>{n}</b>
+            {to && <ChevronRight size={18} />}
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+/* ─────────────────────────── Ближайшие съёмки ───────────────────────── */
+
+function Shoots({ d, navigate, can, isAdmin }) {
+  const tomorrow = addDaysIso(d.today, 1)
+  // Снятое сегодня уже не «ближайшее».
+  const list = d.shoots.filter(s => s.status !== 'done')
+  const shown = list.slice(0, 4)
+  const when = iso => {
+    if (iso === d.today) return 'сегодня'
+    if (iso === tomorrow) return 'завтра'
+    const dt = parseYmd(iso)
+    return `${DOW[dt.getDay()]}, ${dt.getDate()}`
+  }
+  return (
+    <section>
+      <div className="nh-head">
+        <h2>Ближайшие съёмки</h2>
+        {can('shoots') && <button className="nh-more" onClick={() => navigate('/shoots')}>{list.length > shown.length ? `Все ${list.length}` : 'Расписание'}</button>}
+      </div>
+      <div className="nh-card nh-rows">
+        {shown.length === 0 && <div className="nh-empty">{isAdmin ? 'На неделю вперёд съёмок не назначено.' : 'У вас нет съёмок на неделю вперёд.'}</div>}
+        {shown.map(s => (
+          <button key={s.id} className="nh-row" onClick={() => { if (can('shoots')) navigate(`/shoots?date=${s.shoot_date}`) }}>
+            <span className={`nh-when${s.shoot_date === d.today ? ' now' : ''}`}>
+              <b>{hm(s.time_start) || '–'}</b><small>{when(s.shoot_date)}</small>
+            </span>
+            <span className="txt">
+              <strong>{d.clientOf.get(s.client_id)?.name || 'Клиент в архиве'}</strong>
+              <span>{[s.location, d.people.get(s.operator_id) || 'оператор не назначен'].filter(Boolean).join(', ')}</span>
+            </span>
+            <ChevronRight size={18} />
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+/* ─────────────────────────────── Клиенты ────────────────────────────── */
+
+function Clients({ d, navigate, can }) {
+  return (
+    <section>
+      <div className="nh-head">
+        <h2>Клиенты</h2>
+        {can('clients') && <button className="nh-more" onClick={() => navigate('/clients')}>Все {d.clients.length}</button>}
+      </div>
+      <div className="nh-strip">
+        {d.plans.slice(0, 10).map(p => (
+          <button key={p.id} className={`nh-client ${tone(p)}`} onClick={() => navigate(`/client/${p.id}`)}>
+            <span className="nm"><i style={{ background: p.color || 'var(--h-mut)' }} /><span>{p.name}</span></span>
+            <span className="n">{p.done} <small>из {p.plan}</small></span>
+            <span className="bar"><i style={{ width: `${p.pct}%` }} /></span>
+            <span className="st">{p.debt ? `отстаёт на ${p.debt}` : p.done >= p.plan ? 'план закрыт' : 'в графике'}</span>
+          </button>
+        ))}
+      </div>
+    </section>
   )
 }

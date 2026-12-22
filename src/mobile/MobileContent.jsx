@@ -2,6 +2,7 @@
 // статус двигается тапом по чипу без открытия карточки.
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useProfile } from '../lib/useProfile'
 import { logAction } from '../lib/auditLog'
@@ -32,7 +33,13 @@ export default function MobileContent() {
   const [view, setView] = useState('list')
   const [statusFilter, setStatusFilter] = useState('all')
   const [picker, setPicker] = useState(false)
-  const [creating, setCreating] = useState(false)
+  // ?new=1 приходит с главной, с кнопки «+»: форма открыта сразу. Метку убираем,
+  // иначе форма открывалась бы и при обновлении страницы.
+  const [params, setParams] = useSearchParams()
+  const [creating, setCreating] = useState(() => params.get('new') === '1')
+  useEffect(() => {
+    if (params.get('new')) setParams({}, { replace: true })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [form, setForm] = useState({ title: '', post_type: 'reels', publish_date: '', client_id: '' })
   const [saving, setSaving] = useState(false)
   const [pdfBusy, setPdfBusy] = useState(false)

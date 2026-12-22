@@ -11,6 +11,7 @@ import { useMediaQuery } from '../lib/useMediaQuery'
 import { useTheme } from '../lib/ThemeContext'
 import GlassBackdrop from '../mobile/GlassBackdrop'
 import InstallHint from '../mobile/InstallHint'
+import HomeTabBar from '../mobile/HomeTabBar'
 import MobileMenu, { MenuButton, visibleSections, tabSections } from '../mobile/MobileMenu'
 import { today } from '../lib/tz'
 import { forgetPushDevice } from '../lib/usePush'
@@ -171,10 +172,14 @@ export default function DashboardLayout({ session }) {
         className="g-safe-x"
         style={{ position: 'relative', zIndex: 1, flex: 1, minWidth: 0, overflowX: 'clip', paddingBottom: 96 }}
       >
-        <InstallHint />
+        {/* На главной подсказка стоит под цветной шапкой, внутри самой главной. */}
+        {location.pathname !== '/' && <InstallHint />}
         <Outlet />
       </main>
-      <TabBar />
+      {/* На новой главной своя панель, остальные экраны пока с прежней. */}
+      {location.pathname === '/'
+        ? <HomeTabBar can={can} menuOpen={menuOpen} onMenu={() => setMenuOpen(v => !v)} dot={hiddenUnread} />
+        : <TabBar />}
       <MobileMenu
         open={menuOpen}
         onClose={() => setMenuOpen(false)}

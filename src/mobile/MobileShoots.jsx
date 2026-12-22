@@ -37,12 +37,18 @@ export default function MobileShoots() {
   const [clients, setClients] = useState([])
   const [employees, setEmployees] = useState([])
   const [loading, setLoading] = useState(true)
-  const [creating, setCreating] = useState(false)
+  // ?new=1 приходит с главной, с кнопки «+»: форма открыта сразу.
+  const [creating, setCreating] = useState(() => params.get('new') === '1')
   const [selected, setSelected] = useState(null)
   const [saving, setSaving] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [exportScope, setExportScope] = useState('day')
   const [form, setForm] = useState({ client_id: '', operator_id: '', smm_id: '', time_start: '', location: '' })
+
+  // Метку убираем сразу, иначе форма открывалась бы и при обновлении страницы.
+  useEffect(() => {
+    if (params.get('new')) setParams({}, { replace: true })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const isClient = profile?.role === 'client'
   const pickedKey = ymd(picked)

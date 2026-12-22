@@ -1,0 +1,171 @@
+/* Новая главная телефона и её нижняя панель.
+ *
+ * Свои токены --h-*: остальные экраны пока на прежнем стекле (--g-*), и
+ * перекрашивать их заодно нельзя. Когда новый вид примут, эти значения станут
+ * общими. */
+
+:root, :root[data-theme="light"] {
+  --h-bg: #F3F4FA;
+  --h-card: #FFFFFF;
+  --h-ink: #15151F;
+  --h-mut: #66677A;
+  --h-line: #E8E9F2;
+  --h-track: #ECEDF5;
+  --h-brand: #5247E6;
+  --h-brand-text: #4A3FDB;
+  --h-brand-soft: #ECEBFF;
+  --h-hero-1: #4338D4;
+  --h-hero-2: #6257F0;
+  --h-red: #C9301F;
+  --h-red-fill: #EE5A46;
+  --h-red-soft: #FDECE9;
+  --h-amber: #935800;
+  --h-amber-fill: #F5A524;
+  --h-amber-soft: #FFF3DC;
+  --h-ok: #1C7D43;
+  --h-ok-soft: #E3F6EA;
+  --h-shadow: 0 1px 2px rgba(28,26,78,.04), 0 8px 24px rgba(28,26,78,.06);
+}
+:root[data-theme="dark"] {
+  --h-bg: #0D0D14;
+  --h-card: #181822;
+  --h-ink: #F4F4FA;
+  --h-mut: #A0A1B4;
+  --h-line: #272734;
+  --h-track: #2A2A38;
+  --h-brand: #7A70FF;
+  --h-brand-text: #ABA4FF;
+  --h-brand-soft: #25234A;
+  --h-hero-1: #2F27A0;
+  --h-hero-2: #4B41CF;
+  --h-red: #FF8D7C;
+  --h-red-fill: #F26A57;
+  --h-red-soft: #3A1C1A;
+  --h-amber: #FFC25C;
+  --h-amber-fill: #F5A524;
+  --h-amber-soft: #37290F;
+  --h-ok: #6ED796;
+  --h-ok-soft: #14301F;
+  --h-shadow: none;
+}
+
+.nh, .nh-bar, .nh-sheet { font-family: 'Manrope', system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.nh button, .nh-bar button, .nh-sheet button { font-family: inherit; color: inherit; border: 0; background: none; padding: 0; text-align: left; }
+.nh button:focus-visible, .nh-bar button:focus-visible, .nh-sheet button:focus-visible { outline: 2px solid var(--h-brand); outline-offset: 2px; }
+
+/* Нижний отступ главной свой: у <main> он прозрачный, и под листом были бы
+   видны пятна прежнего фона. */
+.nh { min-height: 100dvh; margin-bottom: -96px; padding-bottom: calc(120px + env(safe-area-inset-bottom)); background: var(--h-bg); color: var(--h-ink); }
+
+/* ── Шапка ── */
+.nh-hero {
+  position: relative; overflow: hidden; color: #fff;
+  padding: calc(12px + env(safe-area-inset-top)) 16px 46px;
+  background: linear-gradient(168deg, var(--h-hero-1), var(--h-hero-2));
+}
+.nh-hero::before {
+  content: ''; position: absolute; width: 420px; height: 420px; right: -190px; top: -210px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,255,255,.20), rgba(255,255,255,0) 68%);
+}
+.nh-hero > * { position: relative; }
+.nh-top { display: flex; align-items: center; justify-content: space-between; }
+.nh button.nh-ava { width: 44px; height: 44px; border-radius: 50%; overflow: hidden; background: rgba(255,255,255,.18); display: grid; place-items: center; font-size: 16px; font-weight: 800; }
+.nh-ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.nh-month { font-size: 14px; font-weight: 700; }
+.nh-main { text-align: center; padding-top: 18px; }
+.nh-main p { margin: 0; font-size: 14px; font-weight: 600; color: #DEDBFF; }
+.nh-num { display: flex; justify-content: center; align-items: baseline; gap: 8px; margin: 2px 0 12px; font-size: 60px; line-height: 1.1; font-weight: 800; letter-spacing: -.035em; }
+.nh-num span { font-size: 26px; font-weight: 700; letter-spacing: -.02em; color: #CFCBFF; }
+.nh-meter { position: relative; height: 8px; margin: 0 auto 10px; max-width: 260px; border-radius: 4px; background: rgba(255,255,255,.22); }
+.nh-meter i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: #D6F53E; }
+.nh-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 20px; padding: 13px 0; border-radius: 20px; background: rgba(20,14,96,.24); }
+.nh .nh-trio button { min-width: 0; min-height: 66px; padding: 0 6px; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
+.nh-trio button + button { box-shadow: -1px 0 0 rgba(255,255,255,.16); }
+.nh-trio span, .nh-trio small { font-size: 12px; font-weight: 600; color: #DEDBFF; }
+.nh-trio b { font-size: 21px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; }
+
+/* ── Лист ── */
+.nh-body { position: relative; min-height: 60px; margin-top: -26px; padding: 16px 16px 0; border-radius: 26px 26px 0 0; background: var(--h-bg); display: flex; flex-direction: column; gap: 24px; }
+.nh-card { background: var(--h-card); border-radius: 22px; box-shadow: var(--h-shadow); }
+.nh h2 { margin: 0; font-size: 17px; font-weight: 800; letter-spacing: -.01em; }
+.nh-head { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; margin-bottom: 6px; min-height: 36px; }
+.nh .nh-more { min-height: 44px; margin: -4px 0; padding-left: 16px; font-size: 14px; font-weight: 700; color: var(--h-brand-text); }
+.nh-tag { flex: none; padding: 5px 10px; border-radius: 10px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.nh-tag.ok { color: var(--h-ok); background: var(--h-ok-soft); }
+.nh-tag.mid { color: var(--h-amber); background: var(--h-amber-soft); }
+.nh-tag.lag { color: var(--h-red); background: var(--h-red-soft); }
+
+.nh-chart { padding: 16px; }
+.nh-chart header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.nh-plot { position: relative; height: 104px; }
+.nh-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.nh-plot i { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--h-brand); border: 3px solid var(--h-card); box-shadow: 0 0 0 1.5px var(--h-brand); }
+.nh-axis { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; font-weight: 600; color: var(--h-mut); }
+.nh-key { display: flex; gap: 16px; margin-top: 12px; font-size: 13px; font-weight: 600; color: var(--h-mut); }
+.nh-key span { display: flex; align-items: center; gap: 7px; }
+.nh-key span::before { content: ''; width: 16px; border-top: 3px solid var(--h-brand); border-radius: 2px; }
+.nh-key span + span::before { border-top: 2px dashed var(--h-mut); }
+
+/* ── Строки ── */
+.nh-rows { overflow: hidden; }
+.nh .nh-row { width: 100%; min-height: 64px; padding: 10px 14px; display: flex; align-items: center; gap: 12px; }
+.nh-row + .nh-row { border-top: 1px solid var(--h-line) !important; }
+.nh-row:active { background: var(--h-bg) !important; }
+.nh-row .txt { flex: 1; min-width: 0; }
+.nh-row strong, .nh-row .txt > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nh-row strong { font-size: 15px; font-weight: 700; }
+.nh-row .txt > span { margin-top: 2px; font-size: 13px; font-weight: 500; color: var(--h-mut); }
+.nh-row > b { font-size: 17px; font-weight: 800; }
+.nh-row > svg { flex: none; color: var(--h-mut); }
+.nh-ico { flex: none; width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; color: var(--h-brand-text); background: var(--h-brand-soft); }
+.nh-ico.lag { color: var(--h-red); background: var(--h-red-soft); }
+.nh-ico.mid { color: var(--h-amber); background: var(--h-amber-soft); }
+.nh-ico.ok { color: var(--h-ok); background: var(--h-ok-soft); }
+.nh-when { flex: none; width: 58px; height: 44px; border-radius: 14px; background: var(--h-track); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.nh-when.now { background: var(--h-brand-soft); color: var(--h-brand-text); }
+.nh-when b { font-size: 15px; line-height: 1.2; font-weight: 800; }
+.nh-when small { font-size: 12px; line-height: 1.2; font-weight: 600; }
+.nh-empty { padding: 18px 16px; font-size: 14px; line-height: 1.45; font-weight: 500; color: var(--h-mut); }
+
+/* ── Клиенты ── */
+.nh-strip { display: flex; gap: 10px; margin: 0 -16px; padding: 0 16px 14px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-left: 16px; scrollbar-width: none; }
+.nh-strip::-webkit-scrollbar { display: none; }
+.nh .nh-client { flex: none; width: 154px; padding: 15px; scroll-snap-align: start; background: var(--h-card); border-radius: 22px; box-shadow: var(--h-shadow); }
+.nh-client .nm { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 700; }
+.nh-client .nm i { flex: none; width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(20,20,40,.18); }
+.nh-client .nm span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nh-client .n { display: block; margin: 10px 0 9px; font-size: 27px; line-height: 1; font-weight: 800; letter-spacing: -.03em; }
+.nh-client .n small { font-size: 14px; font-weight: 600; letter-spacing: 0; color: var(--h-mut); }
+.nh-client .bar { display: block; height: 6px; border-radius: 3px; background: var(--h-track); overflow: hidden; }
+.nh-client .bar i { display: block; height: 100%; border-radius: 3px; background: var(--h-brand); }
+.nh-client.mid .bar i { background: var(--h-amber-fill); }
+.nh-client.lag .bar i { background: var(--h-red-fill); }
+.nh-client .st { display: block; margin-top: 9px; font-size: 13px; font-weight: 600; color: var(--h-mut); }
+.nh-client.mid .st { color: var(--h-amber); }
+.nh-client.lag .st { color: var(--h-red); }
+
+/* ── Нижняя панель ── */
+.nh-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: grid; grid-template-columns: 1fr 1fr 76px 1fr 1fr; align-items: center;
+  padding: 8px 6px calc(10px + env(safe-area-inset-bottom)); background: var(--h-card); border-radius: 24px 24px 0 0; box-shadow: 0 -6px 26px rgba(28,26,78,.10);
+}
+.nh-bar .tab { position: relative; min-height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--h-mut); }
+.nh-bar .tab.on { color: var(--h-brand-text); font-weight: 800; }
+.nh-bar .tab em { position: absolute; top: 5px; left: calc(50% + 9px); width: 8px; height: 8px; border-radius: 50%; background: var(--h-red-fill); border: 2px solid var(--h-card); box-sizing: content-box; }
+.nh-bar .add { justify-self: center; width: 60px; height: 60px; margin-top: -34px; border-radius: 50%; display: grid; place-items: center; background: #D6F53E; color: #15150F; box-shadow: 0 0 0 5px var(--h-bg), 0 10px 22px rgba(70,80,0,.22); transition: transform .15s ease; }
+.nh-bar .add:active { transform: scale(.94); }
+
+/* ── Лист «Добавить» ── */
+.nh-over { position: fixed; inset: 0; z-index: 250; display: flex; align-items: flex-end; background: rgba(13,13,30,.45); overscroll-behavior: contain; }
+.nh-sheet { width: 100%; padding: 22px 16px calc(24px + env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; background: var(--h-bg); color: var(--h-ink); animation: nh-up .22s ease; }
+.nh-sheet h2 { margin: 0 4px 14px; font-size: 20px; font-weight: 800; }
+.nh-sheet .nh-row { width: 100%; min-height: 68px; padding: 10px 14px; display: flex; align-items: center; gap: 12px; }
+.nh-sheet .close { width: 100%; min-height: 50px; margin-top: 12px; border-radius: 16px; text-align: center; font-size: 15px; font-weight: 700; background: var(--h-track); }
+@keyframes nh-up { from { transform: translateY(40px); opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { .nh-sheet { animation: none; } .nh-bar .add { transition: none; } }
+
+/* Узкие телефоны: подписи трёх показателей остаются в одну строку. */
+@media (max-width: 374px) {
+  .nh .nh-trio button { padding: 0 2px; }
+  .nh-trio span, .nh-trio small { letter-spacing: -.03em; white-space: nowrap; }
+}
