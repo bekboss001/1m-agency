@@ -12,7 +12,9 @@
 --   override  — итоговый процент KPI за месяц выставлен вручную.
 --               metric любой из трёх, month, amount = процент 0–100.
 --
--- Причина обязательна: сотрудник видит и сам зачёт, и почему.
+-- Причина обязательна: через месяц владелец сам должен понять, за что зачёл.
+-- Сотруднику ни поправка, ни причина не видны (db/kpi_adjustments_private.sql),
+-- он видит только готовый итог: его считает сервер, api/kpi.js.
 --
 -- Выполнить один раз в Supabase → SQL Editor.
 
@@ -45,10 +47,10 @@ create index if not exists kpi_adj_month_idx on public.kpi_adjustments (month);
 
 alter table public.kpi_adjustments enable row level security;
 
--- Читают все вошедшие: сотрудник должен видеть, что ему зачли и почему.
+-- Читает тоже только владелец.
 drop policy if exists kpi_adj_read on public.kpi_adjustments;
 create policy kpi_adj_read on public.kpi_adjustments
-  for select to authenticated using (true);
+  for select to authenticated using (public.is_admin());
 
 -- Пишет и удаляет только владелец. is_admin() из db/profiles_admin_policies.sql.
 drop policy if exists kpi_adj_insert on public.kpi_adjustments;

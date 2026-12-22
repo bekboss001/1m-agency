@@ -109,6 +109,24 @@ function withOverride(k, o) {
   return { ...k, auto: k.pct, pct: o.amount, override: { id: o.id, pct: o.amount, reason: o.reason } }
 }
 
+/**
+ * Тот же KPI без следов поправок: таким его видит сам сотрудник и чат бота.
+ * Итог остаётся с поправкой, но что он поправлен, на сколько и почему, знает
+ * только владелец.
+ *
+ * Если итог метрики выставлен руками, счёт («7 из 10») и строки по клиентам
+ * тоже уходят: рядом с другим процентом они выдали бы правку. Вместо них null.
+ */
+export function staffView(kpi) {
+  const days = k => (!k ? null : k.override
+    ? { hit: null, total: null, pct: k.pct, byClient: [] }
+    : { hit: k.hit, total: k.total, pct: k.pct, byClient: k.byClient.map(({ excused, ...c }) => ({ ...c, excused: [] })) })
+  const posts = k => (!k ? null : k.override
+    ? { done: null, plan: null, expected: null, pct: k.pct, byClient: [] }
+    : { done: k.done, plan: k.plan, expected: k.expected, pct: k.pct, byClient: k.byClient.map(({ cut, fullPlan, ...c }) => c) })
+  return { stories: days(kpi.stories), plan: posts(kpi.plan), onTime: days(kpi.onTime) }
+}
+
 const excuseOf = (adj, metric, clientId, day) => adj?.excuse.get(`${metric}|${clientId}|${day}`) || null
 
 /* ── Норма сторис ───────────────────────────────────────────────────────── */

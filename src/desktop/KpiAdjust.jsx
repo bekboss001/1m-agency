@@ -49,7 +49,7 @@ function ReasonForm({ submitLabel, onSubmit, onCancel, busy, extra = null }) {
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         {extra}
         <input
-          value={reason} onChange={e => setReason(e.target.value)} placeholder="Причина, её увидит сотрудник"
+          value={reason} onChange={e => setReason(e.target.value)} placeholder="Причина, её видите только вы"
           style={{ ...field, flex: 1 }} maxLength={300}
         />
         <LimeButton height={32} disabled={busy || !reason.trim()} onClick={() => onSubmit(reason)}>{busy ? '…' : submitLabel}</LimeButton>
@@ -106,7 +106,7 @@ export function AdjustModal({ metric, k, emp, month, onClose, onChanged }) {
           <div style={{ fontSize: 12, color: D.mut2, lineHeight: 1.5 }}>
             {metric === 'plan'
               ? 'Если клиент не дал материал или поставил работу на паузу, план клиента на этот месяц можно снизить. KPI пересчитается от нового плана.'
-              : 'Зачтённый день не учитывается вовсе: ни как выполненный, ни как пропуск. Сотрудник увидит зачёт и причину.'}
+              : 'Зачтённый день не учитывается вовсе: ни как выполненный, ни как пропуск. Сотрудник увидит только новый итог, без пометки о зачёте.'}
           </div>
 
           {/* Пропуски по клиентам */}

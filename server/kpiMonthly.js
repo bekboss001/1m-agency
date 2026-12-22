@@ -1,12 +1,14 @@
 // Итог KPI команды за прошлый месяц: 1-го числа в чат с темой «KPI».
 // Та же сводка по запросу: команда /kpi (в меню бота её нет намеренно).
 //
-// Счёт тот же, что в профиле (src/lib/staffKpi.js), с поправками владельца.
+// Счёт тот же, что в профиле (src/lib/staffKpi.js), с поправками владельца. Но
+// самих поправок в тексте нет: в чате могут быть сотрудники, а знать о правках
+// должен только владелец. За этим следит staffView.
 // Сверху цифры по людям, ниже выводы модели. Если модель не ответила или
 // ключа нет, сводка уходит без выводов: цифры важнее, чем текст про них.
 
 import Anthropic from '@anthropic-ai/sdk'
-import { staffKpi, monthBounds } from '../src/lib/staffKpi.js'
+import { staffKpi, staffView, monthBounds } from '../src/lib/staffKpi.js'
 import { duties } from '../src/lib/packages.js'
 import { esc } from './telegram.js'
 
@@ -21,16 +23,15 @@ export function previousMonth(dateIso) {
   return m === 0 ? monthBounds(y - 1, 11) : monthBounds(y, m - 1)
 }
 
-// today — «сегодня» для счёта. Для прошедшего месяца это день после его
-// конца: так «Выкладка в срок» учитывает и последний день месяца.
-async function teamKpi(rest, month, today) {
+// Всё, из чего считается KPI месяца, сразу по всему агентству.
+async function loadMonth(rest, month) {
   const [clients, employees, media, planPosts, stories, adjustments] = await Promise.all([
     rest('GET', `clients?select=${enc('id,name,color,package,smm_id,operator_id,instagram_account_id,total_posts')}&is_active=is.true`),
     rest('GET', 'employees?select=id,name,role'),
     rest('GET', `instagram_media?select=client_id,published_on&published_on=gte.${month.from}&published_on=lte.${month.to}&limit=5000`),
     rest('GET', `posts?select=client_id,publish_date,post_type&status=eq.published&publish_date=gte.${month.from}&publish_date=lte.${month.to}&limit=5000`),
     rest('GET', `stories_daily?select=client_id,day,plan,done,package,smm_id,operator_id&day=gte.${month.from}&day=lte.${month.to}&limit=5000`).catch(() => []),
-    rest('GET', `kpi_adjustments?select=id,employee_id,kind,metric,client_id,day,month,amount,reason&month=eq.${month.from}`).catch(() => []),
+    rest('GET', `kpi_adjustments?select=id,employee_id,kind,metric,client_id,day,month,amount,reason&month=eq.${month.from}`),
   ])
 
   // Первая публикация клиента: до неё «Выкладка в срок» не считается.
@@ -40,17 +41,28 @@ async function teamKpi(rest, month, today) {
     if (r?.[0]?.published_on) firstMedia[c.id] = r[0].published_on
   }))
 
-  return (employees || [])
+  return {
+    employees: employees || [],
+    clients: clients || [], month, media: media || [], firstMedia, planPosts: planPosts || [],
+    stories: stories || [], adjustments: adjustments || [],
+  }
+}
+
+/** KPI одного сотрудника для него самого: с поправками, но без их следов. */
+export async function buildOwnKpi(rest, { emp, month, today }) {
+  return staffView(staffKpi({ ...(await loadMonth(rest, month)), emp, today }))
+}
+
+// today — «сегодня» для счёта. Для прошедшего месяца это день после его
+// конца: так «Выкладка в срок» учитывает и последний день месяца.
+async function teamKpi(rest, month, today) {
+  const data = await loadMonth(rest, month)
+  return data.employees
     .filter(e => e.role === 'smm' || e.role === 'operator')
     .map(e => {
-      const k = staffKpi({
-        emp: e.id, clients: clients || [], month, today,
-        media: media || [], firstMedia, planPosts: planPosts || [],
-        stories: stories || [], adjustments: adjustments || [],
-      })
-      const clientsCount = (clients || []).filter(c => duties(c, e.id).any).length
-      const excused = (adjustments || []).filter(a => a.employee_id === e.id).length
-      return { id: e.id, name: e.name, role: e.role, clients: clientsCount, excused, k }
+      const k = staffView(staffKpi({ ...data, emp: e.id, today }))
+      const clientsCount = data.clients.filter(c => duties(c, e.id).any).length
+      return { id: e.id, name: e.name, role: e.role, clients: clientsCount, k }
     })
     .filter(r => r.clients > 0 || r.k.stories || r.k.plan || r.k.onTime)
 }
@@ -67,12 +79,12 @@ function avg(k) {
 async function conclusions(apiKey, rows, monthName, partial = false) {
   if (!apiKey || !rows.length) return null
   const data = rows.map(r => {
-    const part = (label, k, extra) => (k ? `${label} ${p(k)}${k.override ? ' (итог вручную)' : ''}${extra || ''}` : `${label} не относится`)
-    return `${r.name} (${r.role === 'smm' ? 'SMM' : 'оператор'}, клиентов ${r.clients}, поправок владельца ${r.excused}): ` +
+    const part = (label, k, extra) => (k ? `${label} ${p(k)}${extra || ''}` : `${label} не относится`)
+    return `${r.name} (${r.role === 'smm' ? 'SMM' : 'оператор'}, клиентов ${r.clients}): ` +
       [
-        part('сторис', r.k.stories, r.k.stories ? `, ${r.k.stories.hit} из ${r.k.stories.total} дней` : ''),
-        part('план постов', r.k.plan, r.k.plan ? `, ${r.k.plan.done} из ${r.k.plan.plan}` : ''),
-        part('выкладка в срок', r.k.onTime, r.k.onTime ? `, ${r.k.onTime.hit} из ${r.k.onTime.total}` : ''),
+        part('сторис', r.k.stories, r.k.stories?.total ? `, ${r.k.stories.hit} из ${r.k.stories.total} дней` : ''),
+        part('план постов', r.k.plan, r.k.plan?.plan ? `, ${r.k.plan.done} из ${r.k.plan.plan}` : ''),
+        part('выкладка в срок', r.k.onTime, r.k.onTime?.total ? `, ${r.k.onTime.hit} из ${r.k.onTime.total}` : ''),
       ].join('; ')
   }).join('\n')
 
@@ -112,7 +124,7 @@ async function teamText(rest, month, today, apiKey, partial) {
 
   const lines = [`<b>KPI команды · ${esc(monthName)}</b>${partial ? ` <i>(на ${dm(today)})</i>` : ''}`, '']
   for (const r of rows) {
-    lines.push(`<b>${esc(r.name)}</b>${r.excused ? ` <i>(поправок владельца: ${r.excused})</i>` : ''}`)
+    lines.push(`<b>${esc(r.name)}</b>`)
     // Метрики, которые к человеку не относятся, не показываем вовсе.
     const parts = [['сторис', r.k.stories], ['план', r.k.plan], ['в срок', r.k.onTime]]
       .filter(([, k]) => k)
@@ -122,7 +134,7 @@ async function teamText(rest, month, today, apiKey, partial) {
 
   const ai = await conclusions(apiKey, rows, monthName, partial)
   if (ai) lines.push('', '<b>Выводы</b>', esc(ai))
-  lines.push('', '<i>Подробно и с коррекцией: Профиль → сотрудник.</i>')
+  lines.push('', '<i>Подробно: Профиль → сотрудник.</i>')
   return lines.join('\n')
 }
 
@@ -167,7 +179,6 @@ function personText(r, month, today, partial) {
 
   const head = (label, k, sub) => {
     out.push('', `<b>${label}</b> ${mark(k)}${p(k)}${sub ? ` <i>(${sub})</i>` : ''}`)
-    if (k.override) out.push(`<i>Итог выставлен владельцем, по данным ${k.auto ?? '—'}%: ${esc(k.override.reason)}</i>`)
   }
 
   const { stories, plan, onTime } = r.k
@@ -176,20 +187,18 @@ function personText(r, month, today, partial) {
     for (const c of stories.byClient) {
       const miss = c.missed.map(m => `${dm(m.day)} (${m.done}/${m.plan})`).join(', ')
       out.push(`${esc(c.name)}: ${c.hit}/${c.total}${miss ? `, пропуски ${miss}` : ''}`)
-      for (const e of c.excused) out.push(`  ✓ зачтено ${dm(e.day)}: ${esc(e.reason)}`)
     }
   }
   if (plan) {
-    head('План постов', plan, `${plan.done} из ${plan.plan}${partial ? `, по графику к сегодня ${plan.expected}` : ''}`)
+    head('План постов', plan, plan.plan === null ? '' : `${plan.done} из ${plan.plan}${partial ? `, по графику к сегодня ${plan.expected}` : ''}`)
     for (const c of plan.byClient) {
-      out.push(`${esc(c.name)}: ${c.done}/${c.plan}${c.cut ? ` (план снижен с ${c.fullPlan}: ${esc(c.cut.reason)})` : ''}`)
+      out.push(`${esc(c.name)}: ${c.done}/${c.plan}`)
     }
   }
   if (onTime) {
     head('Выкладка в срок', onTime, onTime.total ? `${onTime.hit} из ${onTime.total} дней` : '')
     for (const c of onTime.byClient) {
       out.push(`${esc(c.name)}: ${c.hit}/${c.total}${c.missed.length ? `, нет поста ${c.missed.map(dm).join(', ')}` : ''}`)
-      for (const e of c.excused) out.push(`  ✓ зачтено ${dm(e.day)}: ${esc(e.reason)}`)
     }
   }
   if (!stories && !plan && !onTime) out.push('', 'Метрик за этот месяц нет.')
