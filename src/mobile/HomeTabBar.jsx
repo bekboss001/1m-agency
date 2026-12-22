@@ -32,17 +32,17 @@ export default function HomeTabBar({ can, onMenu, menuOpen, dot }) {
     <>
       <nav className="nh-bar" aria-label="Разделы">
         <button className="tab on" aria-current="page" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
-          <Home size={22} strokeWidth={2.3} />Главная
+          <Home size={22} strokeWidth={1.7} fill="currentColor" fillOpacity=".16" />Главная
         </button>
         {can('shoots')
-          ? <button className="tab" onClick={() => navigate('/shoots')}><Camera size={22} strokeWidth={1.9} />Съёмки</button>
+          ? <button className="tab" onClick={() => navigate('/shoots')}><Camera size={22} strokeWidth={1.6} />Съёмки</button>
           : <span />}
         {actions.length > 0
-          ? <button className="add" aria-label="Добавить" onClick={() => setAdding(true)}><Plus size={28} strokeWidth={2.4} /></button>
+          ? <button className="add" aria-label="Добавить" onClick={() => setAdding(true)}><Plus size={24} strokeWidth={1.8} /></button>
           : <span />}
-        <button className="tab" onClick={() => navigate('/profile')}><User size={22} strokeWidth={1.9} />Профиль</button>
+        <button className="tab" onClick={() => navigate('/profile')}><User size={22} strokeWidth={1.6} />Профиль</button>
         <button className="tab" aria-expanded={menuOpen} onClick={onMenu}>
-          <LayoutGrid size={22} strokeWidth={1.9} />Меню{dot && <em />}
+          <LayoutGrid size={22} strokeWidth={1.6} />Меню{dot && <em />}
         </button>
       </nav>
 
@@ -53,9 +53,9 @@ export default function HomeTabBar({ can, onMenu, menuOpen, dot }) {
             <div className="nh-card nh-rows">
               {actions.map(({ to, icon: Icon, title, hint }) => (
                 <button key={to} className="nh-row" onClick={() => { setAdding(false); navigate(to) }}>
-                  <span className="nh-ico"><Icon size={20} strokeWidth={2} /></span>
+                  <span className="nh-ico"><Icon size={20} strokeWidth={1.6} /></span>
                   <span className="txt"><strong>{title}</strong><span>{hint}</span></span>
-                  <ChevronRight size={18} />
+                  <ChevronRight size={16} strokeWidth={1.8} />
                 </button>
               ))}
             </div>

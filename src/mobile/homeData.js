@@ -44,6 +44,7 @@ export function summarize(raw, { isAdmin, emp, today, month, hour }) {
     debt: sum(plans, p => p.debt),
     // Для графика: насколько общий итог ниже ровного темпа. Меньше, чем debt:
     // там каждый клиент сам за себя, а здесь опережение одних закрывает других.
+    expected: sum(plans, p => p.expected),
     behind: Math.max(0, sum(plans, p => p.expected) - done),
     lagging: plans.filter(p => p.debt > 0).length,
     daysLeft: daysBetween(today, month.to),

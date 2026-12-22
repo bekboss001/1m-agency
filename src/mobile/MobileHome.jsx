@@ -19,7 +19,7 @@ import './home.css'
 
 const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь']
 const DOW = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
-const HERO = { light: '#4338D4', dark: '#2F27A0' }
+const HERO = { light: '#574EDD', dark: '#29256B' }
 
 function plural(n, one, few, many) {
   const a = Math.abs(n)
@@ -61,15 +61,16 @@ export default function MobileHome() {
           </button>
           <span className="nh-month">{MONTHS[now.getMonth()]} {now.getFullYear()}</span>
           <button className="nh-ava" onClick={toggle} aria-label={theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему'}>
-            {theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
+            {theme === 'dark' ? <Sun size={19} strokeWidth={1.6} /> : <Moon size={19} strokeWidth={1.6} />}
           </button>
         </div>
 
         <div className="nh-main">
           <p>{isAdmin ? 'Вышло постов за месяц' : 'Вышло постов у ваших клиентов'}</p>
-          <div className="nh-num">{d ? d.done : '–'}{d && d.plan > 0 && <span>из {d.plan}</span>}</div>
-          <div className="nh-meter"><i style={{ width: `${d?.pct || 0}%` }} /></div>
-          <p>{!d ? (error ? 'Нет данных' : 'Загружаем…') : d.plan === 0 ? 'План постов не задан' : `${d.pct}% плана, ${daysLeft(d.daysLeft)}`}</p>
+          <div className="nh-num" aria-label={d ? `${d.done} из ${d.plan}` : undefined}>
+            {d ? d.done : '–'}{d && d.plan > 0 && <span>/{d.plan}</span>}
+          </div>
+          <p className="sub">{!d ? (error ? 'Нет данных' : 'Загружаем…') : d.plan === 0 ? 'План постов не задан' : <><b>{d.pct}%</b> плана, {daysLeft(d.daysLeft)}</>}</p>
         </div>
 
         <Trio d={d} navigate={navigate} can={can} now={now} />
@@ -111,7 +112,7 @@ function Trio({ d, navigate, can, now }) {
     <div className="nh-trio">
       <button onClick={go('shoots', '/shoots')}>
         <span>Съёмки сегодня</span><b>{d ? list.length : '–'}</b>
-        <small>{!d ? '' : !list.length ? 'свободный день' : next ? `ближняя в ${hm(next.time_start)}` : untimed ? 'есть без времени' : 'все прошли'}</small>
+        <small>{!d ? '' : !list.length ? 'свободный день' : next ? `в ${hm(next.time_start)}` : untimed ? 'есть без времени' : 'все прошли'}</small>
       </button>
       {!d || st ? (
         <button onClick={go('clients', '/clients')}>
@@ -134,6 +135,24 @@ function Trio({ d, navigate, can, now }) {
 
 /* ───────────────────────────── Темп месяца ──────────────────────────── */
 
+// Гладкая линия через точки, которая нигде не идёт вниз: наклон в точке не
+// больше утроенного меньшего из соседних (правило Фрича и Карлсона).
+function smooth(p) {
+  if (p.length < 2) return ''
+  const k = p.slice(1).map((q, i) => (q[1] - p[i][1]) / (q[0] - p[i][0]))
+  const m = p.map((_, i) => {
+    const a = k[i - 1] ?? k[i]
+    const b = k[i] ?? k[i - 1]
+    if (a * b <= 0) return 0
+    return Math.sign(a) * Math.min(Math.abs(a + b) / 2, 3 * Math.min(Math.abs(a), Math.abs(b)))
+  })
+  return p.slice(1).reduce((s, [x1, y1], i) => {
+    const [x0, y0] = p[i]
+    const h = (x1 - x0) / 3
+    return `${s}C${x0 + h} ${y0 + m[i] * h} ${x1 - h} ${y1 - m[i + 1] * h} ${x1} ${y1}`
+  }, `M${p[0][0]} ${p[0][1]}`)
+}
+
 function Pace({ d }) {
   const { days, points } = d.pace
   const W = 320
@@ -141,38 +160,36 @@ function Pace({ d }) {
   const top = Math.max(d.plan, 1)
   const x = i => (i / Math.max(days - 1, 1)) * W
   const y = v => H - 3 - (v / top) * (H - 9)
-  // Кривая без выбросов: между точками касательные горизонтальны, поэтому
-  // нарастающий итог на рисунке нигде не идёт вниз.
-  const line = points.map((v, i) => {
-    if (!i) return `M0 ${y(v)}`
-    const m = (x(i - 1) + x(i)) / 2
-    return `C${m} ${y(points[i - 1])} ${m} ${y(v)} ${x(i)} ${y(v)}`
-  }).join(' ')
+  // Берём значение раз в три дня и сегодняшнее: посты выходят по определённым
+  // дням, и линия по каждому дню превращалась в мелкую лесенку.
+  const knots = points.map((v, i) => [x(i), y(v)]).filter((_, i) => i % 3 === 0 || i === points.length - 1)
+  const line = smooth(knots)
   const last = points.length - 1
-  const t = d.behind === 0 ? 'ok' : d.behind / top > 0.15 ? 'lag' : 'mid'
+  const onPace = d.behind <= d.plan * 0.02
+  const t = onPace ? 'ok' : d.behind / top > 0.15 ? 'lag' : 'mid'
   const ticks = [1, Math.round(days * 0.25), Math.round(days * 0.5), Math.round(days * 0.75), days]
   return (
     <section className="nh-card nh-chart">
       <header>
         <h2>Темп месяца</h2>
-        <span className={`nh-tag ${t}`}>{d.behind ? 'ниже плана' : 'идём по графику'}</span>
+        <span className={`nh-tag ${t}`}>{onPace ? 'по графику' : 'ниже плана'}</span>
       </header>
+      <div className="nh-key"><span>Вышло <b>{d.done}</b></span><span>План на сегодня <b>{d.expected}</b></span></div>
       <div className="nh-plot">
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img"
           aria-label={`Вышло ${d.done} из ${d.plan} за ${points.length} дней месяца`}>
           <defs>
             <linearGradient id="nh-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="var(--h-brand)" stopOpacity=".26" /><stop offset="1" stopColor="var(--h-brand)" stopOpacity="0" />
+              <stop offset="0" stopColor="var(--h-brand)" stopOpacity=".16" /><stop offset="1" stopColor="var(--h-brand)" stopOpacity="0" />
             </linearGradient>
           </defs>
-          <path d={`M0 ${y(0)}L${W} ${y(d.plan)}`} stroke="var(--h-mut)" strokeOpacity=".7" strokeWidth="1.5" strokeDasharray="4 5" fill="none" vectorEffect="non-scaling-stroke" />
+          <path d={`M0 ${y(0)}L${W} ${y(d.plan)}`} stroke="var(--h-mut)" strokeOpacity=".55" strokeWidth="1.2" strokeDasharray="3 4" fill="none" vectorEffect="non-scaling-stroke" />
           {last > 0 && <path d={`${line} L${x(last)} ${H} L0 ${H}Z`} fill="url(#nh-fill)" />}
-          {last > 0 && <path d={line} stroke="var(--h-brand)" strokeWidth="3" strokeLinecap="round" fill="none" vectorEffect="non-scaling-stroke" />}
+          {last > 0 && <path d={line} stroke="var(--h-brand)" strokeWidth="2" strokeLinecap="round" fill="none" vectorEffect="non-scaling-stroke" />}
         </svg>
-        {last >= 0 && <i style={{ left: `${(x(last) / W) * 100}%`, top: y(points[last]) }} />}
+        {last >= 0 && <i style={{ left: `${(x(last) / W) * 100}%`, top: `${(y(points[last]) / H) * 100}%` }} />}
       </div>
       <div className="nh-axis" aria-hidden="true">{ticks.map(n => <span key={n}>{n}</span>)}</div>
-      <div className="nh-key"><span>вышло</span><span>план</span></div>
     </section>
   )
 }
@@ -202,16 +219,16 @@ function Attention({ d, navigate, can }) {
       <div className="nh-card nh-rows">
         {rows.length === 0 && (
           <div className="nh-row">
-            <span className="nh-ico ok"><Check size={20} strokeWidth={2.6} /></span>
+            <span className="nh-ico ok"><Check size={20} strokeWidth={1.8} /></span>
             <span className="txt"><strong>Всё под контролем</strong><span>Съёмки назначены, на проверке пусто</span></span>
           </div>
         )}
         {rows.map(({ key, t, icon: Icon, title, hint, n, to }) => (
           <button key={key} className="nh-row" onClick={() => { if (to) navigate(to) }}>
-            <span className={`nh-ico ${t}`}><Icon size={20} strokeWidth={2.1} /></span>
+            <span className={`nh-ico ${t}`}><Icon size={20} strokeWidth={1.6} /></span>
             <span className="txt"><strong>{title}</strong><span>{hint}</span></span>
-            <b>{n}</b>
-            {to && <ChevronRight size={18} />}
+            <b className={t}>{n}</b>
+            {to && <ChevronRight size={16} strokeWidth={1.8} />}
           </button>
         ))}
       </div>
@@ -238,7 +255,7 @@ function Shoots({ d, navigate, can, isAdmin }) {
         <h2>Ближайшие съёмки</h2>
         {can('shoots') && <button className="nh-more" onClick={() => navigate('/shoots')}>{list.length > shown.length ? `Все ${list.length}` : 'Расписание'}</button>}
       </div>
-      <div className="nh-card nh-rows">
+      <div className="nh-card nh-rows nh-shoots">
         {shown.length === 0 && <div className="nh-empty">{isAdmin ? 'На неделю вперёд съёмок не назначено.' : 'У вас нет съёмок на неделю вперёд.'}</div>}
         {shown.map(s => (
           <button key={s.id} className="nh-row" onClick={() => { if (can('shoots')) navigate(`/shoots?date=${s.shoot_date}`) }}>
@@ -247,9 +264,9 @@ function Shoots({ d, navigate, can, isAdmin }) {
             </span>
             <span className="txt">
               <strong>{d.clientOf.get(s.client_id)?.name || 'Клиент в архиве'}</strong>
-              <span>{[s.location, d.people.get(s.operator_id) || 'оператор не назначен'].filter(Boolean).join(', ')}</span>
+              <span>{[d.people.get(s.operator_id) || 'Оператор не назначен', s.location].filter(Boolean).join(', ')}</span>
             </span>
-            <ChevronRight size={18} />
+            <ChevronRight size={16} strokeWidth={1.8} />
           </button>
         ))}
       </div>
@@ -269,10 +286,10 @@ function Clients({ d, navigate, can }) {
       <div className="nh-strip">
         {d.plans.slice(0, 10).map(p => (
           <button key={p.id} className={`nh-client ${tone(p)}`} onClick={() => navigate(`/client/${p.id}`)}>
-            <span className="nm"><i style={{ background: p.color || 'var(--h-mut)' }} /><span>{p.name}</span></span>
-            <span className="n">{p.done} <small>из {p.plan}</small></span>
+            <span className="nm">{p.name}</span>
+            <span className="n">{p.done}</span>
             <span className="bar"><i style={{ width: `${p.pct}%` }} /></span>
-            <span className="st">{p.debt ? `отстаёт на ${p.debt}` : p.done >= p.plan ? 'план закрыт' : 'в графике'}</span>
+            <span className="st"><em>{p.debt ? `отстаёт на ${p.debt}` : p.done >= p.plan ? 'план закрыт' : 'по графику'}</em>из {p.plan}</span>
           </button>
         ))}
       </div>
