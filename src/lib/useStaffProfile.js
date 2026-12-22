@@ -5,6 +5,10 @@
 // в своём профиле KPI всей команды, и отдельный запрос на каждого был бы тем же
 // объёмом, только медленнее. Считает staffKpi.js.
 //
+// Поправки KPI видит только владелец (db/kpi_adjustments_private.sql), поэтому
+// сырьё месяца грузится только ему. Сотруднику готовый KPI считает сервер
+// (api/kpi.js): в его браузер не попадает ни сама поправка, ни причина.
+//
 // Данные месяца грузятся отдельно от остального: при листании месяцев
 // меняются только они, а клиенты и съёмки остаются прежними.
 
@@ -16,7 +20,27 @@ import { addDaysIso, SHOOT_LOOKBACK_DAYS } from './staffKpi'
 
 const SHOOTS_AHEAD_DAYS = 30
 
-export function useStaffProfile(month) {
+// Готовый KPI вошедшего сотрудника за месяц.
+async function fetchOwnKpi(month) {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) return { error: 'войдите заново' }
+  try {
+    const r = await fetch(`/api/kpi?month=${month.from.slice(0, 7)}`, {
+      headers: { Authorization: `Bearer ${session.access_token}` },
+    })
+    const data = await r.json().catch(() => null)
+    if (!r.ok || !data) return { error: data?.error || `сервер ответил ${r.status}` }
+    return data
+  } catch {
+    return { error: 'нет связи' }
+  }
+}
+
+/** profile — из useProfile; пока он не загружен, месяц не запрашивается. */
+export function useStaffProfile(month, profile) {
+  const isAdmin = profile?.role === 'admin'
+  const employeeId = profile?.employee_id || null
+  const ready = Boolean(profile)
   const [base, setBase] = useState(null)
   const [monthData, setMonthData] = useState(null)
   const [error, setError] = useState(null)
@@ -59,10 +83,15 @@ export function useStaffProfile(month) {
   }, [])
 
   const loadMonth = useCallback(async () => {
-    if (!month) return
+    if (!month || !ready) return
     // Перезагрузка того же месяца (после поправки владельца) не гасит экран:
     // старые цифры стоят, пока не придут новые.
     setMonthData(d => (d && d.key === month.from ? d : null))
+    if (!isAdmin) {
+      const own = employeeId ? await fetchOwnKpi(month) : {}
+      setMonthData({ key: month.from, ownKpi: own.kpi || null, kpiError: own.error || null })
+      return
+    }
     const [mRes, pRes, sRes, aRes] = await Promise.all([
       supabase.from('instagram_media').select('client_id, published_on')
         .gte('published_on', month.from).lte('published_on', month.to),
@@ -87,7 +116,7 @@ export function useStaffProfile(month) {
       // раньше, а кнопки поправок не показываются.
       adjustmentsMissing: Boolean(aRes.error),
     })
-  }, [month?.from, month?.to]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [month?.from, month?.to, ready, isAdmin, employeeId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { loadBase() }, [loadBase])
   useEffect(() => { loadMonth() }, [loadMonth])

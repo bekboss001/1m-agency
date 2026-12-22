@@ -13,7 +13,7 @@
 // владельцем, и запрещено не только в интерфейсе: правка идёт через функцию
 // update_my_profile с фиксированным набором полей (db/profile_2a.sql).
 
-import { useState, useEffect, useMemo } from 'react'
+import { Children, useState, useEffect, useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useProfile } from '../lib/useProfile'
@@ -76,7 +76,7 @@ export default function MobileProfile() {
     return [n.getFullYear(), n.getMonth()]
   })
   const month = useMemo(() => monthBounds(ym[0], ym[1]), [ym])
-  const { base, monthData, reload } = useStaffProfile(month)
+  const { base, monthData, reload } = useStaffProfile(month, profile)
 
   const [uid, setUid] = useState(null)
   useEffect(() => { supabase.auth.getUser().then(({ data }) => setUid(data?.user?.id || null)) }, [])
@@ -98,8 +98,10 @@ export default function MobileProfile() {
 
   const kpi = useMemo(() => {
     if (!base || !monthData || !empId || seeAll) return null
+    // Сотруднику KPI уже посчитал сервер, без следов поправок (api/kpi.js).
+    if (!isAdmin) return monthData.ownKpi
     return staffKpi({ emp: empId, clients: base.clients, month, today, firstMedia: base.firstMedia, ...monthData })
-  }, [base, monthData, empId, seeAll, month, today])
+  }, [base, monthData, empId, seeAll, month, today, isAdmin])
 
   const gaps = useMemo(
     () => (base ? shootGaps({ clients: myClients, shoots: base.shoots, today }) : []),
@@ -302,7 +304,13 @@ export default function MobileProfile() {
         </div>
       )}
 
-      {/* KPI месяца */}
+      {monthData?.kpiError && (
+        <Card>
+          <div style={{ font: `400 12.5px/1.5 ${SANS}`, color: T.muted }}>KPI не загрузился: {monthData.kpiError}. Обновите страницу.</div>
+        </Card>
+      )}
+
+      {/* KPI месяца. total и plan пустые, когда показывать можно только итог (staffView). */}
       {kpi && (kpi.stories || kpi.plan || kpi.onTime) && (
         <Card>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
@@ -329,6 +337,8 @@ export default function MobileProfile() {
                   value={kpi.stories.pct}
                   sub={kpi.stories.total
                     ? `${kpi.stories.hit} из ${kpi.stories.total} ${plural(kpi.stories.total, 'дня', 'дней', 'дней')} норма закрыта к 12:00`
+                    : kpi.stories.total === null
+                      ? 'Итог за месяц'
                     : monthData.storiesMissing
                       ? 'Замеры ещё не включены'
                       : 'Замеров за месяц нет: бот делает их в 12:00'}
@@ -353,7 +363,7 @@ export default function MobileProfile() {
                   first={!kpi.stories}
                   label="План постов"
                   value={kpi.plan.pct}
-                  sub={`${kpi.plan.done} из ${kpi.plan.plan}` +
+                  sub={kpi.plan.plan === null ? 'Итог за месяц' : `${kpi.plan.done} из ${kpi.plan.plan}` +
                     (isCurrentMonth ? ` · по графику к сегодня ${kpi.plan.expected}` : '')}
                   open={open === 'plan'}
                   onToggle={() => setOpen(open === 'plan' ? null : 'plan')}
@@ -378,7 +388,7 @@ export default function MobileProfile() {
                   value={kpi.onTime.pct}
                   sub={kpi.onTime.total
                     ? `${kpi.onTime.hit} из ${kpi.onTime.total} · вт, пт, вс`
-                    : 'Дней выкладки в месяце ещё не было'}
+                    : kpi.onTime.total === null ? 'Итог за месяц' : 'Дней выкладки в месяце ещё не было'}
                   open={open === 'onTime'}
                   onToggle={() => setOpen(open === 'onTime' ? null : 'onTime')}
                 >
@@ -679,7 +689,7 @@ function MonthButton({ onClick, label, aria, disabled }) {
 
 function KpiRow({ first, label, value, sub, open, onToggle, children }) {
   const color = GRADE_COLOR[grade(value)]
-  const hasDetail = Array.isArray(children) ? children.length > 0 : Boolean(children)
+  const hasDetail = Children.toArray(children).length > 0
   return (
     <div style={{ borderTop: first ? 'none' : '1px solid var(--g-line-2)' }}>
       <button

@@ -86,7 +86,7 @@ export default function ScreenProfile() {
     return [n.getFullYear(), n.getMonth()]
   })
   const month = useMemo(() => monthBounds(ym[0], ym[1]), [ym])
-  const { base, monthData, reload, reloadMonth } = useStaffProfile(month)
+  const { base, monthData, reload, reloadMonth } = useStaffProfile(month, profile)
   const [adjusting, setAdjusting] = useState(null)
   const [roleFilter, setRoleFilter] = useState('all')
 
@@ -107,8 +107,10 @@ export default function ScreenProfile() {
 
   const kpi = useMemo(() => {
     if (!base || !monthData || !empId || seeAll) return null
+    // Сотруднику KPI уже посчитал сервер, без следов поправок (api/kpi.js).
+    if (!isAdmin) return monthData.ownKpi
     return staffKpi({ emp: empId, clients: base.clients, month, today, firstMedia: base.firstMedia, ...monthData })
-  }, [base, monthData, empId, seeAll, month, today])
+  }, [base, monthData, empId, seeAll, month, today, isAdmin])
 
   const gaps = useMemo(
     () => (base ? shootGaps({ clients: myClients, shoots: base.shoots, today }) : []),
@@ -306,13 +308,19 @@ export default function ScreenProfile() {
           </Card>
         )}
 
-        {/* Сводка KPI */}
+        {monthData?.kpiError && (
+          <Card>
+            <div style={{ fontFamily: GROTESK, fontSize: 13, color: D.mut2 }}>KPI не загрузился: {monthData.kpiError}. Обновите страницу.</div>
+          </Card>
+        )}
+
+        {/* Сводка KPI. total и plan пустые, когда показывать можно только итог (staffView). */}
         {summary && (summary.stories || summary.plan || summary.onTime) && (
           <div style={{ display: 'grid', gridTemplateColumns: '1.6fr repeat(4, minmax(0,1fr))', gap: 10 }}>
             <ReleaseTile plan={summary.plan} isCurrentMonth={isCurrentMonth} />
-            <KpiTile label="Норма сторис" k={summary.stories} sub={summary.stories?.total ? `${summary.stories.hit} из ${summary.stories.total} дней` : 'замеров нет'} />
-            <KpiTile label="План постов" k={summary.plan} sub={summary.plan ? `${summary.plan.done} из ${summary.plan.plan}` : ''} />
-            <KpiTile label="Выкладка в срок" k={summary.onTime} sub={summary.onTime?.total ? `${summary.onTime.hit} из ${summary.onTime.total} · вт, пт, вс` : 'дней выкладки не было'} />
+            <KpiTile label="Норма сторис" k={summary.stories} sub={summary.stories?.total ? `${summary.stories.hit} из ${summary.stories.total} дней` : summary.stories?.total === null ? 'за месяц' : 'замеров нет'} />
+            <KpiTile label="План постов" k={summary.plan} sub={!summary.plan ? '' : summary.plan.plan === null ? 'за месяц' : `${summary.plan.done} из ${summary.plan.plan}`} />
+            <KpiTile label="Выкладка в срок" k={summary.onTime} sub={summary.onTime?.total ? `${summary.onTime.hit} из ${summary.onTime.total} · вт, пт, вс` : summary.onTime?.total === null ? 'за месяц' : 'дней выкладки не было'} />
             <div style={tileStyle}>
               <span style={LABEL}>Нужна съёмка</span>
               <span style={{ fontFamily: ARCHIVO, fontSize: 34, fontWeight: 900, lineHeight: 1, color: alarm.length ? RED : D.ok, ...NUM }}>{alarm.length}</span>
@@ -379,7 +387,7 @@ export default function ScreenProfile() {
                       onAdjust={canAdjust ? () => setAdjusting('stories') : null}
                       sub={kpi.stories.total
                         ? `${kpi.stories.hit} из ${kpi.stories.total} ${plural(kpi.stories.total, 'дня', 'дней', 'дней')} норма закрыта к 12:00`
-                        : monthData.storiesMissing ? 'Замеры ещё не включены' : 'Замеров за месяц нет: бот делает их в 12:00'}
+                        : kpi.stories.total === null ? 'Итог за месяц' : monthData.storiesMissing ? 'Замеры ещё не включены' : 'Замеров за месяц нет: бот делает их в 12:00'}
                       rows={kpi.stories.byClient.map(c => ({
                         ...c, value: `${c.hit}/${c.total}`, p: c.total ? Math.round((c.hit / c.total) * 100) : null,
                         note: c.missed.slice(-3).map(m => `${dm(m.day)}: ${m.done} из ${m.plan}`).join(' · '),
@@ -393,7 +401,7 @@ export default function ScreenProfile() {
                       value={kpi.plan.pct}
                       override={kpi.plan.override} auto={kpi.plan.auto}
                       onAdjust={canAdjust ? () => setAdjusting('plan') : null}
-                      sub={`${kpi.plan.done} из ${kpi.plan.plan}` + (isCurrentMonth ? ` · по графику к сегодня ${kpi.plan.expected}` : '')}
+                      sub={kpi.plan.plan === null ? 'Итог за месяц' : `${kpi.plan.done} из ${kpi.plan.plan}` + (isCurrentMonth ? ` · по графику к сегодня ${kpi.plan.expected}` : '')}
                       rows={kpi.plan.byClient.map(c => ({
                         ...c, value: `${c.done}/${c.plan}`, p: c.plan ? Math.min(100, Math.round((c.done / c.plan) * 100)) : null,
                         note: c.source === 'plan' ? 'Instagram не подключён, по контент-плану' : '',
@@ -407,7 +415,7 @@ export default function ScreenProfile() {
                       value={kpi.onTime.pct}
                       override={kpi.onTime.override} auto={kpi.onTime.auto}
                       onAdjust={canAdjust ? () => setAdjusting('onTime') : null}
-                      sub={kpi.onTime.total ? `${kpi.onTime.hit} из ${kpi.onTime.total} дней выкладки · вт, пт, вс` : 'Дней выкладки в месяце ещё не было'}
+                      sub={kpi.onTime.total ? `${kpi.onTime.hit} из ${kpi.onTime.total} дней выкладки · вт, пт, вс` : kpi.onTime.total === null ? 'Итог за месяц' : 'Дней выкладки в месяце ещё не было'}
                       rows={kpi.onTime.byClient.map(c => ({
                         ...c, value: `${c.hit}/${c.total}`, p: c.total ? Math.round((c.hit / c.total) * 100) : null,
                         note: c.missed.length ? 'нет поста: ' + c.missed.slice(-5).map(dm).join(', ') : '',
@@ -539,6 +547,20 @@ function Card({ children }) {
 
 function ReleaseTile({ plan, isCurrentMonth }) {
   if (!plan) return <div style={tileStyle}><span style={LABEL}>Выпуск за месяц</span><span style={{ fontFamily: GROTESK, fontSize: 13, color: D.quiet }}>постов за человеком нет</span></div>
+  if (plan.plan === null) {
+    return (
+      <div style={{ ...tileStyle, gap: 10 }}>
+        <span style={LABEL}>Выпуск за месяц</span>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+          <span style={{ fontFamily: ARCHIVO, fontSize: 34, fontWeight: 900, lineHeight: 1, color: D.t1, ...NUM }}>{plan.pct}%</span>
+          <span style={{ fontFamily: GROTESK, fontSize: 14, color: D.quiet }}>плана</span>
+        </div>
+        <div style={{ height: 8, borderRadius: 999, background: D.b6 }}>
+          <div style={{ width: `${Math.min(100, plan.pct)}%`, height: '100%', borderRadius: 999, background: D.lime }} />
+        </div>
+      </div>
+    )
+  }
   const behind = plan.done - plan.expected
   const w = plan.plan ? Math.min(100, (plan.done / plan.plan) * 100) : 0
   const mark = plan.plan ? Math.min(100, (plan.expected / plan.plan) * 100) : 0
