@@ -2,7 +2,7 @@
 //
 // Отвечает на один вопрос: что сделать сейчас и по какому клиенту. Сверху три
 // показателя дня, под ними сторис до 12:00 — кольцо вокруг клиента разбито на
-// столько частей, сколько сторис в норме. Дальше список срочных выкладок и съёмки.
+// столько частей, сколько сторис в норме. Дальше выкладка постов на сегодня и съёмки.
 // Статистики месяца здесь нет: она в профиле.
 //
 // Сотрудник видит своих клиентов, владелец всех. Кто сторис не ведёт, у того
@@ -27,8 +27,8 @@ const DOW_ACC = ['В воскресенье', 'В понедельник', 'Во
 const BG = '#2A2725'
 const NOON = 12 * 60
 const START = 9 * 60
-// Больше строк — под кнопкой.
-const ROWS_SHOWN = 8
+// Сколько клиентов видно в выкладке сразу, остальные под кнопкой.
+const ROWS_SHOWN = 4
 
 function plural(n, one, few, many) {
   const a = Math.abs(n)
@@ -250,21 +250,18 @@ function nextPosts(d) {
   return `${i === 1 ? 'Завтра' : DOW_ACC[dowOf(d.week[i])]} ${nPosts(d.totals[i])}`
 }
 
-// Сначала список срочного: у кого обязательных дней уже не хватает. Остальные на
-// сегодня и уже вышедшие убраны под кнопку, чтобы срочное не терялось среди них.
+// Первыми идут те, у кого обязательных дней уже не хватает (порядок в homeData),
+// у них золотая метка. Видны четверо, остальные под кнопкой.
 function Posts({ d, live, reload, open }) {
   const [all, setAll] = useState(false)
   // Пока Instagram не ответил, «вышло 0» было бы неправдой.
   const blind = !live.data && (live.loading || live.error)
-  const urgent = d.posts.filter(p => p.rest > 0 && p.plan.tight)
-  const short = (urgent.length ? urgent : d.posts).slice(0, ROWS_SHOWN)
-  const shown = all ? d.posts : short
-  const hidden = d.posts.length - short.length
-  const left = urgent.length ? urgent.reduce((n, p) => n + p.rest, 0) : d.postsLeft
-  const count = !d.postsDue ? '' : blind && live.loading ? 'считаем' : left ? `${urgent.length ? 'сегодня' : 'ещё'} ${nPosts(left)}` : 'все вышли'
+  const shown = all ? d.posts : d.posts.slice(0, ROWS_SHOWN)
+  const hidden = d.posts.length - ROWS_SHOWN
+  const count = !d.postsDue ? '' : blind && live.loading ? 'считаем' : d.postsLeft ? `ещё ${nPosts(d.postsLeft)}` : 'все вышли'
   return (
     <section>
-      <div className="nh-head"><h2>{urgent.length ? 'Срочно выложить' : 'Посты сегодня'}</h2><span>{count}</span></div>
+      <div className="nh-head"><h2>Выкладка сегодня</h2><span>{count}</span></div>
       {blind && live.error && (
         <p className="nh-lead">Instagram не ответил, вышедшие сегодня посты могут быть не видны. <button className="nh-more" onClick={reload}>Повторить</button></p>
       )}
@@ -274,7 +271,7 @@ function Posts({ d, live, reload, open }) {
           {shown.map(p => <PostRow key={p.client.id} p={p} d={d} onClick={() => open(p.client.id)} />)}
           {hidden > 0 && (
             <button className="more" aria-expanded={all} onClick={() => setAll(v => !v)}>
-              {all ? 'Свернуть' : urgent.length ? `Остальные на сегодня: ${hidden}` : `Показать ещё ${hidden}`}
+              {all ? 'Свернуть' : `Остальные: ${hidden}`}
               <ChevronDown size={16} strokeWidth={1.8} style={all ? { transform: 'rotate(180deg)' } : undefined} />
             </button>
           )}

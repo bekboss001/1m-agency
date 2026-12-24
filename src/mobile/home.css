@@ -72,7 +72,7 @@
 .nh-ring .nh-ava { position: absolute; inset: 8px; font-size: 20px; }
 @keyframes nh-pulse { 50% { opacity: .35; } }
 
-/* ── Срочные посты ── */
+/* ── Выкладка сегодня ── */
 .nh-list { overflow: hidden; }
 .nh .nh-list .row { position: relative; width: 100%; min-height: 64px; padding: 10px 12px 10px 14px; display: flex; align-items: center; gap: 12px; }
 /* Линия начинается от текста, а не от края карточки. */
