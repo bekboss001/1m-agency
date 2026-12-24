@@ -11,7 +11,7 @@ import { today as todayIso } from '../lib/tz'
 import { adMetrics } from '../lib/insights'
 import { planStateRow } from '../lib/postPlan'
 import { planWindow, lastDayOf } from '../lib/planWindow'
-import { packageLabel, storiesPlan } from '../lib/packages'
+import { packageLabel, storiesPlan, canSee } from '../lib/packages'
 import { fetchAvatars, knownAvatars } from '../lib/instagram'
 import { addDaysIso, dowOf } from '../lib/staffKpi'
 import { fetchAccess, createInvite, revokeInvite, disconnectPerson } from '../lib/clientPortal'
@@ -88,12 +88,14 @@ export default function MobileClientCard() {
 
   const backButton = <button className="nh-look" aria-label="Назад" onClick={() => goBack(navigate, can('clients') ? '/clients' : '/')}><ChevronLeft size={21} strokeWidth={1.7} /></button>
 
-  if (!client) {
+  // Ссылка могла остаться от времени, когда клиента вёл этот человек.
+  const foreign = Boolean(client && profile) && !canSee(client, profile)
+  if (!client || !profile || foreign) {
     return (
       <div className="nh">
         <header className="nh-top">{backButton}<div><h1>Клиент</h1></div></header>
-        {failed || client === null
-          ? <div className="nh-card nh-note">{failed ? <>Не удалось загрузить клиента. <button className="nh-more" onClick={load}>Повторить</button></> : 'Такого клиента нет.'}</div>
+        {failed || client === null || foreign
+          ? <div className="nh-card nh-note">{failed ? <>Не удалось загрузить клиента. <button className="nh-more" onClick={load}>Повторить</button></> : foreign ? 'Этого клиента ведёт другой сотрудник.' : 'Такого клиента нет.'}</div>
           : <div className="nh-wait" role="status" aria-label="Загружаем"><i /><i /></div>}
       </div>
     )

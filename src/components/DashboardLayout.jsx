@@ -6,6 +6,7 @@ import {
 import { supabase } from '../lib/supabase'
 import { useProfile } from '../lib/useProfile'
 import { autoSync } from '../lib/instagram'
+import { canSee } from '../lib/packages'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { useTheme } from '../lib/ThemeContext'
 import { today } from '../lib/tz'
@@ -66,8 +67,16 @@ export default function DashboardLayout({ session }) {
   useEffect(() => {
     if (!profile || !can('content')) return
     let alive = true
-    supabase.from('posts').select('id', { count: 'exact', head: true }).eq('status', 'review')
-      .then(({ count }) => { if (alive) setReview(count || 0) })
+    ;(async () => {
+      let q = supabase.from('posts').select('id', { count: 'exact', head: true }).eq('status', 'review')
+      // Сотруднику считаем только его клиентов.
+      if (!isAdmin) {
+        const { data } = await supabase.from('clients').select('id, package, smm_id, operator_id').eq('is_active', true)
+        q = q.in('client_id', (data || []).filter(c => canSee(c, profile)).map(c => c.id))
+      }
+      const { count } = await q
+      if (alive) setReview(count || 0)
+    })()
     return () => { alive = false }
   }, [profile, menuOpen]) // eslint-disable-line react-hooks/exhaustive-deps
 

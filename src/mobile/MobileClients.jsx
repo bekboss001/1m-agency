@@ -1,7 +1,7 @@
 // Клиенты на телефоне: одна строка на клиента, всё остальное в его карточке.
 //
 // Вторая строка говорит о том, что сейчас важнее всего: истекает договор, давно
-// не было постов или всё спокойно. Сотрудник видит своих, остальные рядом.
+// не было постов или всё спокойно. Сотрудник видит только своих.
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -9,7 +9,7 @@ import { ChevronDown, Plus, Search, Users, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useProfile } from '../lib/useProfile'
 import { planStateRow } from '../lib/postPlan'
-import { packageLabel, duties } from '../lib/packages'
+import { packageLabel, duties, canSee } from '../lib/packages'
 import { SYNC_EVENT, fetchAvatars, knownAvatars } from '../lib/instagram'
 import { daysBetween } from '../lib/staffKpi'
 import { today as todayIso } from '../lib/tz'
@@ -41,15 +41,14 @@ export default function MobileClients() {
   const [params, setParams] = useSearchParams()
   const today = todayIso()
   const isAdmin = profile?.role === 'admin'
-  const emp = isAdmin ? null : profile?.employee_id || null
 
-  const [clients, setClients] = useState(null)
+  const [everyone, setEveryone] = useState(null)
+  const clients = useMemo(() => (everyone && profile ? everyone.filter(c => canSee(c, profile)) : null), [everyone, profile])
   const [failed, setFailed] = useState(false)
   const [employees, setEmployees] = useState([])
   const [logos, setLogos] = useState(knownAvatars)
   const [text, setText] = useState('')
   const [person, setPerson] = useState(null) // чьих клиентов смотрит владелец
-  const [every, setEvery] = useState(false) // сотрудник открыл всех
   const [sheet, setSheet] = useState(null) // 'new' | 'people'
   const close = useCallback(() => setSheet(null), [])
 
@@ -60,11 +59,13 @@ export default function MobileClients() {
     ])
     setFailed(Boolean(c.error))
     if (c.error) return
-    setClients(c.data || [])
+    setEveryone(c.data || [])
     setEmployees((e.data || []).filter(p => p.role === 'smm' || p.role === 'operator'))
-    fetchAvatars((c.data || []).filter(x => x.instagram_account_id).map(x => x.id)).then(setLogos)
   }, [])
   useEffect(() => { load() }, [load])
+  useEffect(() => {
+    if (clients) fetchAvatars(clients.filter(x => x.instagram_account_id).map(x => x.id)).then(setLogos)
+  }, [clients])
 
   // Сверка при открытии приложения могла закончиться уже после загрузки.
   useEffect(() => {
@@ -74,14 +75,13 @@ export default function MobileClients() {
 
   const wantNew = params.get('new') === '1'
   useEffect(() => {
-    if (!wantNew || !clients || !profile) return
+    if (!wantNew || !clients) return
     if (isAdmin) setSheet('new')
     setParams({}, { replace: true })
-  }, [wantNew, clients, profile, isAdmin, setParams])
+  }, [wantNew, clients, isAdmin, setParams])
 
-  const ready = Boolean(clients && profile)
-  const whose = isAdmin ? person : every ? null : emp
-  const own = useMemo(() => (clients || []).filter(c => !whose || duties(c, whose).any), [clients, whose])
+  const ready = Boolean(clients)
+  const own = useMemo(() => (clients || []).filter(c => !person || duties(c, person).any), [clients, person])
   const find = lower(text.trim())
   const list = find ? (clients || []).filter(c => lower(c.name).includes(find)) : own
   const chosen = employees.find(p => p.id === person)
@@ -107,14 +107,8 @@ export default function MobileClients() {
           {chosen && <button className="all" aria-label="Показать всю команду" onClick={() => setPerson(null)}><X size={18} strokeWidth={1.7} /></button>}
         </div>
       )}
-      {emp && !find && (
-        <div className="nh-seg">
-          <button aria-pressed={!every} onClick={() => setEvery(false)}>Мои</button>
-          <button aria-pressed={every} onClick={() => setEvery(true)}>Все клиенты</button>
-        </div>
-      )}
 
-      {failed && !clients && <div className="nh-card nh-note">Не удалось загрузить клиентов. <button className="nh-more" onClick={load}>Повторить</button></div>}
+      {failed && !everyone && <div className="nh-card nh-note">Не удалось загрузить клиентов. <button className="nh-more" onClick={load}>Повторить</button></div>}
       {!ready && !failed && <div className="nh-wait" role="status" aria-label="Загружаем"><i /><i /></div>}
       {ready && list.length > 0 && (
         <section style={{ marginTop: 12 }}>
@@ -136,7 +130,7 @@ export default function MobileClients() {
         </section>
       )}
       {ready && list.length === 0 && (
-        <div className="nh-card nh-note">{find ? 'Такого клиента нет.' : whose ? 'Закреплённых клиентов нет.' : 'Клиентов пока нет.'}{isAdmin && !find && !person && <> <button className="nh-more" onClick={() => setSheet('new')}>Добавить</button></>}</div>
+        <div className="nh-card nh-note">{find ? 'Такого клиента нет.' : !isAdmin ? 'За вами пока не закреплён ни один клиент.' : person ? 'Закреплённых клиентов нет.' : 'Клиентов пока нет.'}{isAdmin && !find && !person && <> <button className="nh-more" onClick={() => setSheet('new')}>Добавить</button></>}</div>
       )}
 
       {sheet === 'people' && (

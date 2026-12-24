@@ -15,7 +15,7 @@ import { ChevronLeft, ChevronRight, ChevronDown, FileDown, Users, X, Plus, Camer
 import { supabase } from '../lib/supabase'
 import { useProfile } from '../lib/useProfile'
 import { logAction } from '../lib/auditLog'
-import { duties } from '../lib/packages'
+import { canSee } from '../lib/packages'
 import { planStateRow, PLAN_COLUMNS } from '../lib/postPlan'
 import { planPeriod, fetchAvatars, knownAvatars } from '../lib/instagram'
 import { planWindow, shiftWindow, windowDays, lastDayOf } from '../lib/planWindow'
@@ -47,9 +47,10 @@ export default function MobileContent() {
   const today = todayIso()
 
   const isAdmin = profile?.role === 'admin'
-  const emp = isAdmin ? null : profile?.employee_id || null
 
-  const [clients, setClients] = useState(null)
+  const [everyone, setEveryone] = useState(null)
+  // Сотрудник видит план только своих клиентов.
+  const clients = useMemo(() => (everyone && profile ? everyone.filter(c => canSee(c, profile)) : null), [everyone, profile])
   const [failed, setFailed] = useState(false)
   const [data, setData] = useState({ key: null, posts: [], shoots: [], error: false })
   const [shift, setShift] = useState(0) // 0 — текущий период, -1 — прошлый
@@ -69,10 +70,12 @@ export default function MobileContent() {
     const { data: list, error } = await supabase.from('clients')
       .select(`id, name, package, contract_end, smm_id, operator_id, instagram_account_id, ${PLAN_COLUMNS}`).eq('is_active', true).order('number')
     if (error) { setFailed(true); return }
-    setClients(list || [])
-    fetchAvatars((list || []).filter(c => c.instagram_account_id).map(c => c.id)).then(setLogos)
+    setEveryone(list || [])
   }, [])
   useEffect(() => { loadClients() }, [loadClients])
+  useEffect(() => {
+    if (clients) fetchAvatars(clients.filter(c => c.instagram_account_id).map(c => c.id)).then(setLogos)
+  }, [clients])
 
   const wanted = params.get('client')
   const active = clients?.find(c => c.id === wanted) || null
@@ -103,10 +106,9 @@ export default function MobileContent() {
   // Без списка клиентов не известны границы: договор задаёт их.
   useEffect(() => { if (clients) load() }, [clients, load])
 
-  const ready = Boolean(clients && profile) && data.key === first + last
-  // «Все клиенты» у сотрудника это его клиенты: чужие есть в выборе ниже.
-  const mine = useMemo(() => new Set((clients || []).filter(c => !emp || duties(c, emp).any).map(c => c.id)), [clients, emp])
-  const scope = useCallback(x => (active ? x.client_id === active.id : mine.has(x.client_id)), [active, mine])
+  const ready = Boolean(clients) && data.key === first + last
+  const ids = useMemo(() => new Set((clients || []).map(c => c.id)), [clients])
+  const scope = useCallback(x => (active ? x.client_id === active.id : ids.has(x.client_id)), [active, ids])
   const posts = useMemo(() => (ready ? data.posts.filter(scope) : []), [ready, data, scope])
   const shoots = useMemo(() => (ready ? data.shoots.filter(scope) : []), [ready, data, scope])
   const count = s => posts.filter(p => p.status === s).length
@@ -187,11 +189,11 @@ export default function MobileContent() {
     setPdf(false)
   }
 
-  const items = [...(clients || [])].sort((a, b) => mine.has(b.id) - mine.has(a.id)).map(c => {
+  const items = (clients || []).map(c => {
     const st = planStateRow(c)
     return { id: c.id, name: c.name, note: `${st.planDone} из ${st.plan}` }
   })
-  const few = Math.min(emp ? mine.size : 7, 7) || 7
+  const NOBODY = isAdmin ? 'Клиентов пока нет' : 'За вами пока не закреплён ни один клиент'
   const plan = active && shift === 0 ? planStateRow(active) : null
   const open = sheet?.type === 'post' ? data.posts.find(p => p.id === sheet.id) : null
   const row = p => <PostRow key={p.id} post={p} client={active ? null : clientOf(p.client_id)} logo={logos[p.client_id]} mark={markOf(p)} onOpen={() => setSheet({ type: 'post', id: p.id })} />
@@ -207,8 +209,8 @@ export default function MobileContent() {
       <div className="nh-card nh-chosen">
         <button className="who" onClick={() => setSheet({ type: 'clients' })}>
           {active ? <Avatar name={active.name} src={logos[active.id]} /> : <span className="nh-ava"><Users size={18} strokeWidth={1.6} /></span>}
-          <span className="txt"><strong>{active?.name || (emp ? 'Мои клиенты' : 'Все клиенты')}</strong></span>
-          {!active && clients && <small>{nClients(mine.size)}</small>}
+          <span className="txt"><strong>{active?.name || (isAdmin ? 'Все клиенты' : 'Мои клиенты')}</strong></span>
+          {!active && clients && <small>{nClients(clients.length)}</small>}
           <ChevronDown size={18} strokeWidth={1.7} />
         </button>
         {active && <button className="all" aria-label="Показать всех клиентов" onClick={() => choose(null)}><X size={18} strokeWidth={1.7} /></button>}
@@ -285,9 +287,9 @@ export default function MobileContent() {
       )}
 
       {open && <PostSheet post={open} client={clientOf(open.client_id)} onClose={close} onStatus={s => setStatus(open, s)} onEdit={() => setSheet({ type: 'form', post: open })} onRemove={() => remove(open)} />}
-      {sheet?.type === 'form' && <PostForm post={sheet.post} day={sheet.day} clientId={active?.id} clients={clients || []} emp={emp} logos={logos} onSave={save} onClose={close} />}
-      {sheet?.type === 'clients' && <ClientPicker title="Чей план" items={items} shown={few} logos={logos} whole={emp ? 'Мои клиенты' : 'Все клиенты'} value={active?.id} empty="Клиентов пока нет" onPick={choose} onClose={close} />}
-      {sheet?.type === 'pdf' && <ClientPicker title="Чей план сохранить" items={items} shown={few} logos={logos} empty="Клиентов пока нет" onClose={close}
+      {sheet?.type === 'form' && <PostForm post={sheet.post} day={sheet.day} clientId={active?.id} clients={clients || []} logos={logos} onSave={save} onClose={close} />}
+      {sheet?.type === 'clients' && <ClientPicker title="Чей план" items={items} shown={7} logos={logos} whole={isAdmin ? 'Все клиенты' : 'Мои клиенты'} value={active?.id} empty={NOBODY} onPick={choose} onClose={close} />}
+      {sheet?.type === 'pdf' && <ClientPicker title="Чей план сохранить" items={items} shown={7} logos={logos} empty={NOBODY} onClose={close}
         onPick={id => { const c = clientOf(id); exportPdf(c, planWindow(c.contract_end, today)) }} />}
       <Note text={note} />
     </div>

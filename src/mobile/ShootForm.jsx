@@ -6,7 +6,6 @@
 
 import { useMemo, useState } from 'react'
 import { Camera } from 'lucide-react'
-import { duties } from '../lib/packages'
 import { shootGaps, dowOf } from '../lib/staffKpi'
 import { today as todayIso } from '../lib/tz'
 import HomeSheet from './HomeSheet'
@@ -18,7 +17,7 @@ import { DOW_FULL, nDays, hm, dayMonth } from './words'
 const HOURS = Array.from({ length: 11 }, (_, i) => `${10 + i}:00`)
 const SHOWN = 5
 
-export default function ShootForm({ shoot, clientId, day, base, emp, logos, onClose, onSave }) {
+export default function ShootForm({ shoot, clientId, day, base, staff, logos, onClose, onSave }) {
   const today = todayIso()
   const team = id => { const c = base.clients.find(x => x.id === id); return { operator_id: c?.operator_id || '', smm_id: c?.smm_id || '' } }
   const [form, setForm] = useState(() => (shoot
@@ -39,7 +38,7 @@ export default function ShootForm({ shoot, clientId, day, base, emp, logos, onCl
 
   if (choosing) {
     return (
-      <Clients gaps={gaps} emp={emp} logos={logos} hint={hint} onClose={onClose}
+      <Clients gaps={gaps} staff={staff} loaded={base.loaded} logos={logos} hint={hint} onClose={onClose}
         // Подставляем людей клиента, пока их не меняли руками.
         onPick={id => { set({ client_id: id, ...(touched ? {} : team(id)) }); setChoosing(false) }} />
     )
@@ -88,7 +87,7 @@ export default function ShootForm({ shoot, clientId, day, base, emp, logos, onCl
       </button>
 
       <div className="nh-cal">
-        <Week picked={form.shoot_date} today={today} min={shoot ? undefined : today} countOf={iso => others.filter(s => s.shoot_date === iso).length}
+        <Week picked={form.shoot_date} today={today} min={shoot ? undefined : today} countOf={iso => others.filter(s => s.own && s.shoot_date === iso).length}
           onPick={iso => set({ shoot_date: !shoot && iso < today ? today : iso })}
           title={`${DOW_FULL[dowOf(form.shoot_date)]}, ${dayMonth(form.shoot_date)}`} />
       </div>
@@ -113,7 +112,7 @@ export default function ShootForm({ shoot, clientId, day, base, emp, logos, onCl
           </button>
         ))}
       </div>
-      {busy.length > 0 && <p className="nh-busy">В этот день уже есть {busy.map(s => `${hm(s.time_start) || 'без времени'} ${base.clients.find(c => c.id === s.client_id)?.name || ''}`.trim()).join(', ')}</p>}
+      {busy.length > 0 && <p className="nh-busy">В этот день уже есть {busy.map(s => `${hm(s.time_start) || 'без времени'} ${base.clients.find(c => c.id === s.client_id)?.name || 'другая съёмка'}`).join(', ')}</p>}
 
       <h3>Место</h3>
       <input className="nh-in" aria-label="Место" value={form.location} onChange={e => set({ location: e.target.value })} placeholder="Студия или адрес" />
@@ -125,15 +124,14 @@ export default function ShootForm({ shoot, clientId, day, base, emp, logos, onCl
   )
 }
 
-/* Шаг первый: кого снимаем. Список короткий: сотруднику — свои клиенты,
-   владельцу — кого дольше всех не снимали. Остальные по кнопке или поиском. */
-function Clients({ gaps, emp, logos, hint, onClose, onPick }) {
-  const isOwn = g => Boolean(emp) && duties(g.client, emp).any
+/* Шаг первый: кого снимаем. Сверху те, кого дольше всех не снимали. Сотруднику
+   сюда приходят только его клиенты. Длинный список прячет хвост под кнопку. */
+function Clients({ gaps, staff, loaded, logos, hint, onClose, onPick }) {
   // У кого съёмка уже стоит, тот в конце: ставить вторую нужно редко.
-  const sorted = [...gaps].sort((x, y) => isOwn(y) - isOwn(x) || Boolean(x.next) - Boolean(y.next) || (y.gap ?? 999) - (x.gap ?? 999))
+  const sorted = [...gaps].sort((x, y) => Boolean(x.next) - Boolean(y.next) || (y.gap ?? 999) - (x.gap ?? 999))
   return (
-    <ClientPicker title="Кого снимаем" logos={logos} onClose={onClose} onPick={onPick} empty="Клиенты ещё загружаются"
-      shown={Math.min(gaps.filter(isOwn).length || SHOWN, SHOWN + 2)}
+    <ClientPicker title="Кого снимаем" logos={logos} onClose={onClose} onPick={onPick} empty={loaded ? 'За вами пока не закреплён ни один клиент' : 'Клиенты ещё загружаются'}
+      shown={staff ? SHOWN + 2 : SHOWN}
       items={sorted.map(g => ({ id: g.client.id, name: g.client.name, note: hint(g), hot: g.needs }))} />
   )
 }

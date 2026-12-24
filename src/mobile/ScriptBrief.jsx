@@ -70,7 +70,7 @@ export default function ScriptBrief({ draft, setDraft, clients, client, logos, b
         <h3>Длина, секунд</h3>
         {chips(seconds.map(s => [s, s]), 'durationSec', 'Длина в секундах')}
         {error && <p className="nh-busy" role="alert">Сценарий не написан: {error}</p>}
-        <button className="nh-cta" disabled={busy || !draft.clientId || !draft.topic.trim()} onClick={onGenerate}>
+        <button className="nh-cta" disabled={busy || !client || !draft.topic.trim()} onClick={onGenerate}>
           {!online ? 'Нет сети, черновик сохранён' : hasScript ? 'Написать новый' : 'Написать сценарий'}
         </button>
       </div>

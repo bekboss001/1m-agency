@@ -1,10 +1,9 @@
 // Новый пост или правка: клиент, тема, формат и день. Дни показаны неделей с
 // числом постов клиента, поэтому видно, где пусто.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { today as todayIso } from '../lib/tz'
-import { duties } from '../lib/packages'
 import { addDaysIso, dowOf } from '../lib/staffKpi'
 import { requiredDays } from '../lib/postDays'
 import HomeSheet from './HomeSheet'
@@ -16,7 +15,7 @@ import { TYPE, DOW, DOW_FULL, dayMonth, nPosts } from './words'
 const TYPES = ['reels', 'carousel', 'post', 'stories']
 const SHOWN = 5
 
-export default function PostForm({ post, clientId, day, clients, emp, logos, onSave, onClose }) {
+export default function PostForm({ post, clientId, day, clients, logos, onSave, onClose }) {
   const today = todayIso()
   const [form, setForm] = useState(() => (post
     ? { client_id: post.client_id, title: post.title || '', post_type: post.post_type || 'reels', publish_date: post.publish_date }
@@ -35,15 +34,10 @@ export default function PostForm({ post, clientId, day, clients, emp, logos, onS
     return () => { on = false }
   }, [form.client_id, today, post?.id])
 
-  const items = useMemo(() => {
-    const own = c => Boolean(emp) && duties(c, emp).any
-    return [...clients].sort((a, b) => own(b) - own(a)).map(c => ({ id: c.id, name: c.name, own: own(c) }))
-  }, [clients, emp])
-
   if (choosing) {
     return (
-      <ClientPicker title="Для кого пост" items={items} shown={Math.min(items.filter(x => x.own).length || SHOWN, SHOWN + 2)} logos={logos}
-        empty="Клиенты ещё загружаются" onClose={onClose} onPick={id => { set({ client_id: id }); setChoosing(false) }} />
+      <ClientPicker title="Для кого пост" items={clients.map(c => ({ id: c.id, name: c.name }))} shown={clients.length <= SHOWN + 2 ? SHOWN + 2 : SHOWN} logos={logos}
+        empty="За вами пока не закреплён ни один клиент" onClose={onClose} onPick={id => { set({ client_id: id }); setChoosing(false) }} />
     )
   }
 

@@ -6,6 +6,8 @@
 // статус) — в шторке по нажатию на строку. Внизу «Пора снимать»: клиенты без
 // съёмки больше SHOOT_GAP_DAYS дней, их можно сразу поставить в расписание.
 //
+// Сотрудник видит съёмки своих клиентов и те, куда поставили его самого.
+//
 // Выбранный день живёт в адресе (?date=), чтобы возврат назад его не сбрасывал.
 // ?new=1 открывает форму: так работает «+» в нижней панели.
 
@@ -15,7 +17,7 @@ import { Plus, Share, Check } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useProfile } from '../lib/useProfile'
 import { logAction } from '../lib/auditLog'
-import { duties } from '../lib/packages'
+import { canSee } from '../lib/packages'
 import { fetchAvatars, knownAvatars } from '../lib/instagram'
 import { shootGaps, addDaysIso, dowOf, SHOOT_LOOKBACK_DAYS } from '../lib/staffKpi'
 import { today as todayIso } from '../lib/tz'
@@ -52,11 +54,18 @@ export default function MobileShoots() {
   const canEdit = Boolean(profile) && profile.role !== 'client'
   const isAdmin = profile?.role === 'admin'
   const emp = profile?.employee_id || null
-  const [mine, setMine] = useState(false)
 
   const [week, setWeek] = useState({ from: null, rows: [], error: false })
-  const [base, setBase] = useState({ clients: [], employees: [], near: [] })
+  const [all, setAll] = useState({ clients: [], employees: [], near: [], loaded: false })
   const [logos, setLogos] = useState(knownAvatars)
+
+  // Чужие съёмки в форме нужны только как занятое время, поэтому помечены.
+  const base = useMemo(() => {
+    const clients = all.clients.filter(c => canSee(c, profile))
+    const ids = new Set(clients.map(c => c.id))
+    const sees = s => isAdmin || ids.has(s.client_id) || (Boolean(emp) && (s.operator_id === emp || s.smm_id === emp))
+    return { ...all, clients, sees, near: all.near && all.near.map(s => ({ ...s, own: sees(s) })) }
+  }, [all, profile, isAdmin, emp])
   // { type: 'shoot', id } | { type: 'form', shoot?, clientId? } | { type: 'text' }
   const [sheet, setSheet] = useState(null)
   const close = useCallback(() => setSheet(null), [])
@@ -69,10 +78,10 @@ export default function MobileShoots() {
   const wantFor = params.get('client')
   useEffect(() => {
     if (!wantNew) return
-    if (wantFor && !base.clients.length) return
-    setSheet({ type: 'form', clientId: wantFor || undefined })
+    if (wantFor && !base.loaded) return
+    setSheet({ type: 'form', clientId: base.clients.find(c => c.id === wantFor)?.id })
     setParams(p => { p.delete('new'); p.delete('client'); return p }, { replace: true })
-  }, [wantNew, wantFor, base.clients.length, setParams])
+  }, [wantNew, wantFor, base, setParams])
 
   // Недели листают быстро, ответы приходят вразнобой: нужен только последний.
   const run = useRef(0)
@@ -96,7 +105,7 @@ export default function MobileShoots() {
         .gte('shoot_date', addDaysIso(now, -SHOOT_LOOKBACK_DAYS)).lte('shoot_date', addDaysIso(now, 30)).neq('status', 'cancelled'),
     ])
     // Без съёмок «пора снимать» показало бы всех подряд: лучше промолчать.
-    setBase({ clients: c.data || [], employees: e.data || [], near: s.error ? null : s.data || [] })
+    setAll({ clients: c.data || [], employees: e.data || [], near: s.error ? null : s.data || [], loaded: true })
   }, [canEdit])
 
   useEffect(() => { loadWeek() }, [loadWeek])
@@ -110,17 +119,16 @@ export default function MobileShoots() {
     return () => document.removeEventListener('visibilitychange', onShow)
   }, [loadWeek])
 
-  const ready = week.from === from
-  const all = ready ? week.rows : []
-  const rows = mine ? all.filter(s => s.operator_id === emp || s.smm_id === emp) : all
+  // Пока не известно, кто чей, сотруднику не показываем ничего.
+  const ready = week.from === from && Boolean(profile) && (isAdmin || !canEdit || base.loaded)
+  const rows = ready ? week.rows.filter(s => !canEdit || base.sees(s)) : []
   const list = rows.filter(s => s.shoot_date === picked).sort(byTime)
   const waiting = rows.filter(s => s.status === 'planned' && s.shoot_date >= today).length
 
   const need = useMemo(() => {
     if (!base.near) return []
-    const clients = isAdmin ? base.clients : base.clients.filter(c => duties(c, emp).any)
-    return shootGaps({ clients, shoots: base.near, today }).filter(g => g.needs)
-  }, [base, isAdmin, emp, today])
+    return shootGaps({ clients: base.clients, shoots: base.near, today }).filter(g => g.needs)
+  }, [base, today])
 
   // Логотипы: чаще всего уже пришли с главной, недостающие догружаем. Все сразу
   // нужны только форме, где выбирают клиента.
@@ -170,7 +178,7 @@ export default function MobileShoots() {
   const dayName = picked === today ? 'Сегодня' : picked === addDaysIso(today, 1) ? 'Завтра' : DOW_FULL[dowOf(picked)]
   // Ближайшая из сегодняшних: у неё обратный отсчёт.
   const soon = picked === today ? list.find(s => s.status !== 'done' && minutesOf(s.time_start) > minutes) : null
-  const open = sheet?.type === 'shoot' ? all.find(s => s.id === sheet.id) : null
+  const open = sheet?.type === 'shoot' ? rows.find(s => s.id === sheet.id) : null
 
   // Смахнули неделю пальцем: вбок заметно сильнее, чем вниз.
   const touch = useRef(null)
@@ -200,13 +208,6 @@ export default function MobileShoots() {
           title={<>{weekName}{!thisWeek && <small>к сегодня</small>}</>} onTitle={() => pick(today)} />
       </section>
 
-      {canEdit && !isAdmin && emp && (
-        <div className="nh-seg">
-          <button aria-pressed={!mine} onClick={() => setMine(false)}>Все съёмки</button>
-          <button aria-pressed={mine} onClick={() => setMine(true)}>Мои</button>
-        </div>
-      )}
-
       <section>
         <div className="nh-head"><h2>{dayName}, {dayMonth(picked)}</h2><span>{soon ? `Через ${span(minutesOf(soon.time_start) - minutes)}` : list.length > 0 && nShoots(list.length)}</span></div>
         {week.error && <div className="nh-card nh-note">Не удалось загрузить съёмки. <button className="nh-more" onClick={reload}>Повторить</button></div>}
@@ -219,7 +220,7 @@ export default function MobileShoots() {
                 over={s.shoot_date < today || (s.shoot_date === today && s.time_start && minutesOf(s.time_start) + 60 <= minutes)}
                 onOpen={() => setSheet({ type: 'shoot', id: s.id })} onStatus={v => setStatus(s, v)} />
             ))}
-            {list.length === 0 && <p>{mine ? 'У вас съёмок нет' : picked < today ? 'В этот день ничего не снимали' : 'Съёмок нет, день свободен'}</p>}
+            {list.length === 0 && <p>{picked < today ? 'В этот день ничего не снимали' : 'Съёмок нет, день свободен'}</p>}
             {canEdit && picked >= today && <button className="new" onClick={() => setSheet({ type: 'form' })}><Plus size={19} strokeWidth={1.8} />Поставить съёмку</button>}
           </div>
         )}
@@ -241,8 +242,8 @@ export default function MobileShoots() {
       )}
 
       {open && <ShootSheet s={open} canEdit={canEdit} onClose={close} onStatus={v => setStatus(open, v)} onEdit={() => setSheet({ type: 'form', shoot: open })} onRemove={() => remove(open)} />}
-      {sheet?.type === 'form' && canEdit && <ShootForm shoot={sheet.shoot} clientId={sheet.clientId} day={picked < today ? today : picked} base={base} emp={isAdmin ? null : emp} logos={logos} onClose={close} onSave={save} />}
-      {sheet?.type === 'text' && <Schedule day={picked} days={days} rows={all} onClose={close} flash={flash} />}
+      {sheet?.type === 'form' && canEdit && <ShootForm shoot={sheet.shoot} clientId={sheet.clientId} day={picked < today ? today : picked} base={base} staff={!isAdmin} logos={logos} onClose={close} onSave={save} />}
+      {sheet?.type === 'text' && <Schedule day={picked} days={days} rows={rows} onClose={close} flash={flash} />}
       <Note text={note} />
     </div>
   )
@@ -297,7 +298,7 @@ function ShootSheet({ s, canEdit, onClose, onStatus, onEdit, onRemove }) {
   )
 }
 
-// Расписание для чата, обычным текстом. Берём все съёмки, без отбора «Мои».
+// Расписание для чата, обычным текстом: те же съёмки, что на экране.
 function scheduleText(isoList, rows) {
   const blocks = isoList.map(iso => {
     const list = rows.filter(s => s.shoot_date === iso).sort(byTime)

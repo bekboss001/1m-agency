@@ -16,7 +16,7 @@ import {
 } from '../lib/aiScript'
 import { loadDraft, saveDraft } from './scriptDraft'
 import { fetchAvatars, knownAvatars } from '../lib/instagram'
-import { duties } from '../lib/packages'
+import { canSee } from '../lib/packages'
 import HomeSheet from './HomeSheet'
 import ScriptBrief from './ScriptBrief'
 import ScriptView from './ScriptView'
@@ -63,21 +63,17 @@ export default function MobileScript() {
   }, [])
 
   const loadRecent = useCallback(async () => {
-    const { data } = await fetchScripts()
+    const { data } = await fetchScripts(100)
     setRecent(data)
   }, [])
 
   useEffect(() => { loadRecent() }, [loadRecent])
 
-  // Сотрудник ведёт своих клиентов: показывать ему все пятнадцать незачем.
-  const isAdmin = profile?.role === 'admin'
-  const myClients = isAdmin
-    ? clients
-    : profile?.employee_id
-      ? clients.filter(c => duties(c, profile.employee_id).any)
-      : clients
+  // Сотрудник видит только своих клиентов и их сценарии.
+  const myClients = clients.filter(c => canSee(c, profile))
+  const shownScripts = recent.filter(r => profile?.role === 'admin' || myClients.some(c => c.id === r.client_id)).slice(0, 30)
 
-  const client = clients.find(c => c.id === draft.clientId) || null
+  const client = myClients.find(c => c.id === draft.clientId) || null
 
   // Черновик пишется на каждое изменение: постановка это единственное, что
   // человек набирает руками, и терять её при уходе с вкладки нельзя.
@@ -303,7 +299,7 @@ export default function MobileScript() {
       {recentOpen && (
         <HomeSheet title="Последние сценарии" onClose={() => setRecentOpen(false)} cross>
           <div className="nh-lines nh-recent">
-            {recent.map(item => {
+            {shownScripts.map(item => {
               const c = clients.find(x => x.id === item.client_id)
               return (
                 <div key={item.id}>
@@ -318,7 +314,7 @@ export default function MobileScript() {
               )
             })}
           </div>
-          {recent.length === 0 && <p className="nh-lead" style={{ marginTop: 14 }}>Сценариев пока нет. Заполните задание и нажмите «Написать сценарий».</p>}
+          {shownScripts.length === 0 && <p className="nh-lead" style={{ marginTop: 14 }}>Сценариев пока нет. Заполните задание и нажмите «Написать сценарий».</p>}
         </HomeSheet>
       )}
 
