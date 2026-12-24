@@ -1,8 +1,8 @@
 /* Главная телефона «Мой день», её шторки и нижняя панель.
  *
  * Матовое стекло над спокойным фоном (24.12.2026): цвет есть только наверху, двумя
- * размытыми пятнами, книзу экран уходит в ровный тон. Фон неподвижен, это картинка
- * bg-*.webp с мелким зерном: на градиентах CSS в тёмных тонах видны ступеньки.
+ * размытыми пятнами, книзу экран уходит в ровный тон. Пятна медленно плавают
+ * (HomeBackdrop.jsx), в фоне мелкое зерно: без него в тёмных тонах видны ступеньки.
  * Оформлений три: светлая — персик и чёрные кнопки, тёмная — медь и белые кнопки,
  * бургунди — вино и слоновая кость. Выбор лежит в html[data-skin] (HomeThemes.jsx,
  * lib/ThemeContext.jsx), здесь только токены --h-*. Волн, свечения по краям и
@@ -72,17 +72,17 @@
   color: var(--h-ink); -webkit-font-smoothing: antialiased;
 }
 
-/* Стекло: размытый фон и тонкая кромка, чуть ярче там, куда падает свет. Кромку рисует ::before, обычная рамка так не умеет. */
-.nh-card, .nh-bar, .nh-look {
-  background: var(--h-glass); box-shadow: var(--h-depth);
-  -webkit-backdrop-filter: blur(20px) saturate(145%); backdrop-filter: blur(20px) saturate(145%);
-}
+/* Стекло: прозрачная панель и тонкая кромка, чуть ярче там, куда падает свет. Кромку рисует ::before, обычная рамка так не умеет. */
+.nh-card, .nh-bar, .nh-look { background: var(--h-glass); box-shadow: var(--h-depth); }
+/* Размытие только у нижней панели: под ней проезжает содержимое. За карточками
+   лежит один фон, он и так размыт, а пересчёт на каждом кадре грел бы телефон. */
+.nh-bar { -webkit-backdrop-filter: blur(20px) saturate(145%); backdrop-filter: blur(20px) saturate(145%); }
 .nh-card { position: relative; border-radius: 26px; }
 :is(.nh-card, .nh-bar, .nh-look)::before {
   content: ''; position: absolute; inset: 0; padding: 1px; border-radius: inherit; pointer-events: none; background: var(--h-edge);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .nh-card, .nh-bar, .nh-look { background: var(--h-solid); } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .nh-bar { background: var(--h-solid); } }
 @media (prefers-reduced-transparency: reduce) { .nh-card, .nh-bar, .nh-look { background: var(--h-solid); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 
 .nh button, .nh-bar button, .nh-sheet button { font: inherit; letter-spacing: inherit; color: inherit; text-align: left; }
@@ -96,7 +96,10 @@
   position: relative; background: var(--h-bg);
 }
 .nh > * { position: relative; }
-.nh > .nh-bg { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; object-fit: cover; object-position: 50% 0; pointer-events: none; }
+.nh > .nh-bg { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; overflow: hidden; pointer-events: none; }
+.nh-bg img, .nh-bg canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
+.nh-bg canvas { animation: nh-in .6s ease; }
+@keyframes nh-in { from { opacity: 0; } }
 .nh section { margin-top: 24px; }
 
 /* ── Верх ── */
@@ -176,7 +179,7 @@
 .nh-shoot .t { flex: none; font-size: 19px; line-height: 1.2; font-weight: 500; letter-spacing: -.02em; }
 .nh-shoot > svg { flex: none; color: var(--h-acc); }
 .nh-shoot > svg:last-child, .nh-row > svg:last-child { color: var(--h-mut) !important; }
-.nh .nh-shoot.dash { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; border: 1px dashed var(--h-mut); }
+.nh .nh-shoot.dash { background: none; box-shadow: none; border: 1px dashed var(--h-mut); }
 .nh-shoot.dash::before { display: none; }
 
 .nh-wait { display: grid; gap: 14px; margin-top: 28px; }

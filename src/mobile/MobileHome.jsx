@@ -18,6 +18,7 @@ import { today as todayIso } from '../lib/tz'
 import InstallHint from './InstallHint'
 import HomeSheet from './HomeSheet'
 import { useHomeData, useMinutes } from './homeData'
+import HomeBackdrop from './HomeBackdrop'
 import HomeThemes, { SKINS } from './HomeThemes'
 import './home.css'
 
@@ -73,7 +74,7 @@ export default function MobileHome() {
 
   return (
     <div className="nh">
-      <img key={skin} className="nh-bg" src={SKINS[skin].bg} alt="" decoding="sync" />
+      <HomeBackdrop skin={skin} src={SKINS[skin].bg} />
       <header className="nh-top">
         <div>
           <h1>{first ? `Привет, ${first}!` : 'Привет!'}</h1>
