@@ -82,14 +82,17 @@ export function previousPeriod({ since, until }) {
  *
  * Прошлый период догружается здесь, по нажатию: на каждом переключении
  * экрана он не нужен, а для разбора без него нельзя сказать «стало хуже».
+ *
+ * prevOf — прошлый период, если экран его уже загрузил: Map id клиента → ответ
+ * fetchAccount. Тогда второй раз Meta не спрашиваем.
  */
-export async function analysisPayload({ rows, windowBody, periodLabel, scope }) {
+export async function analysisPayload({ rows, windowBody, periodLabel, scope, prevOf = null }) {
   const live = rows.filter(r => r.ads?.m)
   const dates = periodDates(windowBody)
   const prevDates = dates ? previousPeriod(dates) : null
 
-  const t = await token()
-  const prev = prevDates && t
+  const t = prevOf ? null : await token()
+  const prev = prevOf ? live.map(r => prevOf.get(r.client.id) || null) : prevDates && t
     ? await Promise.all(live.map(r => fetchAccount(r.client.meta_account_id, prevDates, { accessToken: t })))
     : live.map(() => null)
 

@@ -1,15 +1,16 @@
 // Нижняя панель новых экранов: плавающая, с подписью только у открытого раздела.
 //
-// Стоит на главной и в съёмках: остальные экраны ещё в прежнем виде и со своей
-// лентой (DashboardLayout.jsx). «Таргет» владельца здесь уехал в меню.
+// Стоит на главной, в съёмках и в таргете: остальные экраны ещё в прежнем виде и
+// со своей лентой (DashboardLayout.jsx). У владельца четвёртым стоит «Таргет», у
+// остальных «Профиль»: владелец в профиль заходит с главной и из меню.
 
 import { useState, useCallback } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { Home, Camera, User, LayoutGrid, Plus, FileText, Sparkles, ChevronRight } from 'lucide-react'
+import { Home, Camera, User, LayoutGrid, Target, Plus, FileText, Sparkles, ChevronRight } from 'lucide-react'
 import HomeSheet from './HomeSheet'
 import './home.css'
 
-export default function HomeTabBar({ can, onMenu, menuOpen, dot }) {
+export default function HomeTabBar({ can, admin, onMenu, menuOpen, dot }) {
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
   const [adding, setAdding] = useState(false)
@@ -39,7 +40,7 @@ export default function HomeTabBar({ can, onMenu, menuOpen, dot }) {
         {tab('/', Home, 'Главная')}
         {can('shoots') && tab('/shoots', Camera, 'Съёмки')}
         {actions.length > 0 && <button className="tab" aria-label={pathname === '/shoots' ? 'Новая съёмка' : 'Добавить'} onClick={add}><Plus size={23} strokeWidth={1.7} /></button>}
-        <button className="tab" aria-label="Профиль" onClick={() => navigate('/profile')}><User size={21} strokeWidth={1.6} /></button>
+        {admin ? tab('/target', Target, 'Таргет') : tab('/profile', User, 'Профиль')}
         <button className="tab" aria-label={dot ? 'Меню, есть новое' : 'Меню'} aria-expanded={menuOpen} onClick={onMenu}>
           <LayoutGrid size={21} strokeWidth={1.6} />{dot && <em />}
         </button>

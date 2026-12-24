@@ -39,7 +39,7 @@ const MOB_SECTIONS = [
   { to: '/profile',    icon: User,        label: 'Профиль',                              group: 'Команда', tab: true },
 ]
 
-const FRESH = ['/', '/shoots']
+const FRESH = ['/', '/shoots', '/target']
 
 export { MOB_SECTIONS }
 
@@ -184,7 +184,7 @@ export default function DashboardLayout({ session }) {
         <Outlet />
       </main>
       {fresh
-        ? <HomeTabBar can={can} menuOpen={menuOpen} onMenu={() => setMenuOpen(v => !v)} dot={hiddenUnread} />
+        ? <HomeTabBar can={can} admin={isAdmin} menuOpen={menuOpen} onMenu={() => setMenuOpen(v => !v)} dot={hiddenUnread} />
         : <TabBar />}
       <MobileMenu
         open={menuOpen}
