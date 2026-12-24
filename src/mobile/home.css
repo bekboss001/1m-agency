@@ -310,10 +310,14 @@
 .nh-find { margin-top: 12px; display: flex; align-items: center; gap: 10px; color: var(--h-mut); }
 .nh-find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: var(--h-ink); font: inherit; font-size: 16px; outline: 0; }
 :is(.nh-in, .nh-find input)::placeholder { color: var(--h-mut); opacity: .8; }
-.nh-who { min-height: 50dvh; margin-top: 6px; }
-.nh-sheet .nh-who button { width: 100%; min-height: 60px; display: flex; align-items: center; gap: 12px; }
+.nh-who { margin-top: 6px; }
+/* Клавиатура закрывает низ экрана: шторка поднимается, чтобы найденное было видно. */
+.nh-who.finding { min-height: 62dvh; }
+.nh-sheet .nh-who button { width: 100%; min-height: 54px; display: flex; align-items: center; gap: 12px; }
 .nh-who button + button { border-top: 1px solid var(--h-line) !important; }
-.nh-who svg { flex: none; color: var(--h-mut); }
+.nh-sheet .nh-who .nh-ava { width: 34px; height: 34px; font-size: 14px; }
+.nh-who small { flex: none; font-size: 12px; color: var(--h-mut); }
+.nh-sheet .nh-who .more { justify-content: center; gap: 6px; font-size: 14px; color: var(--h-mut); }
 .nh-who .miss { color: var(--h-acc); }
 .nh-who .nh-lead { padding: 18px 0; }
 .nh-sheet .nh-cta:disabled { opacity: .5; }

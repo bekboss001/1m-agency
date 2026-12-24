@@ -5,7 +5,7 @@
 // подсвечивают занятость, но не запрещают: две съёмки подряд бывают.
 
 import { useMemo, useState } from 'react'
-import { Camera, ChevronRight, Search } from 'lucide-react'
+import { Camera, ChevronDown, Search } from 'lucide-react'
 import { duties } from '../lib/packages'
 import { shootGaps, dowOf } from '../lib/staffKpi'
 import { today as todayIso } from '../lib/tz'
@@ -15,7 +15,7 @@ import Week from './Week'
 import { DOW_FULL, nDays, hm, dayMonth } from './words'
 
 const HOURS = Array.from({ length: 11 }, (_, i) => `${10 + i}:00`)
-const SEARCH_FROM = 8
+const SHOWN = 5
 const lower = s => (s || '').toLowerCase().replace(/ё/g, 'е')
 
 export default function ShootForm({ shoot, clientId, day, base, emp, logos, onClose, onSave }) {
@@ -125,24 +125,33 @@ export default function ShootForm({ shoot, clientId, day, base, emp, logos, onCl
   )
 }
 
-/* Шаг первый: кого снимаем. Свои клиенты выше чужих, внутри — кого дольше не снимали. */
+/* Шаг первый: кого снимаем. Список короткий: сотруднику — свои клиенты,
+   владельцу — кого дольше всех не снимали. Остальные по кнопке или поиском. */
 function Clients({ gaps, base, emp, logos, hint, onClose, onPick }) {
   const [text, setText] = useState('')
-  const list = gaps.filter(g => lower(g.client.name).includes(lower(text.trim())))
-    .sort((a, b) => (emp ? duties(b.client, emp).any - duties(a.client, emp).any : 0))
+  const [all, setAll] = useState(false)
+  const [finding, setFinding] = useState(false)
+  const find = lower(text.trim())
+  const isOwn = g => Boolean(emp) && duties(g.client, emp).any
+  // У кого съёмка уже стоит, тот в конце: ставить вторую нужно редко.
+  const sorted = [...gaps].sort((x, y) => isOwn(y) - isOwn(x) || Boolean(x.next) - Boolean(y.next) || (y.gap ?? 999) - (x.gap ?? 999))
+  const shown = Math.min(gaps.filter(isOwn).length || SHOWN, SHOWN + 2)
+  const list = find ? sorted.filter(g => lower(g.client.name).includes(find)) : all ? sorted : sorted.slice(0, shown)
+  const hidden = find || all ? 0 : sorted.length - list.length
   return (
     <HomeSheet title="Кого снимаем" onClose={onClose} cross>
-      {gaps.length > SEARCH_FROM && (
-        <label className="nh-find"><Search size={18} strokeWidth={1.7} /><input aria-label="Найти клиента" value={text} onChange={e => setText(e.target.value)} placeholder="Найти клиента" /></label>
+      {gaps.length > shown && (
+        <label className="nh-find"><Search size={18} strokeWidth={1.7} /><input aria-label="Найти клиента" value={text} onFocus={() => setFinding(true)} onChange={e => setText(e.target.value)} placeholder="Найти клиента" /></label>
       )}
-      <div className="nh-who">
+      <div className={`nh-who${finding ? ' finding' : ''}`}>
         {list.map(g => (
           <button key={g.client.id} onClick={() => onPick(g.client.id)}>
             <Avatar name={g.client.name} src={logos[g.client.id]} />
-            <span className="txt"><strong>{g.client.name}</strong>{hint(g) && <span className={g.needs ? 'miss' : ''}>{hint(g)}</span>}</span>
-            <ChevronRight size={16} strokeWidth={1.8} />
+            <span className="txt"><strong>{g.client.name}</strong></span>
+            {hint(g) && <small className={g.needs ? 'miss' : ''}>{hint(g)}</small>}
           </button>
         ))}
+        {hidden > 0 && <button className="more" onClick={() => setAll(true)}>Остальные: {hidden}<ChevronDown size={16} strokeWidth={1.8} /></button>}
         {list.length === 0 && <p className="nh-lead">{base.clients.length ? 'Такого клиента нет' : 'Клиенты ещё загружаются'}</p>}
       </div>
     </HomeSheet>
