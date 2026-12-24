@@ -18,10 +18,10 @@ import { targetReportText } from '../lib/targetReport'
 import { GOALS, accountAds, mergeSummaries, goalMetrics, goalResult, plural, fmtNum, fmtMoney, fmtCompact } from '../lib/adGoals'
 import { loadAccounts, fetchAccount, analysisPayload, periodDates, previousPeriod } from '../lib/targetAnalysis'
 import { fetchAvatars, knownAvatars } from '../lib/instagram'
-import { sendToTelegram, chatsFor } from '../lib/telegramBot'
 import InstallHint from './InstallHint'
 import HomeSheet from './HomeSheet'
 import ClientPicker from './ClientPicker'
+import Outgoing from './Outgoing'
 import { useTopColor, Avatar, RowList, Note } from './Screen'
 import { useToast } from './ui'
 import { dayMonth } from './words'
@@ -292,7 +292,7 @@ export default function MobileTarget() {
       {sheet?.type === 'period' && <PeriodSheet win={win} onClose={close} onPick={w => { setWin(w); close() }} />}
       {sheet?.type === 'report' && (
         <HomeSheet title="Отчёт" onClose={close} cross>
-          <Outgoing flash={flash} text={targetReportText({
+          <Outgoing topic="target" flash={flash} text={targetReportText({
             rows: rows.map(r => ({ name: r.client.name, stats: r.stats, campaigns: r.campaigns, error: r.error })),
             periodLabel: win.label, dateLabel: new Date().toLocaleDateString('ru-RU'),
           })} />
@@ -433,33 +433,7 @@ function AiSheet({ state, title, say, flash, onClose, onRetry }) {
       {state?.error ? <><p className="nh-busy" role="alert">Разбор не получился: {state.error}</p><button className="nh-cta" onClick={onRetry}>Попробовать ещё раз</button></>
         : !state || (state.busy && !state.text) ? <div className="nh-reading"><div className="nh-wait" style={{ margin: 0 }}><i /></div>Читаем цифры, это займёт до минуты</div>
           : state.busy ? <div className="nh-text tall">{state.text}</div>
-            : <Outgoing text={state.text} flash={flash} tall />}
+            : <Outgoing topic="target" text={state.text} flash={flash} tall />}
     </HomeSheet>
-  )
-}
-
-// Текст, который отправляют: по кнопке на каждый чат, где включён «Таргет».
-function Outgoing({ text, flash, tall }) {
-  const [tg, setTg] = useState(null)
-  const [sending, setSending] = useState(null)
-  useEffect(() => { let on = true; chatsFor('target').then(x => { if (on) setTg(x) }); return () => { on = false } }, [])
-  const copy = () => {
-    if (!navigator.clipboard) { flash('Не удалось скопировать'); return }
-    navigator.clipboard.writeText(text).then(() => flash('Скопировано'), () => flash('Не удалось скопировать'))
-  }
-  async function send(c) {
-    setSending(c.chat_id)
-    const r = await sendToTelegram(c.chat_id, text, 'target')
-    setSending(null)
-    flash(r.error || 'Отправлено в Telegram')
-  }
-  const chats = tg?.chats || []
-  return (
-    <>
-      <pre className={`nh-text${tall ? ' tall' : ''}`}>{text}</pre>
-      {chats.map(c => <button key={c.chat_id} className="nh-cta" disabled={sending !== null} onClick={() => send(c)}>{sending === c.chat_id ? 'Отправляем' : `Отправить в «${c.title || 'Telegram'}»`}</button>)}
-      <button className={chats.length ? 'close' : 'nh-cta'} onClick={copy}>Скопировать</button>
-      {tg && !chats.length && <p className="nh-lead" style={{ margin: '10px 0 0' }}>{tg.error || 'Чтобы отправлять в Telegram, включите «Таргет» у чата: Настройки, Бот.'}</p>}
-    </>
   )
 }

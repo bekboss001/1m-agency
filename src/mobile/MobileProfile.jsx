@@ -1,845 +1,388 @@
-// Профиль — рабочий кабинет сотрудника. Свой профиль владельца рисует
-// ProfileBento.jsx; здесь — профиль сотрудника и просмотр чужого профиля.
+// Профиль на телефоне: результаты месяца, клиенты и личные настройки.
 //
-// Сверху то, что требует действия: клиенты, которых пора снимать, и открытые
-// задачи. Ниже KPI месяца, ближайшие съёмки и свои клиенты. Счёт KPI — в
-// lib/staffKpi.js, данные — в lib/useStaffProfile.js: те же цифры показывает
-// профиль на компьютере.
+// Съёмок дня и «пора снимать» здесь нет намеренно: они на главной и в съёмках.
+// Сотрудник видит свой KPI и своих клиентов. Владелец в своём профиле видит план
+// и команду целиком, а по нажатию на человека его профиль (?emp=id) для чтения.
 //
-// Владелец в своём профиле видит всё агентство и KPI команды, а по нажатию на
-// человека — его профиль (?emp=id) только для чтения.
+// KPI считает lib/staffKpi.js, данные грузит lib/useStaffProfile.js: те же цифры
+// показывает компьютер. Сотруднику KPI приходит с сервера уже без следов правок
+// владельца, поэтому пометки о правках ниже увидит только владелец.
 //
-// Роль, доступы и распределение клиентов сотрудник не меняет — это остаётся за
-// владельцем, и запрещено не только в интерфейсе: правка идёт через функцию
+// Роль, доступы и клиентов сотрудник не меняет: правка идёт через функцию
 // update_my_profile с фиксированным набором полей (db/profile_2a.sql).
 
-import { Children, useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { ChevronLeft, ChevronRight, ChevronDown, Bell, Palette, UserRound, Users, Settings, LogOut, Camera } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useProfile } from '../lib/useProfile'
-import { nowAstana, parseYmd } from '../lib/tz'
+import { nowAstana } from '../lib/tz'
 import { planStateRow } from '../lib/postPlan'
-import { duties, dutyLabel, packageLabel } from '../lib/packages'
-import {
-  staffKpi, shootGaps, upcomingShoots, monthBounds, grade,
-  SHOOT_GAP_DAYS, SHOOT_LOOKBACK_DAYS,
-} from '../lib/staffKpi'
+import { duties, packageLabel } from '../lib/packages'
+import { staffKpi, shootGaps, upcomingShoots, clientsPlan, monthBounds, grade, addDaysIso, dowOf } from '../lib/staffKpi'
 import { useStaffProfile } from '../lib/useStaffProfile'
 import { useTheme } from '../lib/ThemeContext'
-import { forgetPushDevice } from '../lib/usePush'
+import { usePush, forgetPushDevice } from '../lib/usePush'
+import { fetchAvatars, knownAvatars } from '../lib/instagram'
+import InstallHint from './InstallHint'
+import HomeSheet from './HomeSheet'
+import HomeThemes, { SKINS } from './HomeThemes'
+import ClientPicker from './ClientPicker'
 import Notifications from './Notifications'
-import ProfileBento from './ProfileBento'
-import { T, SANS, OSW, mono, useToast, Toast, Sheet, SectionTitle } from './ui'
+import Outgoing from './Outgoing'
+import { useTopColor, Avatar, Num, RowList, Note } from './Screen'
+import { useToast } from './ui'
+import { MONTHS, DOW_ACC, plural, nPosts, nDays, hm, dayMonth } from './words'
+import './home.css'
 
-const COLLAPSED_CLIENTS = 5
+const ROLE = { admin: 'Владелец', smm: 'СММ', operator: 'Оператор' }
+const SHOWN = 5
+const dm = iso => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`
+const nClients = n => `${n} ${plural(n, 'клиент', 'клиента', 'клиентов')}`
+const percent = p => (p === null || p === undefined ? '–' : `${p}%`)
+const METRICS = { stories: 'Норма сторис', plan: 'План постов', onTime: 'Выкладка в срок' }
 
-
-const ROLE_LABEL = { admin: 'ВЛАДЕЛЕЦ', smm: 'SMM-МЕНЕДЖЕР', operator: 'ОПЕРАТОР', client: 'КЛИЕНТ' }
-const MONTHS = ['ЯНВАРЬ', 'ФЕВРАЛЬ', 'МАРТ', 'АПРЕЛЬ', 'МАЙ', 'ИЮНЬ', 'ИЮЛЬ', 'АВГУСТ', 'СЕНТЯБРЬ', 'ОКТЯБРЬ', 'НОЯБРЬ', 'ДЕКАБРЬ']
-const MONTHS_PREP = ['ЯНВАРЯ', 'ФЕВРАЛЯ', 'МАРТА', 'АПРЕЛЯ', 'МАЯ', 'ИЮНЯ', 'ИЮЛЯ', 'АВГУСТА', 'СЕНТЯБРЯ', 'ОКТЯБРЯ', 'НОЯБРЯ', 'ДЕКАБРЯ']
-const DOW = ['ВС', 'ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ']
-
-const GRADE_COLOR = { ok: T.accentText, warn: T.warn, bad: T.hot, none: T.muted }
-
-function initials(name) {
-  if (!name) return '—'
-  const p = name.trim().split(/\s+/)
-  return (p[0][0] + (p[1]?.[0] || '')).toUpperCase()
+const average = k => {
+  const v = [k.stories?.pct, k.plan?.pct, k.onTime?.pct].filter(x => x !== null && x !== undefined)
+  return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null
 }
-
-function plural(n, one, few, many) {
-  const a = Math.abs(n)
-  if (a % 10 === 1 && a % 100 !== 11) return one
-  if (a % 10 >= 2 && a % 10 <= 4 && (a % 100 < 12 || a % 100 > 14)) return few
-  return many
+function shootNote(g, ahead) {
+  if (!g) return ''
+  if (ahead) return 'съёмка сегодня'
+  if (g.next) return `съёмка ${dayMonth(g.next)}`
+  if (g.gap === 0) return 'снимали сегодня'
+  return g.gap === null ? 'давно не снимали' : `${nDays(g.gap)} без съёмки`
 }
-
-const dm = iso => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}` : '')
-const dowOf = iso => DOW[parseYmd(iso).getDay()]
 
 export default function MobileProfile() {
+  useTopColor()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const { profile, can } = useProfile()
-  const [toast, flash] = useToast()
+  const [note, flash] = useToast()
+  const push = usePush()
+  const { setting } = useTheme()
 
   const isAdmin = profile?.role === 'admin'
-  // Чужой профиль открывает только владелец; у остальных параметр игнорируется.
+  // Чужой профиль открывает только владелец, у остальных параметр не действует.
   const viewing = isAdmin ? params.get('emp') : null
   const own = !viewing
   const empId = viewing || profile?.employee_id || null
-  // Владелец в своём профиле видит всё агентство: его клиенты — все клиенты.
-  const seeAll = own && isAdmin
+  const whole = own && isAdmin // владелец у себя видит всё агентство
 
-  const [ym, setYm] = useState(() => {
-    const n = nowAstana()
-    return [n.getFullYear(), n.getMonth()]
-  })
+  const now = nowAstana()
+  const [ym, setYm] = useState(() => [now.getFullYear(), now.getMonth()])
   const month = useMemo(() => monthBounds(ym[0], ym[1]), [ym])
-  const { base, monthData, reload } = useStaffProfile(month, profile)
+  const current = ym[0] === now.getFullYear() && ym[1] === now.getMonth()
+  const shift = n => { const d = new Date(ym[0], ym[1] + n, 1); setYm([d.getFullYear(), d.getMonth()]) }
+  const { base, monthData, error, reload, reloadMonth } = useStaffProfile(month, profile)
 
-  const [uid, setUid] = useState(null)
-  useEffect(() => { supabase.auth.getUser().then(({ data }) => setUid(data?.user?.id || null)) }, [])
-
-  const [editing, setEditing] = useState(null)  // сейчас только 'name'
-  const [draft, setDraft] = useState({})
-  const [saving, setSaving] = useState(false)
-  const [open, setOpen] = useState(null)        // раскрытый KPI
-  const [allClients, setAllClients] = useState(false)
+  // { type: 'kpi', id } | { type: 'late', id } | { type: 'plan' | 'push' | 'theme' | 'me' | 'exit' }
+  const [sheet, setSheet] = useState(null)
+  const close = useCallback(() => setSheet(null), [])
+  const [sent, setSent] = useState({}) // клиенты, о которых уже напомнили
+  const [logos, setLogos] = useState(knownAvatars)
 
   const today = base?.today
   const me = base?.employees.find(e => e.id === empId) || null
-  const role = viewing ? me?.role : profile?.role
+  const mine = useMemo(() => (!base ? [] : whole ? base.clients : base.clients.filter(c => duties(c, empId).any)), [base, whole, empId])
+  const gaps = useMemo(() => new Map((base ? shootGaps({ clients: mine, shoots: base.shoots, today }) : []).map(g => [g.client.id, g])), [base, mine, today])
 
-  const myClients = useMemo(() => {
-    if (!base) return []
-    return seeAll ? base.clients : base.clients.filter(c => duties(c, empId).any)
-  }, [base, seeAll, empId])
+  // Съёмка стоит на сегодня, но ещё не отмечена снятой.
+  const ahead = useMemo(() => new Set((base?.shoots || []).filter(s => s.shoot_date === today && s.status !== 'done' && s.status !== 'cancelled').map(s => s.client_id)), [base, today])
+
+  const faces = mine.filter(c => c.instagram_account_id).map(c => c.id).sort().join()
+  useEffect(() => {
+    if (!faces) return
+    let on = true
+    fetchAvatars(faces.split(',')).then(x => { if (on) setLogos(x) })
+    return () => { on = false }
+  }, [faces])
 
   const kpi = useMemo(() => {
-    if (!base || !monthData || !empId || seeAll) return null
-    // Сотруднику KPI уже посчитал сервер, без следов поправок (api/kpi.js).
+    if (!base || !monthData || !empId || whole) return null
     if (!isAdmin) return monthData.ownKpi
     return staffKpi({ emp: empId, clients: base.clients, month, today, firstMedia: base.firstMedia, ...monthData })
-  }, [base, monthData, empId, seeAll, month, today, isAdmin])
+  }, [base, monthData, empId, whole, month, today, isAdmin])
 
-  const gaps = useMemo(
-    () => (base ? shootGaps({ clients: myClients, shoots: base.shoots, today }) : []),
-    [base, myClients, today],
-  )
-  const alarm = gaps.filter(g => g.needs)
-  const soon = gaps.filter(g => g.planned)
-
-  const shoots = useMemo(
-    () => (base ? upcomingShoots(base.shoots, empId, today, { all: seeAll }) : []),
-    [base, empId, today, seeAll],
-  )
-
-  // KPI команды — только в профиле владельца.
   const team = useMemo(() => {
-    if (!seeAll || !base || !monthData) return []
-    return base.employees
-      .filter(e => e.role === 'smm' || e.role === 'operator')
-      .map(e => ({
-        ...e,
-        clients: base.clients.filter(c => duties(c, e.id).any).length,
-        kpi: staffKpi({ emp: e.id, clients: base.clients, month, today, firstMedia: base.firstMedia, ...monthData }),
-      }))
-  }, [seeAll, base, monthData, month, today])
+    if (!whole || !base) return []
+    return base.employees.filter(e => e.role === 'smm' || e.role === 'operator').map(e => {
+      const k = monthData && staffKpi({ emp: e.id, clients: base.clients, month, today, firstMedia: base.firstMedia, ...monthData })
+      return { ...e, kpi: k, score: k ? average(k) : null, clients: base.clients.filter(c => duties(c, e.id).any).length }
+    }).sort((a, b) => (a.score ?? 999) - (b.score ?? 999))
+  }, [whole, base, monthData, month, today])
 
-  const clientRow = useMemo(() => new Map((base?.clients || []).map(c => [c.id, c])), [base])
+  const plans = useMemo(
+    () => (whole && base && monthData ? clientsPlan({ clients: base.clients, month, today, ...monthData }) : []),
+    [whole, base, monthData, month, today],
+  )
 
-  // ── Правка своих данных ───────────────────────────────────────────────────
-  async function savePersonal(patch) {
-    setSaving(true)
-    const { error } = await supabase.rpc('update_my_profile', patch)
-    setSaving(false)
-    if (error) { flash(error.message.toUpperCase()); return false }
+  if (!base || !profile) return <div className="nh"><div className="nh-wait" style={{ marginTop: 60 }} role="status" aria-label="Загружаем"><i /></div></div>
+  if (error && !base.clients.length) {
+    return <div className="nh"><div className="nh-card nh-note">Не удалось загрузить профиль. <button className="nh-more" onClick={() => { reload(); reloadMonth() }}>Повторить</button></div></div>
+  }
+
+  const name = me?.name || (own ? profile.full_name || profile.email?.split('@')[0] : '') || 'Сотрудник'
+  const role = viewing ? me?.role : profile.role
+  const linked = Boolean(empId) || whole
+
+  const late = plans.filter(p => p.debt > 0).sort((a, b) => b.debt - a.debt)
+  const planned = plans.reduce((n, p) => n + p.plan, 0)
+  const done = plans.reduce((n, p) => n + Math.min(p.done, p.plan), 0)
+  const scored = team.filter(e => e.score !== null)
+  const teamScore = scored.length ? Math.round(scored.reduce((n, e) => n + e.score, 0) / scored.length) : null
+
+  const minute = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+  const next = linked && !whole && upcomingShoots(base.shoots, empId, today).find(s => s.status !== 'done' && (s.shoot_date > today || !s.time_start || hm(s.time_start) >= minute))
+  const dayWord = iso => (iso === today ? 'Сегодня' : iso === addDaysIso(today, 1) ? 'Завтра' : `${DOW_ACC[dowOf(iso)]}, ${dayMonth(iso)}`)
+
+  async function save(patch) {
+    const { error: e } = await supabase.rpc('update_my_profile', patch)
+    if (e) return e.message
     await reload()
-    setEditing(null)
-    flash('СОХРАНЕНО')
-    return true
+    flash('Сохранено')
+    return null
+  }
+  async function exit() {
+    await forgetPushDevice()
+    await supabase.auth.signOut()
+    navigate('/login')
   }
 
-  async function uploadAvatar(file) {
-    if (!file || !uid) return
-    if (file.size > 2 * 1024 * 1024) { flash('ФАЙЛ БОЛЬШЕ 2 МБ'); return }
-    setSaving(true)
-
-    const path = `${uid}/avatar.${(file.name.split('.').pop() || 'jpg').toLowerCase()}`
-    const { error: upErr } = await supabase.storage.from('avatars').upload(path, file, { upsert: true })
-    if (upErr) { setSaving(false); flash('НЕ УДАЛОСЬ ЗАГРУЗИТЬ: ' + upErr.message.toUpperCase()); return }
-
-    const { data: pub } = supabase.storage.from('avatars').getPublicUrl(path)
-    // Метка времени, иначе браузер покажет прежнее фото из кэша.
-    setSaving(false)
-    await savePersonal({ p_avatar_url: `${pub.publicUrl}?v=${Date.now()}` })
-  }
-
-  function shiftMonth(delta) {
-    const d = new Date(ym[0], ym[1] + delta, 1)
-    setYm([d.getFullYear(), d.getMonth()])
-    setOpen(null)
-  }
-
-  const now = nowAstana()
-  const isCurrentMonth = ym[0] === now.getFullYear() && ym[1] === now.getMonth()
-
-  if (!base) {
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}>
-        <div className="spinner" style={{ width: 28, height: 28 }} />
-      </div>
-    )
-  }
-
-  const name = me?.name || (own ? profile?.full_name || profile?.email?.split('@')[0] : '') || ''
-  const joined = me?.created_at ? new Date(me.created_at) : null
-  const linked = Boolean(empId) || seeAll
-
-  // Свой профиль владельца — «бенто» (ProfileBento.jsx). Профиль сотрудника и
-  // просмотр чужого профиля — ниже, прежней лентой.
-  if (seeAll) {
-    return (
-      <>
-        <ProfileBento
-          base={base} monthData={monthData} month={month} ym={ym} shiftMonth={shiftMonth} isCurrentMonth={isCurrentMonth}
-          me={me} name={name} clientsCount={myClients.length} gaps={gaps} team={team}
-          navigate={navigate} onOpenEmployee={id => setParams({ emp: id })} can={can} isAdmin={isAdmin}
-          flash={flash} reload={reload} savePersonal={savePersonal} uploadAvatar={uploadAvatar} saving={saving}
-        />
-        <Toast text={toast} />
-      </>
-    )
-  }
+  const row = (Icon, title, value, onClick, className = '') => (
+    <button className={`row ${className}`} onClick={onClick}>
+      <Icon size={20} strokeWidth={1.6} /><span className="txt"><strong>{title}</strong></span>{value && <small>{value}</small>}
+      {!className && <ChevronRight size={17} strokeWidth={1.7} />}
+    </button>
+  )
+  const lateOne = sheet?.type === 'late' ? late.find(p => p.id === sheet.id) : null
 
   return (
-    <div className="g-safe-top" style={{ display: 'flex', flexDirection: 'column', gap: 20, padding: '8px 20px 24px' }}>
-
-      {/* Хедер */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        {own ? (
-          <span style={{ font: `700 15px ${OSW}`, letterSpacing: '.06em', color: T.text }}>
-            1M<span style={{ color: T.accentText }}>.</span>AGENCY
-          </span>
-        ) : (
-          <button
-            onClick={() => setParams({}, { replace: true })}
-            style={{ background: 'none', border: 'none', padding: 0, color: T.accentText, ...mono(700, 11, '.08em') }}
-          >
-            ← МОЙ ПРОФИЛЬ
-          </button>
-        )}
-        <span style={{ color: T.muted, ...mono(500, 11, '.08em') }}>{own ? 'МОЙ ПРОФИЛЬ' : 'ПРОФИЛЬ СОТРУДНИКА'}</span>
-      </div>
-
-      {/* Идентификация */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-        <div style={{ position: 'relative', flex: 'none' }}>
-          {me?.avatar_url ? (
-            <img
-              src={me.avatar_url}
-              alt=""
-              style={{ width: 78, height: 78, borderRadius: 26, objectFit: 'cover', border: `1px solid var(--g-line)`, display: 'block' }}
-            />
-          ) : (
-            <span style={{
-              width: 78, height: 78, borderRadius: 26, background: T.avatar,
-              border: `1px solid var(--g-line)`,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              color: T.text2, font: `700 28px ${OSW}`,
-            }}>
-              {initials(name)}
-            </span>
-          )}
-          {own && me && (
-            <label style={{
-              position: 'absolute', right: -4, bottom: -4,
-              width: 30, height: 30, borderRadius: 11,
-              background: T.accent, border: `3px solid ${T.bg}`,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              color: T.onAccent, cursor: 'pointer', ...mono(700, 11, '0'),
-            }}>
-              +
-              <input
-                type="file"
-                accept="image/*"
-                onChange={e => { uploadAvatar(e.target.files?.[0]); e.target.value = '' }}
-                style={{ display: 'none' }}
-              />
-            </label>
-          )}
+    <div className="nh">
+      <header className="nh-top nh-person">
+        {viewing && <button className="nh-look" aria-label="Назад" onClick={() => setParams({}, { replace: true })}><ChevronLeft size={21} strokeWidth={1.7} /></button>}
+        {own && me ? <button className="face" aria-label="Личные данные" onClick={() => setSheet({ type: 'me' })}><Avatar name={name} src={me.avatar_url} /></button> : <Avatar name={name} src={me?.avatar_url} />}
+        <div>
+          <h1>{name}</h1>
+          <p>{[ROLE[role], mine.length > 0 && nClients(mine.length)].filter(Boolean).join(', ')}</p>
         </div>
+      </header>
+      {own && <InstallHint />}
 
-        <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <span style={{ font: `700 28px ${OSW}`, color: T.text, textTransform: 'uppercase', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {name}
-          </span>
-          <span style={{ color: T.muted, ...mono(500, 10.5, '.1em') }}>
-            {ROLE_LABEL[role] || '—'}
-            {myClients.length > 0 && ` · ${myClients.length} ${plural(myClients.length, 'КЛИЕНТ', 'КЛИЕНТА', 'КЛИЕНТОВ')}`}
-          </span>
-          {joined && (
-            <span style={{ color: T.faint, ...mono(500, 10.5, '.1em') }}>
-              В КОМАНДЕ С {MONTHS_PREP[joined.getMonth()]} {joined.getFullYear()}
-            </span>
-          )}
-        </div>
-      </div>
+      {!linked && <div className="nh-card nh-note">Профиль не связан с карточкой сотрудника, поэтому клиенты и KPI не видны. Связать может владелец в настройках.</div>}
 
-      {!linked && (
-        <Card>
-          <div style={{ font: `400 12.5px/1.5 ${SANS}`, color: T.muted }}>
-            Профиль не связан с карточкой сотрудника, поэтому задачи, съёмки и KPI не считаются.
-            Это делает владелец в настройках.
-          </div>
-        </Card>
-      )}
-
-      {/* Нужна съёмка */}
-      {alarm.length > 0 && (
-        <div style={{
-          background: T.surface, borderRadius: 18, overflow: 'hidden',
-          border: `1px solid ${T.hotDot}`,
-        }}>
-          <div style={{ padding: '14px 15px 4px', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 }}>
-            <span style={{ color: T.hot, ...mono(700, 11, '.12em') }}>НУЖНА СЪЁМКА · {alarm.length}</span>
-            <span style={{ color: T.faint, ...mono(500, 9.5, '.06em') }}>БЕЗ СЪЁМКИ БОЛЬШЕ {SHOOT_GAP_DAYS} ДН.</span>
-          </div>
-          {alarm.map((g, i) => (
-            <button
-              key={g.client.id}
-              onClick={() => navigate('/shoots')}
-              style={{ ...rowStyle(i === 0), width: '100%', background: 'none', textAlign: 'left', gap: 11 }}
-            >
-              <Dot color={g.client.color} />
-              <span style={{ flex: 1, minWidth: 0, font: `600 13.5px ${SANS}`, color: T.text, ...ellipsis }}>
-                {g.client.name}
-              </span>
-              <span style={{ flex: 'none', color: T.hot, ...mono(700, 10.5, '.04em') }}>
-                {g.gap === null ? `${SHOOT_LOOKBACK_DAYS}+ ДН.` : `${g.gap} ДН.`}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {monthData?.kpiError && (
-        <Card>
-          <div style={{ font: `400 12.5px/1.5 ${SANS}`, color: T.muted }}>KPI не загрузился: {monthData.kpiError}. Обновите страницу.</div>
-        </Card>
-      )}
-
-      {/* KPI месяца. total и plan пустые, когда показывать можно только итог (staffView). */}
-      {kpi && (kpi.stories || kpi.plan || kpi.onTime) && (
-        <Card>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-            <span style={{ color: T.muted, ...mono(600, 10.5, '.14em') }}>KPI</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <MonthButton onClick={() => shiftMonth(-1)} label="‹" aria="Предыдущий месяц" />
-              <span style={{ minWidth: 118, textAlign: 'center', color: T.text, ...mono(700, 10.5, '.08em') }}>
-                {MONTHS[ym[1]]} {ym[0]}
-              </span>
-              <MonthButton onClick={() => shiftMonth(1)} label="›" aria="Следующий месяц" disabled={isCurrentMonth} />
-            </div>
-          </div>
-
-          {!monthData ? (
-            <div style={{ display: 'flex', justifyContent: 'center', padding: 14 }}>
-              <div className="spinner" style={{ width: 20, height: 20 }} />
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column' }}>
-              {kpi.stories && (
-                <KpiRow
-                  first
-                  label="Норма сторис"
-                  value={kpi.stories.pct}
-                  sub={kpi.stories.total
-                    ? `${kpi.stories.hit} из ${kpi.stories.total} ${plural(kpi.stories.total, 'дня', 'дней', 'дней')} норма закрыта к 12:00`
-                    : kpi.stories.total === null
-                      ? 'Итог за месяц'
-                    : monthData.storiesMissing
-                      ? 'Замеры ещё не включены'
-                      : 'Замеров за месяц нет: бот делает их в 12:00'}
-                  open={open === 'stories'}
-                  onToggle={() => setOpen(open === 'stories' ? null : 'stories')}
-                >
-                  {kpi.stories.override && (
-                    <span style={{ font: `400 11px/1.4 ${SANS}`, color: T.warn }}>
-                      Итог выставлен владельцем (по данным {kpi.stories.auto ?? '—'}%): {kpi.stories.override.reason}
-                    </span>
-                  )}
-                  {kpi.stories.byClient.map(c => (
-                    <Detail key={c.id} color={c.color} name={c.name} value={`${c.hit}/${c.total}`}
-                      note={c.missed.slice(-4).map(m => `${dm(m.day)} — ${m.done} из ${m.plan}`).join(' · ')}
-                      excused={c.excused.map(e => `${dm(e.day)}: ${e.reason}`)} />
-                  ))}
-                </KpiRow>
-              )}
-
-              {kpi.plan && (
-                <KpiRow
-                  first={!kpi.stories}
-                  label="План постов"
-                  value={kpi.plan.pct}
-                  sub={kpi.plan.plan === null ? 'Итог за месяц' : `${kpi.plan.done} из ${kpi.plan.plan}` +
-                    (isCurrentMonth ? ` · по графику к сегодня ${kpi.plan.expected}` : '')}
-                  open={open === 'plan'}
-                  onToggle={() => setOpen(open === 'plan' ? null : 'plan')}
-                >
-                  {kpi.plan.override && (
-                    <span style={{ font: `400 11px/1.4 ${SANS}`, color: T.warn }}>
-                      Итог выставлен владельцем (по данным {kpi.plan.auto ?? '—'}%): {kpi.plan.override.reason}
-                    </span>
-                  )}
-                  {kpi.plan.byClient.map(c => (
-                    <Detail key={c.id} color={c.color} name={c.name} value={`${c.done}/${c.plan}`}
-                      note={c.source === 'plan' ? 'Instagram не подключён, по контент-плану' : ''}
-                      excused={c.cut ? [`план снижен с ${c.fullPlan} до ${c.plan}: ${c.cut.reason}`] : []} />
-                  ))}
-                </KpiRow>
-              )}
-
-              {kpi.onTime && (
-                <KpiRow
-                  first={!kpi.stories && !kpi.plan}
-                  label="Выкладка в срок"
-                  value={kpi.onTime.pct}
-                  sub={kpi.onTime.total
-                    ? `${kpi.onTime.hit} из ${kpi.onTime.total} · вт, пт, вс`
-                    : kpi.onTime.total === null ? 'Итог за месяц' : 'Дней выкладки в месяце ещё не было'}
-                  open={open === 'onTime'}
-                  onToggle={() => setOpen(open === 'onTime' ? null : 'onTime')}
-                >
-                  {kpi.onTime.override && (
-                    <span style={{ font: `400 11px/1.4 ${SANS}`, color: T.warn }}>
-                      Итог выставлен владельцем (по данным {kpi.onTime.auto ?? '—'}%): {kpi.onTime.override.reason}
-                    </span>
-                  )}
-                  {kpi.onTime.byClient.map(c => (
-                    <Detail key={c.id} color={c.color} name={c.name} value={`${c.hit}/${c.total}`}
-                      note={c.missed.length ? 'нет поста: ' + c.missed.slice(-5).map(dm).join(', ') : ''}
-                      excused={c.excused.map(e => `${dm(e.day)}: ${e.reason}`)} />
-                  ))}
-                </KpiRow>
-              )}
-            </div>
-          )}
-        </Card>
-      )}
-
-      {/* Съёмки */}
       {linked && (
-        <div>
-          <SectionTitle action="РАСПИСАНИЕ →" onAction={() => navigate('/shoots')}>
-            СЪЁМКИ · 2 НЕДЕЛИ
-          </SectionTitle>
-          <List>
-            {shoots.length === 0 && <Empty>Съёмок в ближайшие две недели нет</Empty>}
-            {shoots.map((s, i) => {
-              const c = clientRow.get(s.client_id)
-              const as = s.operator_id === empId ? 'ОПЕРАТОР' : s.smm_id === empId ? 'SMM' : ''
-              return (
-                <button
-                  key={s.id}
-                  onClick={() => navigate(`/shoots?date=${s.shoot_date}`)}
-                  style={{ ...rowStyle(i === 0), width: '100%', background: 'none', textAlign: 'left', gap: 12 }}
-                >
-                  <span style={{ width: 44, flex: 'none', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    <span style={{ color: s.shoot_date === today ? T.accentText : T.muted, ...mono(700, 9.5, '.08em') }}>
-                      {s.shoot_date === today ? 'СЕГОДНЯ' : dowOf(s.shoot_date)}
-                    </span>
-                    <span style={{ color: T.text, ...mono(700, 12, '.02em') }}>{dm(s.shoot_date)}</span>
-                  </span>
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                      <Dot color={c?.color} />
-                      <span style={{ font: `600 13.5px ${SANS}`, color: T.text, ...ellipsis }}>{c?.name || 'Без клиента'}</span>
-                    </span>
-                    <span style={{ display: 'block', marginTop: 3, color: T.muted, ...mono(500, 9.5, '.06em'), ...ellipsis }}>
-                      {[(s.time_start || '').slice(0, 5), (s.location || '').toUpperCase(), as].filter(Boolean).join(' · ') || 'ВРЕМЯ НЕ НАЗНАЧЕНО'}
-                    </span>
-                  </span>
-                </button>
-              )
-            })}
-          </List>
-        </div>
-      )}
-
-      {/* Клиенты */}
-      {myClients.length > 0 && (
-        <div>
-          <SectionTitle
-            action={myClients.length > COLLAPSED_CLIENTS ? (allClients ? 'СВЕРНУТЬ' : `ВСЕ ${myClients.length} →`) : null}
-            onAction={() => setAllClients(v => !v)}
-          >
-            {seeAll ? 'КЛИЕНТЫ' : 'МОИ КЛИЕНТЫ'} · {myClients.length}
-          </SectionTitle>
-          <List>
-            {(allClients ? myClients : myClients.slice(0, COLLAPSED_CLIENTS)).map((c, i) => {
-              const st = planStateRow(c)
-              const p = st.plan ? Math.min(Math.round((st.planDone / st.plan) * 100), 100) : 0
-              const g = gaps.find(x => x.client.id === c.id)
-              const duty = seeAll ? '' : dutyLabel(duties(c, empId))
-              return (
-                <button
-                  key={c.id}
-                  onClick={() => navigate(`/client/${c.id}`)}
-                  style={{ ...rowStyle(i === 0), width: '100%', background: 'none', textAlign: 'left', gap: 11 }}
-                >
-                  <Dot color={c.color} />
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: 'block', font: `600 13.5px ${SANS}`, color: T.text, ...ellipsis }}>{c.name}</span>
-                    <span style={{ display: 'block', marginTop: 3, color: T.muted, ...mono(500, 9.5, '.06em'), ...ellipsis }}>
-                      {[packageLabel(c.package).toUpperCase(), duty, shootNote(g)].filter(Boolean).join(' · ')}
-                    </span>
-                    {st.debt > st.debtDone && (
-                      <span style={{ display: 'block', marginTop: 2, color: T.hot, ...mono(600, 9.5, '.06em') }}>
-                        ДОЛГ {st.debt - st.debtDone}
-                      </span>
-                    )}
-                  </span>
-                  <span style={{ flex: 'none', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-                    <span style={{ color: T.text2, ...mono(600, 11, '.02em') }}>
-                      {st.planDone}/{st.plan}
-                    </span>
-                    <span style={{ width: 56, height: 4, borderRadius: 2, background: T.track, overflow: 'hidden' }}>
-                      <span style={{ display: 'block', width: `${p}%`, height: '100%', background: p < 40 ? T.hot : T.accent }} />
-                    </span>
-                  </span>
-                </button>
-              )
-            })}
-          </List>
-          {soon.length > 0 && (
-            <div style={{ marginTop: 8, font: `400 11px/1.5 ${SANS}`, color: T.faint }}>
-              Давно без съёмки, но уже назначена: {soon.map(g => `${g.client.name} (${dm(g.next)})`).join(', ')}.
+        <section className="nh-card nh-day nh-month">
+          <header>
+            <h2>{MONTHS[ym[1]]}{ym[0] !== now.getFullYear() && ` ${ym[0]}`}</h2>
+            <button aria-label="Предыдущий месяц" onClick={() => shift(-1)}><ChevronLeft size={20} strokeWidth={1.8} /></button>
+            <button aria-label="Следующий месяц" disabled={current} onClick={() => shift(1)}><ChevronRight size={20} strokeWidth={1.8} /></button>
+          </header>
+          {whole ? (
+            <div>
+              <Num label="План постов" value={monthData && planned ? percent(Math.round((done / planned) * 100)) : '–'} part={planned ? done / planned : 0} onClick={() => setSheet({ type: 'plan' })} />
+              <Num label="Команда" value={percent(teamScore)} part={(teamScore || 0) / 100} />
+              <Num label="Отстают" value={monthData ? late.length : '–'} of={monthData ? plans.length : null} part={plans.length ? late.length / plans.length : 0} />
             </div>
-          )}
-        </div>
+          ) : monthData?.kpiError ? <p>KPI не загрузился: {monthData.kpiError}. <button className="nh-more" onClick={reloadMonth}>Повторить</button></p>
+            : monthData && !(kpi?.stories || kpi?.plan || kpi?.onTime) ? <p>За этот месяц считать нечего.</p> : (
+              <div>
+                {[['stories', 'Сторис'], ['plan', 'Посты'], ['onTime', 'В срок']].filter(([k]) => !monthData || kpi[k]).map(([k, label]) => (
+                  <Num key={k} label={label} value={percent(kpi?.[k]?.pct)} part={(kpi?.[k]?.pct || 0) / 100} onClick={kpi?.[k] ? () => setSheet({ type: 'kpi', id: k }) : undefined} />
+                ))}
+              </div>
+            )}
+        </section>
       )}
 
-      {/* KPI команды — только у владельца */}
-      {seeAll && team.length > 0 && (
-        <div>
-          <SectionTitle>КОМАНДА · {MONTHS[ym[1]]}</SectionTitle>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4, marginTop: -4, marginBottom: 8 }}>
-            <MonthButton onClick={() => shiftMonth(-1)} label="‹" aria="Предыдущий месяц" />
-            <MonthButton onClick={() => shiftMonth(1)} label="›" aria="Следующий месяц" disabled={isCurrentMonth} />
-          </div>
-          <List>
-            {team.map((e, i) => (
-              <button
-                key={e.id}
-                onClick={() => setParams({ emp: e.id })}
-                style={{ ...rowStyle(i === 0), width: '100%', background: 'none', textAlign: 'left', gap: 11 }}
-              >
-                <span style={{
-                  width: 32, height: 32, borderRadius: 11, flex: 'none', background: T.avatar,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  color: T.text2, ...mono(600, 10, '.02em'),
-                }}>
-                  {initials(e.name)}
-                </span>
-                <span style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: 'block', font: `600 13px ${SANS}`, color: T.text, ...ellipsis }}>{e.name}</span>
-                  <span style={{ display: 'block', marginTop: 2, color: T.muted, ...mono(500, 9.5, '.08em') }}>
-                    {ROLE_LABEL[e.role] || e.role} · {e.clients} {plural(e.clients, 'КЛИЕНТ', 'КЛИЕНТА', 'КЛИЕНТОВ')}
-                  </span>
-                </span>
-                <span style={{ flex: 'none', display: 'flex', gap: 8 }}>
-                  <MiniKpi label="С" k={e.kpi.stories} />
-                  <MiniKpi label="П" k={e.kpi.plan} />
-                  <MiniKpi label="В" k={e.kpi.onTime} />
-                </span>
+      {whole && team.length > 0 && (
+        <section>
+          <div className="nh-head"><h2>Команда</h2><span>средний KPI</span></div>
+          <RowList items={team} shown={SHOWN}>
+            {e => (
+              <button key={e.id} className="row" onClick={() => { setParams({ emp: e.id }); window.scrollTo(0, 0) }}>
+                <Avatar name={e.name} src={e.avatar_url} />
+                <span className="txt"><strong>{e.name}</strong><span>{[
+                  e.kpi?.stories?.pct != null && `сторис ${e.kpi.stories.pct}`, e.kpi?.plan?.pct != null && `посты ${e.kpi.plan.pct}`, e.kpi?.onTime?.pct != null && `в срок ${e.kpi.onTime.pct}`,
+                ].filter(Boolean).join(', ').replace(/^./, x => x.toUpperCase()) || `${ROLE[e.role]}, ${nClients(e.clients)}`}</span></span>
+                <span className="cost"><b className={grade(e.score) === 'bad' ? 'up' : ''}>{percent(e.score)}</b></span>
               </button>
-            ))}
-          </List>
-          <div style={{ marginTop: 8, font: `400 11px/1.5 ${SANS}`, color: T.faint }}>
-            С — норма сторис, П — план постов, В — выкладка в срок.
-          </div>
-        </div>
+            )}
+          </RowList>
+        </section>
       )}
 
-      {/* Личные данные */}
-      {own && me && (
-        <div>
-          <SectionTitle>ЛИЧНЫЕ ДАННЫЕ</SectionTitle>
-          <div style={{ background: T.surface, borderRadius: 16, overflow: 'hidden' }}>
-            <label style={{ ...rowStyle(true), cursor: 'pointer' }}>
-              <span style={{ font: `500 13.5px ${SANS}`, color: T.text }}>Фото профиля</span>
-              <span style={{ marginLeft: 'auto', color: T.accentText, ...mono(600, 10.5, '.06em') }}>
-                {me.avatar_url ? 'ЗАМЕНИТЬ' : 'ЗАГРУЗИТЬ'}
-              </span>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={e => { uploadAvatar(e.target.files?.[0]); e.target.value = '' }}
-                style={{ display: 'none' }}
-              />
-            </label>
-
-            <PersonalRow
-              label="Имя в приложении"
-              value={me.name || '—'}
-              onClick={() => { setDraft({ name: me.name || '' }); setEditing('name') }}
-            />
-          </div>
-          <div style={{ marginTop: 8, font: `400 11px/1.5 ${SANS}`, color: T.faint }}>
-            Роль, доступы и список клиентов меняет только владелец.
-          </div>
-        </div>
-      )}
-
-      {own && <Notifications flash={flash} />}
-
-      {own && <Settings navigate={navigate} can={can} isAdmin={isAdmin} />}
-
-      {/* Единственный выход из приложения: в меню разделов его намеренно нет —
-          там он стоял рядом с навигацией и нажимался по ошибке.
-          Спрашиваем подтверждение: после выхода придётся вводить пароль. */}
-      {own && (
-        <button
-          onClick={async () => {
-            const ok = window.confirm('Выйти из приложения?\n\nЧтобы вернуться, понадобится почта и пароль.')
-            if (!ok) return
-            await forgetPushDevice()
-            await supabase.auth.signOut()
-            navigate('/login')
-          }}
-          style={{
-            minHeight: 48, borderRadius: 14, background: 'transparent',
-            border: `1px solid ${T.hot}`, color: T.hot,
-            ...mono(600, 12, '.08em'),
-          }}
-        >
-          ВЫЙТИ
-        </button>
-      )}
-
-      {/* Шторки правки */}
-      <Sheet open={editing === 'name'} title="Имя в приложении" onClose={() => setEditing(null)}>
-        <EditForm
-          saving={saving}
-          onSubmit={() => savePersonal({ p_name: draft.name })}
-          hint="От 2 до 24 символов. Это имя видят коллеги в съёмках и задачах."
-        >
-          <input
-            autoFocus
-            value={draft.name || ''}
-            onChange={e => setDraft({ name: e.target.value })}
-            maxLength={24}
-            style={inputStyle}
-          />
-        </EditForm>
-      </Sheet>
-
-      <Toast text={toast} />
-    </div>
-  )
-}
-
-// Подпись о съёмках в строке клиента.
-function shootNote(g) {
-  if (!g) return ''
-  if (g.next) return `СЪЁМКА ${dm(g.next)}`
-  if (g.gap === null) return 'СЪЁМОК НЕ БЫЛО'
-  if (g.gap === 0) return 'СНИМАЛИ СЕГОДНЯ'
-  return `СЪЁМКА ${g.gap} ДН. НАЗАД`
-}
-
-/* ── Мелкие части ──────────────────────────────────────────────────────── */
-
-function Card({ children }) {
-  return (
-    <div style={{
-      background: T.surface, border: `1px solid ${T.hair}`, borderRadius: 20,
-      padding: 18, display: 'flex', flexDirection: 'column', gap: 12,
-    }}>
-      {children}
-    </div>
-  )
-}
-
-function List({ children }) {
-  return (
-    <div style={{ background: T.surface, border: `1px solid ${T.hair}`, borderRadius: 16, overflow: 'hidden' }}>
-      {children}
-    </div>
-  )
-}
-
-function Empty({ children }) {
-  return <div style={{ padding: '14px 15px', font: `400 12.5px/1.5 ${SANS}`, color: T.muted }}>{children}</div>
-}
-
-function MoreButton({ onClick, children }) {
-  return (
-    <button onClick={onClick} style={{
-      ...rowStyle(false), width: '100%', justifyContent: 'center', background: 'none',
-      color: T.accentText, ...mono(700, 10, '.08em'),
-    }}>
-      {children}
-    </button>
-  )
-}
-
-function Dot({ color }) {
-  return <span style={{ width: 10, height: 10, borderRadius: 3, background: color || T.muted, flex: 'none' }} />
-}
-
-function MonthButton({ onClick, label, aria, disabled }) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={aria}
-      style={{
-        width: 30, height: 30, borderRadius: 10, border: 'none',
-        background: T.surface2, color: disabled ? T.faint : T.text,
-        opacity: disabled ? 0.5 : 1, ...mono(700, 14, '0'),
-      }}
-    >
-      {label}
-    </button>
-  )
-}
-
-function KpiRow({ first, label, value, sub, open, onToggle, children }) {
-  const color = GRADE_COLOR[grade(value)]
-  const hasDetail = Children.toArray(children).length > 0
-  return (
-    <div style={{ borderTop: first ? 'none' : '1px solid var(--g-line-2)' }}>
-      <button
-        onClick={hasDetail ? onToggle : undefined}
-        style={{
-          width: '100%', display: 'flex', alignItems: 'center', gap: 12,
-          padding: '12px 0', background: 'none', border: 'none', textAlign: 'left',
-        }}
-      >
-        <span style={{ flex: 1, minWidth: 0 }}>
-          <span style={{ display: 'block', font: `600 13.5px ${SANS}`, color: T.text }}>{label}</span>
-          <span style={{ display: 'block', marginTop: 3, color: T.muted, font: `400 11.5px/1.4 ${SANS}` }}>{sub}</span>
-        </span>
-        <span style={{ flex: 'none', font: `700 28px ${OSW}`, color }}>
-          {value === null ? '—' : `${value}%`}
-        </span>
-        {hasDetail && (
-          <span style={{ flex: 'none', color: T.muted, ...mono(600, 11, '0'), transform: open ? 'rotate(180deg)' : 'none' }}>▾</span>
-        )}
-      </button>
-      {open && hasDetail && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingBottom: 12 }}>{children}</div>
-      )}
-    </div>
-  )
-}
-
-function Detail({ color, name, value, note, excused = [] }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 9 }}>
-      <span style={{ marginTop: 4 }}><Dot color={color} /></span>
-      <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: 'block', font: `500 12.5px ${SANS}`, color: T.text2, ...ellipsis }}>{name}</span>
-        {note && <span style={{ display: 'block', marginTop: 2, font: `400 11px/1.4 ${SANS}`, color: T.faint }}>{note}</span>}
-        {excused.map(t => (
-          <span key={t} style={{ display: 'block', marginTop: 2, font: `400 11px/1.4 ${SANS}`, color: T.accentText }}>✓ зачтено {t}</span>
-        ))}
-      </span>
-      <span style={{ flex: 'none', color: T.text2, ...mono(600, 11, '.02em') }}>{value}</span>
-    </div>
-  )
-}
-
-function MiniKpi({ label, k }) {
-  if (!k) return <span style={{ width: 34, textAlign: 'center', color: T.faint, ...mono(500, 10, '0') }}>{label} —</span>
-  return (
-    <span style={{ width: 34, textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 1 }}>
-      <span style={{ color: T.faint, ...mono(500, 8.5, '.06em') }}>{label}</span>
-      <span style={{ color: GRADE_COLOR[grade(k.pct)], ...mono(700, 11, '0') }}>{k.pct === null ? '—' : k.pct}</span>
-    </span>
-  )
-}
-
-const THEME_OPTIONS = [
-  { key: 'light', label: 'СВЕТ' },
-  { key: 'dark', label: 'НОЧЬ' },
-  { key: 'burgundy', label: 'БУРГУНДИ' },
-  { key: 'system', label: 'СИСТЕМА' },
-]
-
-// Настройки и доступ к разделам: что видно, решают разрешения роли, вкладки
-// «Клиенты» и «Настройки» остаются у владельца. Сверху — выбор темы: тумблер
-// в шапке даёт только свет↔ночь, а «как в системе» выбирается здесь.
-function Settings({ navigate, can, isAdmin }) {
-  const { setting, setSetting } = useTheme()
-
-  const rows = [
-    { label: 'Клиенты и цвета', value: '→', to: '/clients', show: can('clients') },
-    { label: 'Настройки', value: '→', to: '/settings', show: isAdmin },
-  ].filter(r => r.show)
-
-  return (
-    <div>
-      <SectionTitle>НАСТРОЙКИ</SectionTitle>
-      <div style={{ background: T.surface, borderRadius: 16, overflow: 'hidden' }}>
-        <div style={{ ...rowStyle(true), gap: 12 }}>
-          <span style={{ font: `500 13.5px ${SANS}`, color: T.text, flex: 'none' }}>Тема</span>
-          <div style={{ marginLeft: 'auto', display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4 }}>
-            {THEME_OPTIONS.map(o => (
-              <button
-                key={o.key}
-                onClick={() => setSetting(o.key)}
-                style={{
-                  minHeight: 32, padding: '0 10px', borderRadius: 9, border: 'none',
-                  background: setting === o.key ? T.accent : T.surface2,
-                  color: setting === o.key ? T.onAccent : T.text2,
-                  ...mono(setting === o.key ? 700 : 500, 10, '.06em'),
-                }}
-              >
-                {o.label}
+      {whole && late.length > 0 && (
+        <section>
+          <div className="nh-head"><h2>Отстают по постам</h2><span>{nPosts(late.reduce((n, p) => n + p.debt, 0))}</span></div>
+          <RowList items={late} shown={4}>
+            {p => (
+              <button key={p.id} className="row" onClick={() => setSheet({ type: 'late', id: p.id })}>
+                <Avatar name={p.name} src={logos[p.id]} />
+                <span className="txt"><strong>{p.name}</strong><span>Вышло {p.done}, по графику {p.expected}</span></span>
+                {sent[p.id] ? <span className="out">Напомнили</span> : <span className="pill">Напомнить</span>}
               </button>
-            ))}
-          </div>
-        </div>
+            )}
+          </RowList>
+        </section>
+      )}
 
-        {rows.map(row => (
-          <button
-            key={row.label}
-            onClick={() => navigate(row.to)}
-            style={{ ...rowStyle(false), width: '100%', background: 'none', textAlign: 'left', font: `500 13.5px ${SANS}`, color: T.text }}
-          >
-            {row.label}
-            <span style={{ marginLeft: 'auto', color: T.muted, ...mono(500, 11, '.06em') }}>{row.value}</span>
+      {next && (
+        <section>
+          <div className="nh-head"><h2>Ближайшая съёмка</h2></div>
+          <button className="nh-card nh-ai" style={{ marginTop: 0 }} onClick={() => navigate(`/shoots?date=${next.shoot_date}`)}>
+            <Camera size={21} strokeWidth={1.6} />
+            <span className="txt"><strong>{base.clients.find(c => c.id === next.client_id)?.name || 'Без клиента'}</strong><span>{dayWord(next.shoot_date)}{next.time_start && ` в ${hm(next.time_start)}`}</span></span>
+            <ChevronRight size={18} strokeWidth={1.7} />
           </button>
-        ))}
-      </div>
+        </section>
+      )}
+
+      {!whole && mine.length > 0 && (
+        <section>
+          <div className="nh-head"><h2>{own ? 'Мои клиенты' : 'Клиенты'}</h2><span>{mine.length}</span></div>
+          <RowList items={mine} shown={SHOWN}>
+            {c => {
+              const st = planStateRow(c)
+              const debt = st.debt - st.debtDone
+              return (
+                <button key={c.id} className="row" onClick={() => navigate(`/client/${c.id}`)}>
+                  <Avatar name={c.name} src={logos[c.id]} />
+                  <span className="txt"><strong>{c.name}</strong><span>{[packageLabel(c.package), shootNote(gaps.get(c.id), ahead.has(c.id))].filter(Boolean).join(', ')}</span></span>
+                  {duties(c, empId).posts && <span className="cost"><b>{st.planDone} из {st.plan}</b><small className={debt > 0 ? 'up' : ''}>{debt > 0 ? `долг ${debt}` : 'постов'}</small></span>}
+                </button>
+              )
+            }}
+          </RowList>
+        </section>
+      )}
+
+      {own && (
+        <section>
+          <div className="nh-head"><h2>Настройки</h2></div>
+          <div className="nh-card nh-list nh-prefs">
+            {me && row(UserRound, 'Фото и имя', null, () => setSheet({ type: 'me' }))}
+            {row(Bell, 'Уведомления', push.loading ? null : push.on ? 'Включены' : 'Выключены', () => setSheet({ type: 'push' }))}
+            {row(Palette, 'Оформление', setting === 'system' ? 'Как на телефоне' : SKINS[setting]?.name, () => setSheet({ type: 'theme' }))}
+            {can('clients') && row(Users, 'Клиенты', null, () => navigate('/clients'))}
+            {isAdmin && row(Settings, 'Настройки приложения', null, () => navigate('/settings'))}
+            {row(LogOut, 'Выйти', null, () => setSheet({ type: 'exit' }), 'exit')}
+          </div>
+        </section>
+      )}
+
+      {sheet?.type === 'kpi' && kpi?.[sheet.id] && <KpiSheet metric={sheet.id} k={kpi[sheet.id]} month={`${MONTHS[ym[1]]} ${ym[0]}`} current={current} missing={monthData.storiesMissing} logos={logos} onClose={close} />}
+      {sheet?.type === 'plan' && (
+        <ClientPicker title={`План постов, ${MONTHS[ym[1]].toLowerCase()}`} shown={7} logos={logos} empty="Клиентов пока нет" onClose={close} onPick={id => navigate(`/client/${id}`)}
+          items={[...plans].sort((a, b) => (a.plan ? a.done / a.plan : 9) - (b.plan ? b.done / b.plan : 9)).map(p => ({ id: p.id, name: p.name, note: p.plan ? `${p.done} из ${p.plan}` : 'без плана', hot: p.debt > 0 }))} />
+      )}
+      {lateOne && <LateSheet p={lateOne} base={base} current={current} flash={flash} onClose={close} onSent={() => { setSent(x => ({ ...x, [lateOne.id]: true })); close() }} />}
+      {sheet?.type === 'push' && <HomeSheet title="Уведомления" onClose={close} cross><Notifications push={push} flash={flash} /></HomeSheet>}
+      {sheet?.type === 'theme' && <HomeThemes onClose={close} />}
+      {sheet?.type === 'me' && me && <MeSheet me={me} onSave={save} onClose={close} />}
+      {sheet?.type === 'exit' && (
+        <HomeSheet title="Выйти из приложения?" onClose={close} cross>
+          <p className="nh-lead">Чтобы вернуться, понадобится почта и пароль.</p>
+          <button className="nh-cta" onClick={exit}>Выйти</button>
+        </HomeSheet>
+      )}
+      <Note text={note} />
     </div>
   )
 }
 
-function PersonalRow({ label, value, onClick }) {
+/* ─────────────────────────────── Шторки ─────────────────────────────── */
+
+// Из чего сложился процент. Числа и строки пусты, когда сотруднику виден только
+// итог (staffView в staffKpi.js).
+function KpiSheet({ metric, k, month, current, missing, logos, onClose }) {
+  const [all, setAll] = useState(false)
+  const plan = metric === 'plan'
+  const total = plan ? k.plan : k.total
+  const sum = total === null ? 'Итог за месяц'
+    : plan ? `Вышло ${k.done} из ${k.plan}${current ? `, по графику к сегодня ${k.expected}` : ''}`
+      : metric === 'stories' ? (total ? `Норма закрыта к 12:00: ${k.hit} из ${total}` : missing ? 'Замеры ещё не включены' : 'Замеров за месяц ещё нет, бот делает их в 12:00')
+        : total ? `Вышло вовремя ${k.hit} из ${total}, дни выкладки вт, пт и вс` : 'Дней выкладки в этом месяце ещё не было'
+  const why = c => (metric === 'stories' ? c.missed.slice(-3).map(m => `${dm(m.day)} вышло ${m.done} из ${m.plan}`).join(', ')
+    : metric === 'onTime' ? (c.missed.length ? `Не было поста ${c.missed.slice(-5).map(dm).join(', ')}` : '')
+      : c.source === 'plan' ? 'Без Instagram, по контент-плану' : '')
+  const list = all ? k.byClient : k.byClient.slice(0, 6)
   return (
-    <button onClick={onClick} style={{ ...rowStyle(false), width: '100%', background: 'none', textAlign: 'left' }}>
-      <span style={{ font: `500 13.5px ${SANS}`, color: T.text }}>{label}</span>
-      <span style={{ marginLeft: 'auto', color: T.muted, ...mono(500, 10.5, '.06em') }}>
-        {value.toUpperCase()} →
-      </span>
-    </button>
+    <HomeSheet title={METRICS[metric]} onClose={onClose} cross>
+      <p className="nh-lead">{month}</p>
+      <div className="nh-score"><b>{percent(k.pct)}</b><span>{sum}</span></div>
+      {k.override && <p className="nh-busy">Итог выставлен вами, по данным {percent(k.auto)}: {k.override.reason}</p>}
+      <div className="nh-lines">
+        {list.map(c => (
+          <div key={c.id}>
+            <Avatar name={c.name} src={logos[c.id]} />
+            <span className="txt">
+              <strong>{c.name}</strong>
+              {why(c) && <span>{why(c)}</span>}
+              {(c.excused || []).map(e => <span key={e.id || e.day}>Зачтено {dm(e.day)}: {e.reason}</span>)}
+              {c.cut && <span>План снижен с {c.fullPlan} до {c.plan}: {c.cut.reason}</span>}
+            </span>
+            <b>{plan ? `${c.done} из ${c.plan}` : `${c.hit} из ${c.total}`}</b>
+          </div>
+        ))}
+        {k.byClient.length > list.length && <button className="more" onClick={() => setAll(true)}>Остальные: {k.byClient.length - list.length}<ChevronDown size={16} strokeWidth={1.8} /></button>}
+      </div>
+    </HomeSheet>
   )
 }
 
-function EditForm({ children, hint, saving, onSubmit }) {
+// Сообщение видно до отправки: оно уходит в общий чат.
+function LateSheet({ p, base, current, flash, onClose, onSent }) {
+  const c = base.clients.find(x => x.id === p.id)
+  const id = c && [c.operator_id, c.smm_id].find(e => e && duties(c, e).posts)
+  const who = base.employees.find(e => e.id === id)
+  const text = [
+    `Напоминание по постам: ${p.name}`,
+    `Вышло ${p.done}, по графику ${current ? 'к сегодня ' : ''}${p.expected}, план на месяц ${p.plan}. Не хватает: ${nPosts(p.debt)}.`,
+    who && `Отвечает: ${who.name}`,
+  ].filter(Boolean).join('\n')
   return (
-    <form
-      onSubmit={e => { e.preventDefault(); onSubmit() }}
-      style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
-    >
-      {children}
-      {hint && <div style={{ font: `400 11px/1.5 ${SANS}`, color: T.faint }}>{hint}</div>}
-      <button type="submit" disabled={saving} style={{
-        minHeight: 48, borderRadius: 13, border: 'none',
-        background: T.accent, color: T.onAccent, opacity: saving ? .6 : 1,
-        ...mono(700, 12, '.06em'),
-      }}>
-        {saving ? 'СОХРАНЯЕМ…' : 'СОХРАНИТЬ'}
-      </button>
-    </form>
+    <HomeSheet title={p.name} onClose={onClose} cross>
+      <p className="nh-lead">Бот напишет в общий чат:</p>
+      <Outgoing text={text} topic="posts" flash={flash} onSent={onSent} />
+    </HomeSheet>
   )
 }
 
-const ellipsis = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
-
-const rowStyle = first => ({
-  display: 'flex', alignItems: 'center', gap: 10,
-  minHeight: 44, padding: '14px 15px',
-  border: 'none', borderTop: first ? 'none' : '1px solid var(--g-line-2)',
-})
-
-const inputStyle = {
-  width: '100%', minHeight: 44, padding: '11px 13px', borderRadius: 12,
-  background: T.surface2, border: `1px solid ${T.soft}`, color: T.text,
-  font: `500 14px ${SANS}`, outline: 'none',
+function MeSheet({ me, onSave, onClose }) {
+  const [name, setName] = useState(me.name || '')
+  const [state, setState] = useState({ busy: false, error: null })
+  const run = async fn => {
+    setState({ busy: true, error: null })
+    const error = await fn()
+    setState({ busy: false, error })
+    return !error
+  }
+  const photo = file => run(async () => {
+    if (file.size > 2 * 1024 * 1024) return 'фото больше 2 МБ'
+    const { data } = await supabase.auth.getUser()
+    if (!data?.user) return 'войдите заново'
+    const path = `${data.user.id}/avatar.${(file.name.split('.').pop() || 'jpg').toLowerCase()}`
+    const { error } = await supabase.storage.from('avatars').upload(path, file, { upsert: true })
+    if (error) return error.message
+    // Метка времени, иначе браузер покажет прежнее фото из кэша.
+    return onSave({ p_avatar_url: `${supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl}?v=${Date.now()}` })
+  })
+  const clean = name.trim()
+  return (
+    <HomeSheet title="Фото и имя" onClose={onClose} cross>
+      <label className="nh-photo">
+        <Avatar name={me.name} src={me.avatar_url} />
+        <span>{me.avatar_url ? 'Заменить фото' : 'Загрузить фото'}</span>
+        <input type="file" accept="image/*" disabled={state.busy} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) photo(f) }} />
+      </label>
+      <form onSubmit={async e => { e.preventDefault(); if (await run(() => onSave({ p_name: clean }))) onClose() }}>
+        <h3>Имя в приложении</h3>
+        <input className="nh-in" aria-label="Имя в приложении" value={name} maxLength={24} onChange={e => setName(e.target.value)} />
+        {state.error && <p className="nh-busy" role="alert">Не удалось сохранить: {state.error}</p>}
+        <button className="nh-cta" disabled={state.busy || clean.length < 2 || clean === me.name}>{state.busy ? 'Сохраняем' : 'Сохранить'}</button>
+      </form>
+    </HomeSheet>
+  )
 }

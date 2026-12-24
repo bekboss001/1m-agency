@@ -39,7 +39,7 @@ const MOB_SECTIONS = [
   { to: '/profile',    icon: User,        label: 'Профиль',                              group: 'Команда', tab: true },
 ]
 
-const FRESH = ['/', '/shoots', '/target']
+const FRESH = ['/', '/shoots', '/target', '/profile']
 
 export { MOB_SECTIONS }
 

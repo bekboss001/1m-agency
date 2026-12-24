@@ -1,5 +1,5 @@
 // Общие части экранов в новом стиле (главная, съёмки): цвет полосы с часами,
-// аватар клиента, список с кнопкой «Остальные», короткое сообщение внизу.
+// аватар клиента, цифра с полоской, список с кнопкой «Остальные», короткое сообщение внизу.
 // Сам фон рисует DashboardLayout: он один на все новые экраны и при переходе
 // между ними не перезапускается.
 
@@ -44,6 +44,18 @@ export function RowList({ items, shown, children }) {
         </button>
       )}
     </div>
+  )
+}
+
+// Полоска под цифрой — какая часть уже сделана. Нечего делать — полоска пустая.
+export function Num({ label, value, of, part, onClick }) {
+  const Tag = onClick ? 'button' : 'div'
+  return (
+    <Tag className="num" onClick={onClick}>
+      <span>{label}</span>
+      <b>{value}{of != null && <small>из {of}</small>}</b>
+      {part !== undefined && <i><u style={{ width: `${Math.min(1, part || 0) * 100}%` }} /></i>}
+    </Tag>
   )
 }
 

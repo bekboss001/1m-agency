@@ -18,7 +18,7 @@ import InstallHint from './InstallHint'
 import HomeSheet from './HomeSheet'
 import { useHomeData, useMinutes } from './homeData'
 import HomeThemes from './HomeThemes'
-import { useTopColor, Avatar, Img, RowList } from './Screen'
+import { useTopColor, Avatar, Img, Num, RowList } from './Screen'
 import { DOW, DOW_FULL, DOW_ACC, nPosts, nShoots, hm, dayOf, dayMonth, span, crew } from './words'
 import './home.css'
 
@@ -99,18 +99,6 @@ function Day({ d, live, navigate, can, openWeek }) {
         <Num label="Съёмки" value={d.shootsToday} part={d.shootsDone / d.shootsToday} onClick={can('shoots') ? () => navigate('/shoots') : undefined} />
       </div>
     </section>
-  )
-}
-
-// Полоска под цифрой — какая часть уже сделана. Нечего делать — полоска пустая.
-function Num({ label, value, of, part, onClick }) {
-  const Tag = onClick ? 'button' : 'div'
-  return (
-    <Tag className="num" onClick={onClick}>
-      <span>{label}</span>
-      <b>{value}{of != null && <small>из {of}</small>}</b>
-      {part !== undefined && <i><u style={{ width: `${Math.min(1, part || 0) * 100}%` }} /></i>}
-    </Tag>
   )
 }
 

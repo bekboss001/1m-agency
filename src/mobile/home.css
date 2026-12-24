@@ -385,7 +385,44 @@
 .nh-text.tall { max-height: 54dvh; font-size: 14px; }
 .nh-sheet .nh-cta + .nh-cta { margin-top: 8px; }
 
-@media (prefers-reduced-motion: reduce) { .nh-sheet, .nh-spin, .nh-ring.wait svg, .nh-wait i { animation: none; } .nh-ring circle, .nh-day .num u { transition: none; } }
+/* ── Экран «Профиль» ── */
+.nh-person { gap: 14px; }
+.nh-person .nh-ava { width: 60px; height: 60px; font-size: 23px; box-shadow: 0 0 0 1px var(--h-track); }
+.nh .nh-person .face { flex: none; border-radius: 50%; }
+.nh-person h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nh section.nh-month { padding-top: 6px; }
+.nh-month header { display: flex; align-items: center; margin-right: -10px; }
+.nh-month header h2 { flex: 1; }
+.nh .nh-month header button { width: 40px; height: 40px; display: grid; place-items: center; color: var(--h-mut); }
+.nh-month header button:disabled { opacity: .35; }
+.nh .nh-month > div { margin-top: 2px; }
+.nh-month p { margin: 2px 0 0; font-size: 14px; line-height: 1.45; color: var(--h-mut); }
+.nh .nh-prefs .row { min-height: 54px; padding: 6px 14px 6px 16px; }
+.nh-prefs .row svg { flex: none; color: var(--h-mut); }
+.nh-prefs small { flex: none; font-size: 13px; color: var(--h-mut); }
+.nh .nh-prefs .exit, .nh-prefs .exit svg { color: var(--h-bad); }
+.nh-score { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+.nh-score b { font-size: 36px; line-height: 1.25; font-weight: 600; letter-spacing: -.045em; }
+.nh-score span { font-size: 13px; line-height: 1.4; color: var(--h-mut); }
+.nh-lines { margin-top: 10px; }
+.nh-lines > * { width: 100%; min-height: 58px; padding: 9px 0; display: flex; align-items: center; gap: 12px; }
+.nh-sheet .nh-lines > * + * { border-top: 1px solid var(--h-line); }
+.nh-sheet .nh-lines .nh-ava { width: 34px; height: 34px; font-size: 14px; }
+.nh-lines .txt > span { white-space: normal; line-height: 1.35; }
+.nh-lines > div > b { flex: none; font-size: 14px; font-weight: 600; letter-spacing: -.02em; }
+.nh-sheet .nh-lines .more { min-height: 48px; justify-content: center; gap: 6px; font-size: 14px; color: var(--h-mut); }
+.nh-sheet .nh-switch { flex: none; width: 50px; height: 30px; padding: 3px; border-radius: 15px; background: var(--h-track); transition: background .16s; }
+.nh-switch i { display: block; width: 24px; height: 24px; border-radius: 50%; background: var(--h-ink); opacity: .55; transition: transform .16s; }
+.nh-sheet .nh-switch[aria-checked="true"] { background: var(--h-act); }
+.nh-switch[aria-checked="true"] i { background: var(--h-on); opacity: 1; transform: translateX(20px); }
+.nh-switch:disabled { opacity: .55; }
+.nh-photo { display: flex; align-items: center; gap: 16px; margin-top: 14px; cursor: pointer; }
+.nh-sheet .nh-photo .nh-ava { width: 72px; height: 72px; font-size: 26px; }
+.nh-photo span:last-of-type { font-size: 15px; font-weight: 500; color: var(--h-acc); }
+.nh-photo input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.nh-photo:focus-within { outline: 2px solid var(--h-acc); outline-offset: 4px; border-radius: 16px; }
+
+@media (prefers-reduced-motion: reduce) { .nh-switch, .nh-switch i { transition: none; } .nh-sheet, .nh-spin, .nh-ring.wait svg, .nh-wait i { animation: none; } .nh-ring circle, .nh-day .num u { transition: none; } }
 
 @media (max-width: 374px) {
   .nh-list .go { display: none; }
