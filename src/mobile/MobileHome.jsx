@@ -237,14 +237,11 @@ const Avatar = ({ name, src }) => <span className="nh-ava">{letter(name)}<Img sr
 
 /* ─────────────────────────── Посты сегодня ──────────────────────────── */
 
-function why(p, today) {
-  const { plan } = p
+// Сколько постов до конца периода. Дата — та же, что «Договор до» в карточке.
+const periodEnd = p => `${p.plan.endsOn.slice(8)}.${p.plan.endsOn.slice(5, 7)}`
+function why(p) {
   if (p.silent && p.rest) return 'Instagram не ответил'
-  if (!p.due) return 'Вне графика'
-  if (!plan.tight) return 'По графику'
-  if (plan.lastDay === today) return 'Последний день периода'
-  if (plan.left === plan.workdays) return `Каждый день до ${plan.lastDay.slice(8)}.${plan.lastDay.slice(5, 7)}`
-  return `${nPosts(plan.left)} за ${plan.workdays} ${plural(plan.workdays, 'день', 'дня', 'дней')}`
+  return p.togo ? `Ещё ${nPosts(p.togo)} до ${periodEnd(p)}` : 'План периода закрыт'
 }
 
 function nextPosts(d) {
@@ -264,7 +261,7 @@ function Posts({ d, live, reload, open }) {
   const shown = all ? d.posts : short
   const hidden = d.posts.length - short.length
   const left = urgent.length ? urgent.reduce((n, p) => n + p.rest, 0) : d.postsLeft
-  const count = !d.postsDue ? '' : blind && live.loading ? 'считаем' : left ? nPosts(left) : 'все вышли'
+  const count = !d.postsDue ? '' : blind && live.loading ? 'считаем' : left ? `${urgent.length ? 'сегодня' : 'ещё'} ${nPosts(left)}` : 'все вышли'
   return (
     <section>
       <div className="nh-head"><h2>{urgent.length ? 'Срочно выложить' : 'Посты сегодня'}</h2><span>{count}</span></div>
@@ -292,7 +289,7 @@ function PostRow({ p, d, onClick }) {
   return (
     <button className="row" onClick={onClick}>
       <Avatar name={p.client.name} src={d.ig[p.client.id]?.avatar} />
-      <span className="txt"><strong>{p.client.name}</strong><span>{why(p, d.today)}</span></span>
+      <span className="txt"><strong>{p.client.name}</strong><span>{why(p)}</span></span>
       {p.rest > 0
         ? <span className={`pill${late ? ' hot' : ''}`}>{nPosts(p.rest)}</span>
         : <span className="out"><Check size={15} strokeWidth={2} />{p.done > 1 ? 'Вышли' : 'Вышел'}</span>}
@@ -352,7 +349,7 @@ function ClientDay({ d, live, minutes, client, onClose, navigate }) {
         </>
       )}
       <div className="nh-line"><span>Посты</span><b className={p?.plan.tight && p.rest ? 'hot' : ''}>{!p ? 'Сегодня не нужны' : p.rest ? `Сегодня ещё ${p.rest}` : p.done > 1 ? 'Вышли' : 'Вышел'}</b></div>
-      {p && p.due > 0 && p.plan.tight && <p className="nh-lead">До {dayMonth(p.plan.lastDay)} нужно {nPosts(p.plan.left)}, рабочих дней {p.plan.workdays}.</p>}
+      {p && <div className="nh-line"><span>До конца периода, {periodEnd(p)}</span><b>{p.togo ? nPosts(p.togo) : 'План закрыт'}</b></div>}
       <Reel items={items} />
       <button className="nh-cta" onClick={() => navigate(`/client/${client.id}`)}>Карточка клиента</button>
     </HomeSheet>

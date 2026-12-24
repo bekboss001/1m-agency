@@ -129,7 +129,6 @@
 .nh-line span { color: var(--h-mut); }
 .nh-line b { font-weight: 500; text-align: right; }
 .nh-line b.hot { color: var(--h-gold); }
-.nh-line + .nh-lead { margin: 4px 0 0; }
 .nh-reel { display: flex; gap: 8px; margin: 12px -16px 0; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
 .nh-reel::-webkit-scrollbar { display: none; }
 .nh-reel a { position: relative; flex: none; width: 98px; aspect-ratio: 9 / 16; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: var(--h-card); color: var(--h-mut); }

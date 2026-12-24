@@ -54,7 +54,8 @@ export function summarize(raw, live, { isAdmin, emp, today }) {
     const items = answer || []
     const done = ig ? Math.max(counted, items.length) : planned.get(client.id) || 0
     const due = plan.days[today]?.n || 0
-    return { client, plan, due, done, rest: Math.max(0, due - done), items, silent: ig && Boolean(live) && !answer }
+    // togo — сколько осталось до конца периода уже с учётом вышедшего сегодня.
+    return { client, plan, due, done, rest: Math.max(0, due - done), togo: Math.max(0, plan.left - (ig ? done : 0)), items, silent: ig && Boolean(live) && !answer }
   })
   const todayPosts = posts
     .filter(p => p.due > 0 || p.done > 0)
