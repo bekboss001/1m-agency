@@ -1,25 +1,31 @@
-// Главная телефона, вторая версия (22.12.2026).
+// Главная телефона: «Мой день» (24.12.2026).
 //
-// Порядок сверху вниз отвечает на вопросы по важности: успеваем ли месяц, что
-// сегодня, где нужна рука, когда съёмки, что с каждым клиентом. Списка задач
-// больше нет: он занимал пол-экрана одинаковыми каждый день строками.
+// Отвечает на один вопрос: что сделать сейчас и по какому клиенту. В шапке
+// сторис до 12:00 — кольцо вокруг клиента разбито на столько частей, сколько
+// сторис в норме. Ниже посты на сегодня, съёмки и те, кого пора снимать.
+// Статистики месяца здесь нет: она в профиле.
 //
-// Сотрудник видит своих клиентов, владелец всё агентство. Счёт в homeData.js.
+// Сотрудник видит своих клиентов, владелец всех. Кто сторис не ведёт, у того
+// в кольцах посты. Счёт в homeData.js.
 
-import { useEffect } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Sun, Moon, Camera, CircleDashed, Eye, ChevronRight, Check } from 'lucide-react'
+import { Sun, Moon, ChevronRight, Camera, Play, Check } from 'lucide-react'
 import { useProfile } from '../lib/useProfile'
 import { useTheme } from '../lib/ThemeContext'
-import { nowAstana, parseYmd } from '../lib/tz'
-import { addDaysIso } from '../lib/staffKpi'
+import { addDaysIso, dowOf } from '../lib/staffKpi'
 import InstallHint from './InstallHint'
-import { useHomeData } from './homeData'
+import HomeSheet from './HomeSheet'
+import { useHomeData, useMinutes } from './homeData'
 import './home.css'
 
-const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь']
+const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
 const DOW = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
-const HERO = { light: '#574EDD', dark: '#29256B' }
+const DOW_FULL = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота']
+const HERO = '#2B2927'
+const NOON = 12 * 60
+const START = 9 * 60
+const POSTS_SHOWN = 6
 
 function plural(n, one, few, many) {
   const a = Math.abs(n)
@@ -27,272 +33,307 @@ function plural(n, one, few, many) {
   if (a % 10 >= 2 && a % 10 <= 4 && (a % 100 < 12 || a % 100 > 14)) return few
   return many
 }
-const posts = n => `${n} ${plural(n, 'пост', 'поста', 'постов')}`
+const nPosts = n => `${n} ${plural(n, 'пост', 'поста', 'постов')}`
+const nShoots = n => `${n} ${plural(n, 'съёмка', 'съёмки', 'съёмок')}`
+const nClients = n => `${n} ${plural(n, 'клиента', 'клиентов', 'клиентов')}`
 const hm = t => (t || '').slice(0, 5)
-const names = list => list.map(c => c.name).join(', ')
-// Отстал меньше чем наполовину от графика — жёлтый, сильнее — красный.
-const tone = p => (p.debt === 0 ? 'ok' : p.done >= p.expected / 2 ? 'mid' : 'lag')
+const dayOf = iso => Number(iso.slice(8, 10))
+const dayMonth = iso => `${dayOf(iso)} ${MONTHS_GEN[Number(iso.slice(5, 7)) - 1]}`
+const clock = ms => new Date(ms + 5 * 3600e3).toISOString().slice(11, 16)
+function span(min) {
+  const h = Math.floor(min / 60)
+  const m = min % 60
+  return [h && `${h} ч`, m && `${m} мин`].filter(Boolean).join(' ')
+}
 
 export default function MobileHome() {
   const navigate = useNavigate()
   const { profile, can } = useProfile()
   const { theme, toggle } = useTheme()
-  const { data: d, error, reload } = useHomeData(profile)
+  const { data: d, error, live, reload } = useHomeData(profile)
+  const minutes = useMinutes()
   const isAdmin = profile?.role === 'admin'
-  const now = nowAstana()
+  const [sheet, setSheet] = useState(null) // { kind: 'stories', id } | { kind: 'week' }
+  const close = useCallback(() => setSheet(null), [])
 
   // Полоса с часами продолжает шапку, на других экранах цвет прежний.
   useEffect(() => {
     const meta = document.querySelector('meta[name="theme-color"]')
     if (!meta) return
-    const id = setTimeout(() => { meta.content = HERO[theme] }, 0)
+    const id = setTimeout(() => { meta.content = HERO }, 0)
     return () => { clearTimeout(id); meta.content = theme === 'light' ? '#EEF0F4' : '#08090B' }
   }, [theme])
 
-  const name = profile?.full_name || profile?.email || ''
+  const hero = heroOf({ d, live, error, minutes })
+  const opened = sheet?.kind === 'stories' ? d?.stories.find(s => s.client.id === sheet.id) : null
 
   return (
     <div className="nh">
       <header className="nh-hero">
         <div className="nh-top">
-          <button className="nh-ava" aria-label="Мой профиль" onClick={() => navigate('/profile')}
-            style={{ textAlign: 'center' }}>
-            {d?.avatar ? <img src={d.avatar} alt="" /> : (name.trim()[0] || '·').toUpperCase()}
-          </button>
-          <span className="nh-month">{MONTHS[now.getMonth()]} {now.getFullYear()}</span>
-          <button className="nh-ava" onClick={toggle} aria-label={theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему'}>
+          <span>{d ? `${DOW_FULL[dowOf(d.today)]}, ${dayMonth(d.today)}` : ' '}</span>
+          <button className="nh-theme" onClick={toggle} aria-label={theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему'}>
             {theme === 'dark' ? <Sun size={19} strokeWidth={1.6} /> : <Moon size={19} strokeWidth={1.6} />}
           </button>
         </div>
-
-        <div className="nh-main">
-          <p>{isAdmin ? 'Вышло постов за месяц' : 'Вышло постов у ваших клиентов'}</p>
-          <div className="nh-num" aria-label={d ? `${d.done} из ${d.plan}` : undefined}>
-            {d ? d.done : '–'}{d && d.plan > 0 && <span>/{d.plan}</span>}
+        <h1>{hero.title}</h1>
+        <p>{hero.sub}{hero.retry && <button onClick={reload}>Повторить</button>}</p>
+        {hero.rings && (
+          <div className={`nh-rings${hero.rings.length > 5 ? ' many' : ''}`}>
+            {hero.rings.map(r => (
+              <button key={r.client.id}
+                onClick={() => (hero.kind === 'stories' ? setSheet({ kind: 'stories', id: r.client.id }) : navigate(`/client/${r.client.id}`))}>
+                <Ring total={r.total} done={r.done} pending={r.pending}>
+                  <Avatar client={r.client} src={d.avatars[r.client.id]?.avatar} />
+                </Ring>
+                <b>{r.client.name}</b><span>{r.note}</span>
+              </button>
+            ))}
           </div>
-          <p className="sub">{!d ? (error ? 'Нет данных' : 'Загружаем…') : d.plan === 0 ? 'План постов не задан' : <><b>{d.pct}%</b> плана, {daysLeft(d.daysLeft)}</>}</p>
-        </div>
-
-        <Trio d={d} navigate={navigate} can={can} now={now} />
+        )}
       </header>
 
       <div className="nh-body">
         <InstallHint />
         {error && (
-          <div className="nh-card nh-empty">
-            Не удалось загрузить данные. <button className="nh-more" onClick={reload}>Повторить</button>
-          </div>
+          <div className="nh-box nh-empty">Не удалось загрузить данные. <button className="nh-more" onClick={reload}>Повторить</button></div>
         )}
         {d && d.clients.length === 0 && (
-          <div className="nh-card nh-empty">
+          <div className="nh-box nh-empty">
             {isAdmin ? 'Активных клиентов пока нет.' : 'За вами пока не закреплён ни один клиент. Это делает владелец в карточке клиента.'}
           </div>
         )}
-        {d && d.plan > 0 && <Pace d={d} />}
-        {d && d.clients.length > 0 && <Attention d={d} navigate={navigate} can={can} />}
-        {d && <Shoots d={d} navigate={navigate} can={can} isAdmin={isAdmin} />}
-        {d && d.plans.length > 0 && <Clients d={d} navigate={navigate} can={can} />}
+        {d && d.clients.length > 0 && <Posts d={d} live={live} reload={reload} navigate={navigate} openWeek={() => setSheet({ kind: 'week' })} />}
+        {d && d.clients.length > 0 && <Shoots d={d} navigate={navigate} can={can} />}
       </div>
+
+      {opened && <Stories s={opened} loading={live.loading} minutes={minutes} onClose={close} navigate={navigate} />}
+      {sheet?.kind === 'week' && d && <Week d={d} onClose={close} navigate={navigate} />}
     </div>
   )
 }
 
-const daysLeft = n => (n === 0 ? 'сегодня последний день' : `${plural(n, 'остался', 'осталось', 'осталось')} ${n} ${plural(n, 'день', 'дня', 'дней')}`)
+/* ─────────────────────────────── Шапка ──────────────────────────────── */
 
-/* ─────────────────────── Три показателя в шапке ─────────────────────── */
+// Что сказать первым. Порядок веток и есть порядок важности.
+function heroOf({ d, live, error, minutes }) {
+  if (!d) return { title: error ? 'Нет данных' : 'Загружаем день…', sub: ' ' }
+  if (!d.clients.length) return { title: 'Клиентов пока нет', sub: ' ' }
 
-function Trio({ d, navigate, can, now }) {
-  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-  const list = d?.todayShoots || []
-  const next = list.find(s => s.status !== 'done' && s.time_start && hm(s.time_start) >= hhmm)
-  const untimed = list.some(s => s.status !== 'done' && !s.time_start)
-  const st = d?.stories
-  const go = (page, to) => () => { if (can(page)) navigate(to) }
+  if (d.dayOff) {
+    const next = addDaysIso(d.today, 1)
+    const shoots = d.shoots.filter(s => s.shoot_date === next).length
+    const what = [d.totals[1] && nPosts(d.totals[1]), shoots && nShoots(shoots)].filter(Boolean).join(' и ')
+    return { title: 'Сегодня выходной', sub: `Завтра ${what || 'ничего не запланировано'}` }
+  }
+
+  if (d.stories.length) {
+    const rings = d.stories.map(s => ({
+      client: s.client, total: s.plan, done: s.done || 0, pending: s.done === null && live.loading && s.linked,
+      note: !s.linked ? 'не подключён' : s.done === null ? (live.loading ? 'считаем' : 'нет ответа') : s.done >= s.plan ? 'готово' : `${s.done} из ${s.plan}`,
+    }))
+    const base = { kind: 'stories', rings }
+    if (!d.storiesKnown) {
+      return live.loading
+        ? { ...base, title: 'Сторис до 12:00', sub: 'Считаем, сколько уже вышло' }
+        : { ...base, title: 'Сторис до 12:00', sub: live.error ? 'Instagram не ответил.' : 'Нет ответа от Instagram.', retry: true }
+    }
+    if (!d.storiesLeft) return { ...base, title: 'Все сторис вышли', sub: `Норма закрыта у ${nClients(d.storiesKnown)}` }
+    if (minutes < NOON) {
+      return { ...base, title: `Сторис: ещё ${d.storiesLeft} до 12:00`, sub: minutes < START ? 'Считаем с 9:00' : `Осталось ${span(NOON - minutes)}` }
+    }
+    return { ...base, title: `Сторис: не хватает ${d.storiesLeft}`, sub: 'Норма была до 12:00' }
+  }
+
+  if (!d.posts.length) return { title: 'Сегодня постов нет', sub: nextPosts(d) }
+  return {
+    kind: 'posts',
+    title: d.postsLeft ? `Посты: ещё ${d.postsLeft} сегодня` : 'Все посты вышли',
+    sub: !live.data && live.loading ? 'Считаем, сколько уже вышло'
+      : !live.data && live.error ? 'Instagram не ответил, вышедшие могут быть не видны'
+        : d.postsLeft ? `Вышло ${d.postsDone} из ${d.postsDue}` : nextPosts(d),
+    rings: d.posts.map(p => ({
+      client: p.client, total: Math.max(p.due, 1), done: Math.min(p.done, Math.max(p.due, 1)),
+      note: p.rest ? nPosts(p.rest) : 'готово',
+    })),
+  }
+}
+
+function nextPosts(d) {
+  const i = d.totals.findIndex((n, k) => k > 0 && n > 0)
+  if (i < 0) return 'На неделю вперёд постов нет'
+  return `${i === 1 ? 'Завтра' : `В ${['воскресенье', 'понедельник', 'вторник', 'среду', 'четверг', 'пятницу', 'субботу'][dowOf(d.week[i])]}`} ${nPosts(d.totals[i])}`.replace('В вторник', 'Во вторник')
+}
+
+// Кольцо из частей: сколько частей закрашено, столько сторис вышло.
+function Ring({ total, done, pending, children }) {
+  const R = 31
+  const L = 2 * Math.PI * R
+  const gap = total > 1 ? 7 : 0
+  const len = L / total - gap
   return (
-    <div className="nh-trio">
-      <button onClick={go('shoots', '/shoots')}>
-        <span>Съёмки сегодня</span><b>{d ? list.length : '–'}</b>
-        <small>{!d ? '' : !list.length ? 'свободный день' : next ? `в ${hm(next.time_start)}` : untimed ? 'есть без времени' : 'все прошли'}</small>
+    <span className={`nh-ring${pending ? ' wait' : ''}`}>
+      <svg viewBox="0 0 68 68" aria-hidden="true">
+        {Array.from({ length: total }, (_, i) => (
+          <circle key={i} cx="34" cy="34" r={R} className={i < done ? 'on' : ''} strokeDasharray={`${len} ${L - len}`}
+            transform={`rotate(${-90 + (360 / total) * i + (gap ? 6.5 : 0)} 34 34)`} />
+        ))}
+      </svg>
+      {children}
+    </span>
+  )
+}
+
+// Аватарка из Instagram, а без неё буква. Ссылка живёт недолго: не открылась —
+// тоже буква.
+function Avatar({ client, src }) {
+  const [broken, setBroken] = useState(null)
+  return (
+    <span className="nh-ava">
+      {src && broken !== src
+        ? <img src={src} alt="" referrerPolicy="no-referrer" onError={() => setBroken(src)} />
+        : (client.name.replace(/^[^\p{L}\p{N}]+/u, '')[0] || '·').toUpperCase()}
+    </span>
+  )
+}
+
+/* ─────────────────────────── Посты сегодня ──────────────────────────── */
+
+function why(p, today) {
+  const { plan } = p
+  if (!p.due) return 'Вне графика'
+  if (!plan.tight) return 'По графику'
+  if (plan.lastDay === today) return 'Сегодня последний день периода'
+  if (plan.left === plan.workdays) return `Каждый день до ${dayMonth(plan.lastDay)}`
+  return `${nPosts(plan.left)} за ${plan.workdays} ${plural(plan.workdays, 'день', 'дня', 'дней')}`
+}
+
+function Posts({ d, live, reload, navigate, openWeek }) {
+  const [all, setAll] = useState(false)
+  const shown = all ? d.posts : d.posts.slice(0, POSTS_SHOWN)
+  // Пока Instagram не ответил, «вышло 0» было бы неправдой.
+  const blind = !live.data && (live.loading || live.error)
+  const count = !d.postsDue ? 'неделя' : blind ? (live.loading ? 'считаем' : `нужно ${d.postsDue}`) : `вышло ${d.postsDone} из ${d.postsDue}`
+  return (
+    <section>
+      <button className="nh-head" onClick={openWeek}>
+        <h2>Посты сегодня</h2>
+        <span>{count}<ChevronRight size={16} strokeWidth={1.8} /></span>
       </button>
-      {!d || st ? (
-        <button onClick={go('clients', '/clients')}>
-          <span>Сторис</span><b>{!d ? '–' : st.total ? `${st.hit} из ${st.total}` : '–'}</b>
-          <small>{!d ? '' : st.total ? (st.hit === st.total ? 'норма закрыта' : 'норма к 12:00') : st.waiting ? 'замер в 12:00' : 'замера нет'}</small>
+      {blind && live.error && (
+        <div className="nh-empty flat">Instagram не ответил, вышедшие сегодня посты могут быть не видны. <button className="nh-more" onClick={reload}>Повторить</button></div>
+      )}
+      {d.posts.length === 0 && <div className="nh-empty flat">{d.dayOff ? 'В среду посты не выкладываем.' : `Сегодня выкладывать нечего. ${nextPosts(d)}.`}</div>}
+      {shown.map(p => {
+        const cover = p.items.find(m => m.image) || p.items[0]
+        return (
+          <div className="nh-post" key={p.client.id}>
+            <button className="main" onClick={() => navigate(`/client/${p.client.id}`)}>
+              <Avatar client={p.client} src={d.avatars[p.client.id]?.avatar} />
+              <span className="txt"><strong>{p.client.name}</strong><span className={p.plan.tight && p.rest ? 'late' : ''}>{p.silent && p.rest ? 'Instagram не ответил' : why(p, d.today)}</span></span>
+              {p.rest > 0
+                ? <span className={`nh-pill${p.plan.tight ? ' hot' : ''}`}>{nPosts(p.rest)}</span>
+                : <span className="nh-done">{p.done > 1 ? 'Вышли' : 'Вышел'}</span>}
+            </button>
+            {cover?.permalink && <Cover m={cover} className="nh-cover" label={`Открыть в Instagram: ${p.client.name}`} />}
+          </div>
+        )
+      })}
+      {d.posts.length > POSTS_SHOWN && (
+        <button className="nh-all" onClick={() => setAll(v => !v)}>{all ? 'Свернуть' : `Ещё ${d.posts.length - POSTS_SHOWN}`}</button>
+      )}
+    </section>
+  )
+}
+
+// Картинка публикации, по нажатию сама публикация в Instagram.
+function Cover({ m, className, label, children }) {
+  const [broken, setBroken] = useState(false)
+  return (
+    <a className={className} href={m.permalink || undefined} target="_blank" rel="noreferrer" aria-label={label}>
+      {m.image && !broken
+        ? <img src={m.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
+        : <Play size={16} strokeWidth={1.6} />}
+      {children}
+    </a>
+  )
+}
+
+/* ─────────────────────────────── Съёмки ─────────────────────────────── */
+
+function Shoots({ d, navigate, can }) {
+  const today = d.shoots.filter(s => s.shoot_date === d.today)
+  // Сегодня съёмок нет — показываем ближайшую, чтобы она не стала сюрпризом.
+  const list = today.length ? today : d.shoots.slice(0, 1)
+  const when = iso => (iso === d.today ? '' : iso === addDaysIso(d.today, 1) ? 'завтра' : `${DOW[dowOf(iso)]}, ${dayOf(iso)}`)
+  const need = d.needShoot
+  if (!list.length && !need.length) return null
+  return (
+    <section className="nh-shoots">
+      {list.map(s => (
+        <button key={s.id} className="nh-box nh-shoot" onClick={() => { if (can('shoots')) navigate(`/shoots?date=${s.shoot_date}`) }}>
+          <span className="t">{hm(s.time_start) || 'Время?'}{when(s.shoot_date) && <small>{when(s.shoot_date)}</small>}</span>
+          <span className="txt">
+            <strong>Съёмка, {d.clientOf.get(s.client_id)?.name || 'клиент в архиве'}</strong>
+            <span>{[d.people.get(s.operator_id) || 'Оператор не назначен', s.location].filter(Boolean).join(', ')}</span>
+          </span>
         </button>
-      ) : (
-        <button onClick={go('shoots', '/shoots')}>
-          <span>Нужна съёмка</span><b>{d.needShoot.length}</b>
-          <small>{d.needShoot.length ? plural(d.needShoot.length, 'клиенту', 'клиентам', 'клиентам') : d.clients.length ? 'всех снимаем' : 'нет клиентов'}</small>
+      ))}
+      {need.length > 0 && (
+        <button className="nh-box nh-shoot" onClick={() => { if (can('shoots')) navigate('/shoots?new=1') }}>
+          <Camera size={21} strokeWidth={1.6} />
+          <span className="txt"><strong>Пора снимать: {need.length}</strong><span>{need.map(c => c.name).join(', ')}</span></span>
+          {can('shoots') && <ChevronRight size={16} strokeWidth={1.8} />}
         </button>
       )}
-      <button onClick={go('clients', '/clients')}>
-        <span>Отстают</span><b>{d ? d.lagging : '–'}</b>
-        <small>{!d ? '' : d.lagging ? `на ${posts(d.debt)}` : d.clients.length ? 'все в графике' : 'нет клиентов'}</small>
-      </button>
-    </div>
-  )
-}
-
-/* ───────────────────────────── Темп месяца ──────────────────────────── */
-
-// Гладкая линия через точки, которая нигде не идёт вниз: наклон в точке не
-// больше утроенного меньшего из соседних (правило Фрича и Карлсона).
-function smooth(p) {
-  if (p.length < 2) return ''
-  const k = p.slice(1).map((q, i) => (q[1] - p[i][1]) / (q[0] - p[i][0]))
-  const m = p.map((_, i) => {
-    const a = k[i - 1] ?? k[i]
-    const b = k[i] ?? k[i - 1]
-    if (a * b <= 0) return 0
-    return Math.sign(a) * Math.min(Math.abs(a + b) / 2, 3 * Math.min(Math.abs(a), Math.abs(b)))
-  })
-  return p.slice(1).reduce((s, [x1, y1], i) => {
-    const [x0, y0] = p[i]
-    const h = (x1 - x0) / 3
-    return `${s}C${x0 + h} ${y0 + m[i] * h} ${x1 - h} ${y1 - m[i + 1] * h} ${x1} ${y1}`
-  }, `M${p[0][0]} ${p[0][1]}`)
-}
-
-function Pace({ d }) {
-  const { days, points } = d.pace
-  const W = 320
-  const H = 104
-  const top = Math.max(d.plan, 1)
-  const x = i => (i / Math.max(days - 1, 1)) * W
-  const y = v => H - 3 - (v / top) * (H - 9)
-  // Берём значение раз в три дня и сегодняшнее: посты выходят по определённым
-  // дням, и линия по каждому дню превращалась в мелкую лесенку.
-  const knots = points.map((v, i) => [x(i), y(v)]).filter((_, i) => i % 3 === 0 || i === points.length - 1)
-  const line = smooth(knots)
-  const last = points.length - 1
-  const onPace = d.behind <= d.plan * 0.02
-  const t = onPace ? 'ok' : d.behind / top > 0.15 ? 'lag' : 'mid'
-  const ticks = [1, Math.round(days * 0.25), Math.round(days * 0.5), Math.round(days * 0.75), days]
-  return (
-    <section className="nh-card nh-chart">
-      <header>
-        <h2>Темп месяца</h2>
-        <span className={`nh-tag ${t}`}>{onPace ? 'по графику' : 'ниже плана'}</span>
-      </header>
-      <div className="nh-key"><span>Вышло <b>{d.done}</b></span><span>План на сегодня <b>{d.expected}</b></span></div>
-      <div className="nh-plot">
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img"
-          aria-label={`Вышло ${d.done} из ${d.plan} за ${points.length} дней месяца`}>
-          <defs>
-            <linearGradient id="nh-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="var(--h-brand)" stopOpacity=".16" /><stop offset="1" stopColor="var(--h-brand)" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <path d={`M0 ${y(0)}L${W} ${y(d.plan)}`} stroke="var(--h-mut)" strokeOpacity=".55" strokeWidth="1.2" strokeDasharray="3 4" fill="none" vectorEffect="non-scaling-stroke" />
-          {last > 0 && <path d={`${line} L${x(last)} ${H} L0 ${H}Z`} fill="url(#nh-fill)" />}
-          {last > 0 && <path d={line} stroke="var(--h-brand)" strokeWidth="2" strokeLinecap="round" fill="none" vectorEffect="non-scaling-stroke" />}
-        </svg>
-        {last >= 0 && <i style={{ left: `${(x(last) / W) * 100}%`, top: `${(y(points[last]) / H) * 100}%` }} />}
-      </div>
-      <div className="nh-axis" aria-hidden="true">{ticks.map(n => <span key={n}>{n}</span>)}</div>
     </section>
   )
 }
 
-/* ────────────────────────── Требует внимания ────────────────────────── */
+/* ─────────────────────────────── Шторки ─────────────────────────────── */
 
-function Attention({ d, navigate, can }) {
-  const one = list => (list.length === 1 ? `/client/${list[0].id}` : null)
-  const missed = d.stories?.missed || []
-  const rows = [
-    missed.length && {
-      key: 'st', t: 'lag', icon: CircleDashed, title: 'Сторис не закрыты', hint: names(missed), n: missed.length,
-      to: one(missed) || (can('clients') && '/clients'),
-    },
-    d.needShoot.length && {
-      key: 'sh', t: 'mid', icon: Camera, title: 'Пора назначить съёмку', hint: names(d.needShoot), n: d.needShoot.length,
-      to: can('shoots') && '/shoots?new=1',
-    },
-    d.review > 0 && {
-      key: 'rv', t: '', icon: Eye, title: 'Посты на проверке', hint: 'Ждут согласования', n: d.review,
-      to: can('content') && '/content',
-    },
-  ].filter(Boolean)
+function Stories({ s, loading, minutes, onClose, navigate }) {
+  const rest = s.done === null ? null : Math.max(0, s.plan - s.done)
+  const line = !s.linked ? 'Instagram не подключён, посчитать сторис нечем.'
+    : rest === null ? (loading ? 'Считаем, сколько уже вышло…' : 'Instagram не ответил.')
+      : rest === 0 ? `Норма закрыта: ${s.done} из ${s.plan}.`
+        : `Вышло ${s.done} из ${s.plan}, ${minutes < NOON ? `нужно ещё ${rest} до 12:00` : `не хватает ${rest}`}.`
   return (
-    <section>
-      <div className="nh-head"><h2>Требует внимания</h2></div>
-      <div className="nh-card nh-rows">
-        {rows.length === 0 && (
-          <div className="nh-row">
-            <span className="nh-ico ok"><Check size={20} strokeWidth={1.8} /></span>
-            <span className="txt"><strong>Всё под контролем</strong><span>Съёмки назначены, на проверке пусто</span></span>
-          </div>
-        )}
-        {rows.map(({ key, t, icon: Icon, title, hint, n, to }) => (
-          <button key={key} className="nh-row" onClick={() => { if (to) navigate(to) }}>
-            <span className={`nh-ico ${t}`}><Icon size={20} strokeWidth={1.6} /></span>
-            <span className="txt"><strong>{title}</strong><span>{hint}</span></span>
-            <b className={t}>{n}</b>
-            {to && <ChevronRight size={16} strokeWidth={1.8} />}
-          </button>
-        ))}
-      </div>
-    </section>
+    <HomeSheet title={s.client.name} onClose={onClose}>
+      <p className="nh-lead">{line}</p>
+      {s.items.length > 0 && (
+        <div className="nh-reel">
+          {s.items.map(m => (
+            <Cover key={m.id} m={m} className="nh-story" label={`Сторис в ${clock(m.ms)}, открыть в Instagram`}><span>{clock(m.ms)}</span></Cover>
+          ))}
+        </div>
+      )}
+      <button className="nh-cta" onClick={() => navigate(`/client/${s.client.id}`)}>Карточка клиента</button>
+    </HomeSheet>
   )
 }
 
-/* ─────────────────────────── Ближайшие съёмки ───────────────────────── */
-
-function Shoots({ d, navigate, can, isAdmin }) {
-  const tomorrow = addDaysIso(d.today, 1)
-  // Снятое сегодня уже не «ближайшее».
-  const list = d.shoots.filter(s => s.status !== 'done')
-  const shown = list.slice(0, 4)
-  const when = iso => {
-    if (iso === d.today) return 'сегодня'
-    if (iso === tomorrow) return 'завтра'
-    const dt = parseYmd(iso)
-    return `${DOW[dt.getDay()]}, ${dt.getDate()}`
-  }
+function Week({ d, onClose, navigate }) {
   return (
-    <section>
-      <div className="nh-head">
-        <h2>Ближайшие съёмки</h2>
-        {can('shoots') && <button className="nh-more" onClick={() => navigate('/shoots')}>{list.length > shown.length ? `Все ${list.length}` : 'Расписание'}</button>}
+    <HomeSheet title="Посты на неделю" onClose={onClose}>
+      <div className="nh-week">
+        <div className="r h"><span />{d.week.map((iso, i) => <span key={iso} className={i ? '' : 'now'}>{DOW[dowOf(iso)]}<b>{dayOf(iso)}</b></span>)}</div>
+        <div className="rows">
+          {d.weekRows.map(p => (
+            <button className="r" key={p.client.id} onClick={() => navigate(`/client/${p.client.id}`)}>
+              <strong>{p.client.name}</strong>
+              {d.week.map((iso, i) => {
+                const day = p.plan.days[iso]
+                const out = i === 0 && p.done > 0 && !p.rest
+                return <span key={iso}>{out ? <i className="out"><Check size={14} strokeWidth={2.4} /></i> : day ? <i className={day.extra ? 'x' : ''}>{i ? day.n : p.rest}</i> : null}</span>
+              })}
+            </button>
+          ))}
+          {d.weekRows.length === 0 && <p className="nh-lead">На неделю вперёд постов нет.</p>}
+        </div>
+        <div className="r f"><span>Всего</span>{d.totals.map((n, i) => <span key={i}>{n || ''}</span>)}</div>
       </div>
-      <div className="nh-card nh-rows nh-shoots">
-        {shown.length === 0 && <div className="nh-empty">{isAdmin ? 'На неделю вперёд съёмок не назначено.' : 'У вас нет съёмок на неделю вперёд.'}</div>}
-        {shown.map(s => (
-          <button key={s.id} className="nh-row" onClick={() => { if (can('shoots')) navigate(`/shoots?date=${s.shoot_date}`) }}>
-            <span className={`nh-when${s.shoot_date === d.today ? ' now' : ''}`}>
-              <b>{hm(s.time_start) || '–'}</b><small>{when(s.shoot_date)}</small>
-            </span>
-            <span className="txt">
-              <strong>{d.clientOf.get(s.client_id)?.name || 'Клиент в архиве'}</strong>
-              <span>{[d.people.get(s.operator_id) || 'Оператор не назначен', s.location].filter(Boolean).join(', ')}</span>
-            </span>
-            <ChevronRight size={16} strokeWidth={1.8} />
-          </button>
-        ))}
-      </div>
-    </section>
-  )
-}
-
-/* ─────────────────────────────── Клиенты ────────────────────────────── */
-
-function Clients({ d, navigate, can }) {
-  return (
-    <section>
-      <div className="nh-head">
-        <h2>Клиенты</h2>
-        {can('clients') && <button className="nh-more" onClick={() => navigate('/clients')}>Все {d.clients.length}</button>}
-      </div>
-      <div className="nh-strip">
-        {d.plans.slice(0, 10).map(p => (
-          <button key={p.id} className={`nh-client ${tone(p)}`} onClick={() => navigate(`/client/${p.id}`)}>
-            <span className="nm">{p.name}</span>
-            <span className="n">{p.done}</span>
-            <span className="bar"><i style={{ width: `${p.pct}%` }} /></span>
-            <span className="st"><em>{p.debt ? `отстаёт на ${p.debt}` : p.done >= p.plan ? 'план закрыт' : 'по графику'}</em>из {p.plan}</span>
-          </button>
-        ))}
-      </div>
-    </section>
+      <p className="nh-key"><span><i />по графику</span><span><i className="x" />добавлено, чтобы закрыть период</span></p>
+    </HomeSheet>
   )
 }

@@ -48,6 +48,24 @@ export async function fetchInstagramStats(accountId, since, until) {
   return callInstagram({ action: 'stats', accountId, since, until })
 }
 
+// Сегодняшние сторис и посты с картинками, для главной. Главную открывают много
+// раз в день, поэтому ответ живёт две минуты; на другой день он не годится.
+const DAY_FRESH_MS = 2 * 60 * 1000
+let dayCache = null
+
+/** Последний сохранённый ответ за сегодня, пусть и несвежий, или null. */
+export const cachedInstagramDay = key =>
+  (dayCache && dayCache.key === key && dayCache.data.date === today() ? dayCache.data : null)
+
+export async function fetchInstagramDay(clientIds, { force = false } = {}) {
+  const key = clientIds.join()
+  const have = cachedInstagramDay(key)
+  if (!force && have && Date.now() - dayCache.at < DAY_FRESH_MS) return { data: have, error: null }
+  const res = await callInstagram({ action: 'day', clientIds }).catch(() => ({ data: null, error: { message: 'Нет связи' } }))
+  if (res.data?.clients) dayCache = { key, at: Date.now(), data: res.data }
+  return res.data && !res.data.clients ? { data: null, error: { message: 'Пустой ответ' } } : res
+}
+
 // Период плана привязан ко дню окончания договора: договор до 9 числа означает
 // месяц с 9-го по 9-е, а не календарный.
 // Само определение общее с сервером, см. server/contractPeriod.js.

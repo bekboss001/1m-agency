@@ -1,8 +1,11 @@
 // Instagram через Graph API. Токен Meta живёт на сервере, как и в meta-insights.
 //
-// Два действия:
-//   accounts — перечислить бизнес-аккаунты Instagram, доступные токену;
-//   stats    — посчитать посты одного аккаунта за период.
+// Действия:
+//   accounts  — перечислить бизнес-аккаунты Instagram, доступные токену;
+//   stats     — посчитать посты одного аккаунта за период;
+//   analytics — статистика аккаунта за период;
+//   day       — сегодняшние сторис и посты клиентов с картинками, для главной;
+//   preview   — проверка сверки без записи.
 //
 // Считаются посты, карусели и reels — всё, что попадает в /media. Сторис туда
 // не входят: у них отдельная точка и время жизни сутки, суточный пересчёт их
@@ -10,7 +13,8 @@
 
 import { anchorDay, periodOf, previousPeriod, astanaToday } from '../server/contractPeriod.js'
 import { buildLedger } from '../server/ledger.js'
-import { GRAPH, collect, fetchFeed } from '../server/igMedia.js'
+import { GRAPH, collect, fetchFeed, fetchDay } from '../server/igMedia.js'
+import { astanaClock, astanaMs, STORIES_START } from '../server/tgSchedule.js'
 import { computeSync, rowIssues, feedStart } from '../server/syncEngine.js'
 import { contentWindow, planContentSync } from '../server/contentSync.js'
 import { isAdmin, isStaff } from '../server/authz.js'
@@ -181,6 +185,45 @@ export default async function handler(req, res) {
     } catch (e) {
       console.error('instagram stats:', e)
       return res.status(502).json({ error: 'Не удалось получить статистику' })
+    }
+  }
+
+  /* ─────────────────────── Сегодняшний день клиентов ─────────────────────── */
+
+  // Номера аккаунтов берём из базы, а не из запроса: приложение называет
+  // клиентов, и посмотреть этим путём посторонний аккаунт нельзя.
+  if (action === 'day') {
+    const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+    const ids = Array.isArray(req.body?.clientIds) ? [...new Set(req.body.clientIds)] : []
+    if (!ids.length || ids.length > 200 || !ids.every(id => UUID.test(String(id)))) {
+      return res.status(400).json({ error: 'Некорректный список клиентов' })
+    }
+
+    try {
+      const listRes = await fetch(
+        `${supabaseUrl}/rest/v1/clients?select=id,instagram_account_id&is_active=is.true&instagram_account_id=not.is.null&id=in.(${ids.join(',')})`,
+        { headers: sbHeaders },
+      )
+      if (!listRes.ok) return res.status(502).json({ error: 'Не удалось прочитать клиентов' })
+      const queue = await listRes.json()
+
+      const { date } = astanaClock()
+      const from = astanaMs(date, STORIES_START)
+      const clients = {}
+      const worker = async () => {
+        while (queue.length) {
+          const c = queue.shift()
+          clients[c.id] = await fetchDay(c.instagram_account_id, { from, today: date }, metaToken)
+        }
+      }
+      await Promise.all(Array.from({ length: 10 }, worker))
+
+      const failed = Object.values(clients).filter(c => c.error)
+      if (failed.length) console.warn(`instagram day: без ответа ${failed.length}, первая ошибка: ${failed[0].error}`)
+      return res.status(200).json({ date, clients })
+    } catch (e) {
+      console.error('instagram day:', e)
+      return res.status(502).json({ error: 'Не удалось получить сегодняшние публикации' })
     }
   }
 

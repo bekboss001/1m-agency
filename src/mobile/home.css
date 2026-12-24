@@ -1,64 +1,48 @@
-/* Новая главная телефона и её нижняя панель.
+/* Главная телефона «Мой день», её шторки и нижняя панель.
  *
- * Свои токены --h-*: остальные экраны пока на прежнем стекле (--g-*), и
- * перекрашивать их заодно нельзя. Когда новый вид примут, эти значения станут
- * общими.
+ * Палитра «Графит и шампань». Свои токены --h-*: остальные экраны пока на
+ * прежнем стекле (--g-*). Когда новый вид примут, эти значения станут общими.
  *
- * Правила вида: один акцентный цвет; три начертания (400 подписи, 500 действия,
- * 600 цифры и заголовки), жирнее не бывает; красный и зелёный только там, где
- * они что-то сообщают. */
+ * Правила вида: графит и один акцент, шампань. Шапка тёмная в обеих темах,
+ * меняется только лист под ней. Красный только там, где не успеваем, зелёный
+ * только у вышедшего. Начертания: 400 подписи, 500 имена, 600 заголовки. */
 
 :root, :root[data-theme="light"] {
-  --h-bg: #F8F8FA;
-  --h-card: #FFFFFF;
-  --h-ink: #111114;
-  --h-mut: #70707A;
-  --h-line: #EFEFF2;
-  --h-track: #EDEDF1;
-  --h-brand: #5B52E5;
-  --h-brand-text: #544BDB;
-  --h-hero-1: #574EDD;
-  --h-hero-2: #6962EE;
-  --h-plus-1: #7A73F5;
-  --h-plus-2: #554BDD;
-  --h-red: #CF3526;
-  --h-red-fill: #EC5B4B;
-  --h-amber: #96600A;
-  --h-ok: #22804A;
-  --h-ok-soft: #EAF7EF;
-  --h-red-soft: #FDF0EE;
-  --h-amber-soft: #FCF4E4;
-  --h-shadow: 0 0 0 1px rgba(17,17,35,.035), 0 1px 3px rgba(17,17,35,.03);
+  --h-bg: #FFFFFF;
+  --h-box: #F5F4F2;
+  --h-ink: #1A1917;
+  --h-mut: #716D66;
+  --h-line: #ECEAE6;
+  --h-accent: #80602A;
+  --h-pill: #F1EEE8;
+  --h-pill-ink: #3A352C;
+  --h-hot: #24221F;
+  --h-hot-ink: #F3E3C6;
+  --h-red: #B8391F;
+  --h-ok: #2B7A50;
+  --h-dot: #ECE6DA;
+  --h-dot-x: #FBDDD3;
 }
 :root[data-theme="dark"] {
-  --h-bg: #0C0C0F;
-  --h-card: #16161A;
-  --h-ink: #F5F5F7;
-  --h-mut: #9A9AA5;
-  --h-line: #232329;
-  --h-track: #29292F;
-  --h-brand: #8780FF;
-  --h-brand-text: #A9A4FF;
-  --h-hero-1: #29256B;
-  --h-hero-2: #3D3799;
-  --h-plus-1: #8780FF;
-  --h-plus-2: #5D54E6;
-  --h-red: #FF8B7B;
-  --h-red-fill: #EE6856;
-  --h-amber: #EDBB62;
-  --h-ok: #77D69B;
-  --h-ok-soft: #15281C;
-  --h-red-soft: #2F1A18;
-  --h-amber-soft: #2B2212;
-  --h-shadow: 0 0 0 1px rgba(255,255,255,.04);
+  --h-bg: #161617;
+  --h-box: #202021;
+  --h-ink: #F3F0EA;
+  --h-mut: #9F9B93;
+  --h-line: #29292A;
+  --h-accent: #DCC299;
+  --h-pill: #2A2A2B;
+  --h-pill-ink: #EEE9DF;
+  --h-hot: #DCC299;
+  --h-hot-ink: #1D1810;
+  --h-red: #EC8F72;
+  --h-ok: #9CC7A4;
+  --h-dot: #35322C;
+  --h-dot-x: #4A2A1E;
 }
 
-.nh, .nh-bar, .nh-sheet {
-  font-family: 'Inter', -apple-system, system-ui, sans-serif; font-weight: 400; font-optical-sizing: auto;
-  font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; letter-spacing: -.006em;
-}
+.nh, .nh-bar, .nh-sheet { --gold: #DCC299; font-family: 'Onest', -apple-system, system-ui, sans-serif; font-weight: 400; line-height: 1.3; -webkit-font-smoothing: antialiased; }
 .nh button, .nh-bar button, .nh-sheet button { font: inherit; letter-spacing: inherit; color: inherit; border: 0; background: none; padding: 0; text-align: left; }
-.nh button:focus-visible, .nh-bar button:focus-visible, .nh-sheet button:focus-visible { outline: 2px solid var(--h-brand); outline-offset: 2px; }
+.nh :is(button, a):focus-visible, .nh-bar button:focus-visible, .nh-sheet :is(button, a):focus-visible { outline: 2px solid var(--h-accent); outline-offset: 2px; }
 
 /* Нижний отступ главной свой: у <main> он прозрачный, и под листом были бы
    видны пятна прежнего фона. */
@@ -66,121 +50,116 @@
 
 /* ── Шапка ── */
 .nh-hero {
-  position: relative; overflow: hidden; color: #fff;
-  padding: calc(12px + env(safe-area-inset-top)) 16px 38px;
-  background: linear-gradient(180deg, var(--h-hero-1), var(--h-hero-2));
+  padding: calc(8px + env(safe-area-inset-top)) 0 46px; color: #F6F2EA;
+  background: radial-gradient(100% 90% at 88% -8%, #4A4640 0, rgba(38,37,36,.6) 45%, transparent 78%), linear-gradient(180deg, #1C1C1D, #0F0F10);
 }
-/* Косые полосы света, растворяются к низу. */
-.nh-hero::before {
-  content: ''; position: absolute; inset: -20% -30% 20% -10%;
-  background:
-    linear-gradient(115deg, transparent 46%, rgba(255,255,255,.16) 53%, transparent 59%),
-    linear-gradient(115deg, transparent 60%, rgba(255,255,255,.22) 70%, transparent 76%),
-    linear-gradient(115deg, transparent 78%, rgba(255,255,255,.10) 84%, transparent 91%);
-  -webkit-mask-image: linear-gradient(200deg, #000 10%, transparent 72%); mask-image: linear-gradient(200deg, #000 10%, transparent 72%);
-}
-:root[data-theme="dark"] .nh-hero::before { opacity: .55; }
-.nh-hero > * { position: relative; }
-.nh-top { display: flex; align-items: center; justify-content: space-between; }
-.nh button.nh-ava { width: 44px; height: 44px; border-radius: 50%; overflow: hidden; background: rgba(255,255,255,.14); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); display: grid; place-items: center; font-size: 15px; font-weight: 500; }
+.nh-top { display: flex; align-items: center; justify-content: space-between; padding: 0 12px 0 20px; font-size: 14px; color: #B5B0A6; }
+.nh .nh-theme { width: 44px; height: 44px; display: grid; place-items: center; }
+.nh-hero h1 { margin: 2px 20px 0; font-size: 28px; line-height: 1.15; font-weight: 500; letter-spacing: -.025em; text-wrap: balance; }
+.nh-hero > p { margin: 5px 20px 0; min-height: 18px; font-size: 14px; color: #B5B0A6; }
+.nh .nh-hero > p button { margin: -13px 0; padding: 13px 8px; color: var(--gold); font-weight: 500; }
+.nh-hero :is(button):focus-visible { outline-color: var(--gold) !important; }
+
+.nh-rings { display: flex; justify-content: space-between; gap: 6px; margin-top: 20px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+.nh-rings::-webkit-scrollbar { display: none; }
+/* Больше пяти не помещается: лента, последний виден наполовину. */
+.nh-rings.many { justify-content: flex-start; gap: 10px; scroll-snap-type: x proximity; scroll-padding-left: 16px; }
+.nh .nh-rings button { flex: 0 1 72px; min-width: 60px; text-align: center; scroll-snap-align: start; }
+.nh .nh-rings.many button { flex: none; width: 68px; }
+.nh-rings b, .nh-rings button > span:last-child { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.nh-rings b { margin-top: 8px; font-weight: 500; }
+.nh-rings button > span:last-child { margin-top: 1px; font-size: 12px; color: #B5B0A6; }
+.nh-ring { position: relative; display: block; width: 100%; max-width: 68px; aspect-ratio: 1; margin: 0 auto; }
+.nh-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.nh-ring circle { fill: none; stroke: rgba(255,255,255,.17); stroke-width: 3; stroke-linecap: round; transition: stroke .3s ease; }
+.nh-ring circle.on { stroke: var(--gold); }
+.nh-ring.wait svg { animation: nh-wait 1.4s ease-in-out infinite; }
+.nh-ring .nh-ava { position: absolute; inset: 11.5%; width: auto; height: auto; font-size: 20px; background: #35332F; color: #EFE5D3; }
+@keyframes nh-wait { 50% { opacity: .35; } }
+
+.nh-ava { flex: none; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; font-size: 16px; font-weight: 500; background: var(--h-pill); color: var(--h-pill-ink); }
 .nh-ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.nh-month { padding: 7px 14px; border-radius: 16px; background: rgba(255,255,255,.14); font-size: 13px; font-weight: 500; }
-.nh-main { text-align: center; padding-top: 24px; }
-.nh-main p { margin: 0; font-size: 13px; color: #ECEBFF; }
-.nh-main .sub b { font-weight: 600; color: #fff; }
-.nh-num { margin: 4px 0 6px; font-size: 54px; line-height: 1.12; font-weight: 600; letter-spacing: -.022em; font-variant-numeric: normal; }
-.nh-num span { margin-left: 3px; color: rgba(255,255,255,.58); }
-.nh-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 24px; padding: 13px 0; border-radius: 16px; background: rgba(38,28,150,.20); box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
-:root[data-theme="dark"] .nh-trio { background: rgba(0,0,0,.20); }
-.nh .nh-trio button { min-width: 0; min-height: 62px; padding: 0 4px; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
-.nh-trio button + button { box-shadow: -1px 0 0 rgba(255,255,255,.13); }
-.nh-trio span, .nh-trio small { font-size: 12px; white-space: nowrap; letter-spacing: -.015em; }
-.nh-trio span { color: #E3E1FF; }
-.nh-trio small { font-weight: 500; color: #fff; }
-.nh-trio b { font-size: 19px; line-height: 1.2; font-weight: 600; letter-spacing: -.025em; }
 
 /* ── Лист ── */
-.nh-body { position: relative; min-height: 60px; margin-top: -20px; padding: 14px 14px 0; border-radius: 20px 20px 0 0; background: var(--h-bg); display: flex; flex-direction: column; gap: 22px; }
-.nh-card { background: var(--h-card); border-radius: 16px; box-shadow: var(--h-shadow); }
-.nh h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.018em; }
-.nh .nh-chart h2 { font-size: 15px; }
-.nh-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px; margin-bottom: 4px; min-height: 34px; }
-.nh .nh-more { min-height: 44px; margin: -5px 0; padding-left: 16px; font-size: 13px; font-weight: 500; color: var(--h-brand-text); }
-.nh-tag { flex: none; padding: 3px 8px; border-radius: 7px; font-size: 12px; font-weight: 500; white-space: nowrap; }
-.nh-tag.ok { color: var(--h-ok); background: var(--h-ok-soft); }
-.nh-tag.mid { color: var(--h-amber); background: var(--h-amber-soft); }
-.nh-tag.lag { color: var(--h-red); background: var(--h-red-soft); }
+.nh-body { position: relative; min-height: 60px; margin-top: -26px; padding: 12px 20px 0; border-radius: 28px 28px 0 0; background: var(--h-bg); display: flex; flex-direction: column; gap: 14px; }
+.nh h2, .nh-sheet h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+.nh .nh-head { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.nh-head span { display: flex; align-items: center; gap: 3px; font-size: 14px; color: var(--h-mut); }
+.nh .nh-more { min-height: 44px; margin: -12px 0; padding: 0 6px; font-weight: 500; color: var(--h-accent); }
+.nh .nh-box { border-radius: 18px; background: var(--h-box); }
+.nh-empty { padding: 15px 16px; font-size: 14px; line-height: 1.45; color: var(--h-mut); }
+.nh-empty.flat { padding: 4px 0 8px; }
 
-.nh-chart { padding: 15px 16px 13px; }
-.nh-chart header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.nh-key { display: flex; gap: 16px; margin: 7px 0 14px; font-size: 13px; color: var(--h-mut); }
-.nh-key span { display: flex; align-items: center; gap: 6px; }
-.nh-key b { font-weight: 600; color: var(--h-ink); }
-.nh-key span::before { content: ''; width: 12px; border-top: 2px solid var(--h-brand); border-radius: 2px; }
-.nh-key span + span::before { height: 1.5px; border: 0; border-radius: 0; background: repeating-linear-gradient(90deg, var(--h-mut) 0 3px, transparent 3px 5px); width: 13px; }
-.nh-plot { position: relative; height: 88px; }
-.nh-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.nh-plot i { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--h-brand); box-shadow: 0 0 0 2px var(--h-card); }
-.nh-axis { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--h-mut); }
+.txt { flex: 1; min-width: 0; }
+.txt strong, .txt > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.txt strong { font-size: 16px; font-weight: 500; letter-spacing: -.008em; }
+.txt > span { margin-top: 1px; font-size: 13px; color: var(--h-mut); }
+.txt > span.late { color: var(--h-red); }
 
-/* ── Строки ── */
-.nh-rows { overflow: hidden; }
-.nh .nh-row, .nh-sheet .nh-row { position: relative; width: 100%; min-height: 58px; padding: 9px 14px 9px 16px; display: flex; align-items: center; gap: 13px; }
-/* Линия начинается от текста, а не от края карточки. */
-.nh-row + .nh-row::before { content: ''; position: absolute; top: 0; right: 0; left: 49px; border-top: 1px solid var(--h-line); }
-.nh-shoots .nh-row + .nh-row::before { left: 77px; }
-.nh-row:active { background: var(--h-bg) !important; }
-.nh-row .txt { flex: 1; min-width: 0; }
-.nh-row strong, .nh-row .txt > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nh-row strong { font-size: 15px; font-weight: 500; letter-spacing: -.014em; }
-.nh-row .txt > span { margin-top: 2px; font-size: 13px; color: var(--h-mut); }
-.nh-row > b { font-size: 15px; font-weight: 600; }
-.nh-row > b.lag { color: var(--h-red); }
-.nh-row > svg { flex: none; margin-left: -5px; color: var(--h-mut); opacity: .6; }
-.nh-ico { flex: none; width: 20px; height: 20px; display: grid; place-items: center; color: var(--h-brand); }
-.nh-ico.lag { color: var(--h-red); }
-.nh-ico.ok { color: var(--h-ok); }
-.nh-when { flex: none; width: 48px; }
-.nh-when b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -.02em; }
-.nh-when small { display: block; margin-top: 2px; font-size: 12px; color: var(--h-mut); white-space: nowrap; }
-.nh-when.now small { color: var(--h-brand-text); font-weight: 500; }
-.nh-empty { padding: 16px; font-size: 14px; line-height: 1.45; color: var(--h-mut); }
+.nh-post { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--h-line); }
+.nh .nh-post .main { flex: 1; min-width: 0; min-height: 62px; display: flex; align-items: center; gap: 12px; }
+.nh-pill { flex: none; padding: 8px 13px; border-radius: 12px; font-size: 14px; font-weight: 500; white-space: nowrap; background: var(--h-pill); color: var(--h-pill-ink); }
+.nh-pill.hot { background: var(--h-hot); color: var(--h-hot-ink); }
+.nh-done { flex: none; font-size: 14px; font-weight: 500; color: var(--h-ok); }
+.nh-cover { flex: none; width: 36px; height: 46px; border-radius: 9px; overflow: hidden; display: grid; place-items: center; background: var(--h-pill); color: var(--h-mut); }
+.nh-cover img, .nh-story img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.nh .nh-all { width: 100%; min-height: 48px; text-align: center; font-size: 14px; font-weight: 500; color: var(--h-accent); }
 
-/* ── Клиенты ── */
-.nh-strip { display: flex; gap: 10px; margin: 0 -14px; padding: 1px 14px 4px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-left: 14px; scrollbar-width: none; }
-.nh-strip::-webkit-scrollbar { display: none; }
-.nh .nh-client { flex: none; width: 168px; padding: 14px 15px 13px; scroll-snap-align: start; background: var(--h-card); border-radius: 16px; box-shadow: var(--h-shadow); }
-.nh-client .nm { display: block; font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nh-client .n { display: block; margin: 11px 0 9px; font-size: 25px; line-height: 1; font-weight: 600; letter-spacing: -.035em; }
-.nh-client .bar { display: block; height: 4px; border-radius: 2px; background: var(--h-track); overflow: hidden; }
-.nh-client .bar i { display: block; height: 100%; border-radius: 2px; background: var(--h-brand); }
-.nh-client.lag .bar i { background: var(--h-red-fill); }
-.nh-client .st { display: flex; justify-content: space-between; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--h-mut); white-space: nowrap; }
-.nh-client .st em { font-style: normal; }
-.nh-client.lag .st em { color: var(--h-red); }
+.nh-shoots { display: flex; flex-direction: column; gap: 10px; }
+.nh .nh-shoot { width: 100%; min-height: 66px; padding: 12px 16px; display: flex; align-items: center; gap: 16px; }
+.nh-shoot .t { flex: none; font-size: 23px; line-height: 1.1; font-weight: 500; letter-spacing: -.03em; }
+.nh-shoot .t small { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--h-mut); }
+.nh-shoot > svg { flex: none; color: var(--h-accent); }
+.nh-shoot > svg:last-child, .nh-head svg, .nh-row > svg:last-child { color: var(--h-mut); }
 
 /* ── Нижняя панель ── */
 .nh-bar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: grid; grid-template-columns: 1fr 1fr 68px 1fr 1fr; align-items: center;
-  padding: 5px 6px calc(8px + env(safe-area-inset-bottom)); background: var(--h-card); box-shadow: 0 -1px 0 var(--h-line);
+  padding: 6px 6px calc(8px + env(safe-area-inset-bottom)); background: var(--h-bg); border-top: 1px solid var(--h-line);
 }
 .nh-bar .tab { position: relative; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; color: var(--h-mut); }
-.nh-bar .tab.on { color: var(--h-brand-text); font-weight: 500; }
-.nh-bar .tab em { position: absolute; top: 4px; left: calc(50% + 9px); width: 6px; height: 6px; border-radius: 50%; background: var(--h-red-fill); border: 2px solid var(--h-card); box-sizing: content-box; }
-.nh-bar .add { justify-self: center; width: 54px; height: 54px; margin-top: -30px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: linear-gradient(160deg, var(--h-plus-1), var(--h-plus-2)); box-shadow: 0 6px 16px rgba(84,75,219,.30), inset 0 1px 0 rgba(255,255,255,.22); transition: transform .15s ease; }
+.nh-bar .tab.on { color: var(--h-accent); font-weight: 600; }
+.nh-bar .tab em { position: absolute; top: 4px; left: calc(50% + 9px); width: 6px; height: 6px; border-radius: 50%; background: var(--h-red); border: 2px solid var(--h-bg); box-sizing: content-box; }
+.nh-bar .add { justify-self: center; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; color: #1B160D; background: linear-gradient(145deg, #EAD5B1, #BD9D6D); transition: transform .15s ease; }
 .nh-bar .add:active { transform: scale(.95); }
 
-/* ── Лист «Добавить» ── */
-.nh-over { position: fixed; inset: 0; z-index: 250; display: flex; align-items: flex-end; background: rgba(12,12,22,.42); overscroll-behavior: contain; }
-.nh-sheet { width: 100%; padding: 20px 14px calc(20px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; background: var(--h-bg); color: var(--h-ink); animation: nh-up .22s ease; }
-.nh-sheet h2 { margin: 0 2px 14px; font-size: 18px; font-weight: 600; letter-spacing: -.02em; }
-.nh .nh-sheet .nh-row, .nh-sheet .nh-row { min-height: 62px; }
-.nh-sheet .close { width: 100%; min-height: 48px; margin-top: 10px; border-radius: 14px; text-align: center; font-size: 15px; font-weight: 500; color: var(--h-mut); }
-@keyframes nh-up { from { transform: translateY(40px); opacity: .4; } }
-@media (prefers-reduced-motion: reduce) { .nh-sheet { animation: none; } .nh-bar .add { transition: none; } }
+/* ── Шторки ── */
+.nh-over { position: fixed; inset: 0; z-index: 250; display: flex; align-items: flex-end; background: rgba(8,8,9,.6); overscroll-behavior: contain; }
+.nh-sheet { width: 100%; max-height: 88dvh; overflow-y: auto; padding: 22px 20px calc(12px + env(safe-area-inset-bottom)); border-radius: 28px 28px 0 0; background: var(--h-bg); color: var(--h-ink); animation: nh-up .22s ease; }
+.nh-sheet h2 { font-size: 20px; }
+.nh-sheet .nh-row { width: 100%; min-height: 64px; display: flex; align-items: center; gap: 14px; border-bottom: 1px solid var(--h-line); }
+.nh-sheet .nh-row > svg { flex: none; color: var(--h-accent); }
+.nh-sheet .nh-rows { margin-top: 8px; }
+.nh-sheet .close { width: 100%; min-height: 52px; margin-top: 4px; text-align: center; font-size: 15px; font-weight: 500; color: var(--h-mut); }
+.nh-sheet .nh-cta { width: 100%; min-height: 50px; margin-top: 16px; border-radius: 14px; text-align: center; font-size: 15px; font-weight: 500; background: var(--h-hot); color: var(--h-hot-ink); }
+.nh-lead { margin: 6px 0 0; font-size: 14px; color: var(--h-mut); }
+.nh-reel { display: flex; gap: 8px; margin: 16px -20px 0; padding: 0 20px; overflow-x: auto; scrollbar-width: none; }
+.nh-reel::-webkit-scrollbar { display: none; }
+.nh-story { position: relative; flex: none; width: 104px; aspect-ratio: 9 / 16; border-radius: 14px; overflow: hidden; display: grid; place-items: center; background: var(--h-box); color: var(--h-mut); }
+.nh-story span { position: absolute; left: 7px; bottom: 7px; padding: 2px 7px; border-radius: 8px; font-size: 12px; font-weight: 500; color: #fff; background: rgba(10,10,10,.62); }
 
-/* Узкие телефоны: подписи трёх показателей остаются в одну строку. */
+.nh-week { margin-top: 12px; }
+.nh-week .r { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) repeat(7, 33px); align-items: center; text-align: center; font-size: 13px; }
+.nh-week button.r { min-height: 44px; }
+.nh-week .rows { max-height: 52dvh; overflow-y: auto; }
+.nh-week strong { padding-right: 6px; text-align: left; font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nh-week .h { padding-bottom: 8px; font-size: 12px; color: var(--h-mut); }
+.nh-week .h b { display: block; font-size: 15px; font-weight: 500; color: var(--h-ink); }
+.nh-week .h .now, .nh-week .h .now b { color: var(--h-accent); font-weight: 600; }
+.nh-week .f { padding-top: 8px; color: var(--h-mut); border-top: 1px solid var(--h-line); }
+.nh-week .f span:first-child { text-align: left; }
+.nh-week i, .nh-key i { width: 26px; height: 26px; margin: auto; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 600; background: var(--h-dot); color: var(--h-ink); }
+.nh-week i.x, .nh-key i.x { background: var(--h-dot-x); color: var(--h-red); }
+.nh-week i.out { background: none; color: var(--h-ok); }
+.nh-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 14px 0 0; font-size: 13px; color: var(--h-mut); }
+.nh-key span { display: flex; align-items: center; gap: 7px; }
+.nh-key i { width: 11px; height: 11px; margin: 0; }
+
+@keyframes nh-up { from { transform: translateY(40px); opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { .nh-sheet, .nh-ring.wait svg { animation: none; } .nh-bar .add, .nh-ring circle { transition: none; } }
+
 @media (max-width: 374px) {
-  .nh .nh-trio button { padding: 0 1px; }
-  .nh-trio span, .nh-trio small { letter-spacing: -.035em; }
+  .nh-hero h1 { font-size: 25px; }
+  .nh-week .r { grid-template-columns: minmax(0, 1fr) repeat(7, 29px); }
+  .nh-week i { width: 24px; height: 24px; }
 }
