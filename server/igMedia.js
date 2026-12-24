@@ -121,7 +121,7 @@ async function quick(url) {
  *
  * @param from   момент UTC, с которого считаются сторис (09:00 по Астане)
  * @param today  день по Астане
- * @returns { avatar, stories, posts, error } — stories или posts равны null,
+ * @returns { avatar, last, stories, posts, error } — stories или posts равны null,
  *   если именно их Meta не отдала
  */
 export async function fetchDay(accountId, { from, today }, token) {
@@ -130,8 +130,14 @@ export async function fetchDay(accountId, { from, today }, token) {
     quick(`${GRAPH}/${accountId}?fields=profile_picture_url,media.limit(15)%7Bid,timestamp,media_type,media_product_type,media_url,thumbnail_url,permalink%7D&access_token=${token}`),
   ])
   const error = st.error || acc.error
+  // Самая свежая публикация с картинкой, пусть и не сегодняшняя: ею подписана
+  // плитка клиента. Закреплённые посты лента отдаёт первыми, поэтому по времени.
+  const last = (acc.media?.data || [])
+    .filter(m => m.timestamp && mediaKind(m) && imageOf(m))
+    .sort((a, b) => parseIgTime(b.timestamp) - parseIgTime(a.timestamp))[0]
   return {
     avatar: acc.profile_picture_url || null,
+    last: last ? { ms: parseIgTime(last.timestamp), date: astanaDate(last.timestamp), image: imageOf(last) } : null,
     stories: st.error ? null : (st.data || [])
       .filter(m => m.timestamp && parseIgTime(m.timestamp) >= from)
       .map(m => ({ id: m.id, ms: parseIgTime(m.timestamp), video: m.media_type === 'VIDEO', image: imageOf(m), permalink: m.permalink || null }))

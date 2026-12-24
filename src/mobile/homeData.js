@@ -70,6 +70,8 @@ export function summarize(raw, live, { isAdmin, emp, today }) {
     dayOff,
     clients,
     stories,
+    storiesPlan: sum(stories, s => (s.linked ? s.plan : 0)),
+    storiesDone: sum(stories, s => Math.min(s.done || 0, s.plan)),
     storiesLeft: sum(stories, s => (s.done === null ? 0 : Math.max(0, s.plan - s.done))),
     storiesKnown: stories.filter(s => s.done !== null).length,
     posts: todayPosts,
@@ -80,6 +82,7 @@ export function summarize(raw, live, { isAdmin, emp, today }) {
     totals,
     weekRows: posts.filter(p => p.done > 0 || week.some(d => p.plan.days[d])).sort((a, b) => b.plan.tight - a.plan.tight),
     shoots,
+    shootsByDay: week.map(d => shoots.filter(s => s.shoot_date === d).length),
     needShoot: shootGaps({ clients, shoots: raw.shoots, today }).filter(g => g.needs).map(g => g.client),
   }
 }
@@ -109,7 +112,7 @@ export function useHomeData(profile) {
       supabase.from('clients')
         .select(`id, name, color, package, smm_id, operator_id, instagram_account_id, contract_end, period_day, ${PLAN_COLUMNS}`)
         .eq('is_active', true).order('number'),
-      supabase.from('employees').select('id, name'),
+      supabase.from('employees').select('id, name, avatar_url'),
       supabase.from('shoots')
         .select('id, client_id, shoot_date, time_start, location, status, operator_id, smm_id')
         .gte('shoot_date', addDaysIso(today, -SHOOT_LOOKBACK_DAYS))
@@ -160,7 +163,8 @@ export function useHomeData(profile) {
       ...summarize(base.raw, live.data, { isAdmin, emp, today: base.today }),
       people: new Map(base.raw.employees.map(e => [e.id, e.name])),
       clientOf: new Map(base.raw.clients.map(c => [c.id, c])),
-      avatars: live.data || {},
+      me: base.raw.employees.find(e => e.id === emp) || null,
+      ig: live.data || {},
     }
   }, [base, live.data, isAdmin, emp])
 

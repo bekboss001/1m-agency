@@ -1,4 +1,4 @@
-// Нижняя панель новой главной: по два раздела с каждой стороны и «+» в центре.
+// Нижняя панель новой главной: плавающая, с подписью только у открытого раздела.
 //
 // Пока стоит только на главной: остальные экраны ещё в прежнем виде и со своей
 // лентой (DashboardLayout.jsx). «Таргет» владельца здесь уехал в меню.
@@ -24,17 +24,13 @@ export default function HomeTabBar({ can, onMenu, menuOpen, dot }) {
     <>
       <nav className="nh-bar" aria-label="Разделы">
         <button className="tab on" aria-current="page" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
-          <Home size={22} strokeWidth={1.7} fill="currentColor" fillOpacity=".16" />Главная
+          <Home size={20} strokeWidth={1.8} />Главная
         </button>
-        {can('shoots')
-          ? <button className="tab" onClick={() => navigate('/shoots')}><Camera size={22} strokeWidth={1.6} />Съёмки</button>
-          : <span />}
-        {actions.length > 0
-          ? <button className="add" aria-label="Добавить" onClick={() => setAdding(true)}><Plus size={24} strokeWidth={1.8} /></button>
-          : <span />}
-        <button className="tab" onClick={() => navigate('/profile')}><User size={22} strokeWidth={1.6} />Профиль</button>
-        <button className="tab" aria-expanded={menuOpen} onClick={onMenu}>
-          <LayoutGrid size={22} strokeWidth={1.6} />Меню{dot && <em />}
+        {can('shoots') && <button className="tab" aria-label="Съёмки" onClick={() => navigate('/shoots')}><Camera size={21} strokeWidth={1.6} /></button>}
+        {actions.length > 0 && <button className="tab" aria-label="Добавить" onClick={() => setAdding(true)}><Plus size={23} strokeWidth={1.7} /></button>}
+        <button className="tab" aria-label="Профиль" onClick={() => navigate('/profile')}><User size={21} strokeWidth={1.6} /></button>
+        <button className="tab" aria-label={dot ? 'Меню, есть новое' : 'Меню'} aria-expanded={menuOpen} onClick={onMenu}>
+          <LayoutGrid size={21} strokeWidth={1.6} />{dot && <em />}
         </button>
       </nav>
 
