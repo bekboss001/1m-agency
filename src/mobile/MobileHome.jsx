@@ -73,7 +73,7 @@ export default function MobileHome() {
 
   return (
     <div className="nh">
-      <img key={skin} className="nh-bg" src={SKINS[skin].wave} alt="" decoding="sync" />
+      <img key={skin} className="nh-bg" src={SKINS[skin].bg} alt="" decoding="sync" />
       <header className="nh-top">
         <div>
           <h1>{first ? `Привет, ${first}!` : 'Привет!'}</h1>

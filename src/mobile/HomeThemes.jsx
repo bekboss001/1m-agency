@@ -6,15 +6,15 @@ import { flushSync } from 'react-dom'
 import { Check, Smartphone } from 'lucide-react'
 import { useTheme } from '../lib/ThemeContext'
 import HomeSheet from './HomeSheet'
-import light from './wave-light.webp'
-import dark from './wave-dark.webp'
-import burgundy from './wave-burgundy.webp'
+import light from './bg-light.webp'
+import dark from './bg-dark.webp'
+import burgundy from './bg-burgundy.webp'
 
 // top — цвет фона у верхнего края, им красится полоса с часами.
 export const SKINS = {
-  light: { name: 'Светлая', wave: light, top: '#EEF1F5' },
-  dark: { name: 'Тёмная', wave: dark, top: '#060709' },
-  burgundy: { name: 'Бургунди', wave: burgundy, top: '#1C060B' },
+  light: { name: 'Светлая', bg: light, top: '#F7D9C6' },
+  dark: { name: 'Тёмная', bg: dark, top: '#4A2716' },
+  burgundy: { name: 'Бургунди', bg: burgundy, top: '#4C101C' },
 }
 
 // Новое оформление раскрывается кругом из-под пальца. Где браузер так не умеет
@@ -44,7 +44,7 @@ export default function HomeThemes({ onClose }) {
         {Object.entries(SKINS).map(([key, s]) => (
           <button key={key} aria-pressed={setting === key} onClick={pick(key)}>
             <span className="pic" data-skin={key}>
-              <img src={s.wave} alt="" />
+              <img src={s.bg} alt="" />
               <i /><i /><i />
               {setting === key && <em><Check size={14} strokeWidth={2.6} /></em>}
             </span>

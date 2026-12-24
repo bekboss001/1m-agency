@@ -1,67 +1,70 @@
 /* Главная телефона «Мой день», её шторки и нижняя панель.
  *
- * Жидкое стекло над неподвижной волной (24.12.2026). Оформлений три, у каждого свой
- * фон и свой материал: светлая — жемчуг и чёрные кнопки, тёмная — жидкий хром и
- * платина, бургунди — шёлк и слоновая кость. Выбор лежит в html[data-skin] (HomeThemes.jsx,
- * lib/ThemeContext.jsx), здесь только токены --h-*. Свечения и градиентов на тексте
- * нет намеренно. Остальные экраны пока на прежнем стекле. Montserrat 400, 500, 600. */
+ * Матовое стекло над спокойным фоном (24.12.2026): цвет есть только наверху, двумя
+ * размытыми пятнами, книзу экран уходит в ровный тон. Фон неподвижен, это картинка
+ * bg-*.webp с мелким зерном: на градиентах CSS в тёмных тонах видны ступеньки.
+ * Оформлений три: светлая — персик и чёрные кнопки, тёмная — медь и белые кнопки,
+ * бургунди — вино и слоновая кость. Выбор лежит в html[data-skin] (HomeThemes.jsx,
+ * lib/ThemeContext.jsx), здесь только токены --h-*. Волн, свечения по краям и
+ * градиентов на тексте нет намеренно. Остальные экраны пока на прежнем стекле.
+ * Montserrat 400, 500, 600. */
 
 :root[data-skin] {
-  --h-bg: #060709;
-  --h-ink: #F5F7F9;
-  --h-mut: #A9B0B9;
-  --h-acc: #D5E0EC;
-  --h-act: linear-gradient(180deg, #F7F9FA, #C6CCD4);
-  --h-on: #101215;
-  --h-lift: rgba(236,242,250,.12);
-  --h-line: rgba(232,240,250,.13);
-  --h-track: rgba(232,240,250,.2);
-  --h-ring: #EEF2F6;
-  --h-ava: #22262B;
-  --h-glass: linear-gradient(150deg, rgba(240,246,255,.15), rgba(230,238,250,.045) 42%, rgba(230,238,250,.085));
-  --h-edge: linear-gradient(140deg, rgba(255,255,255,.7), rgba(240,246,255,.1) 28%, rgba(240,246,255,.06) 66%, rgba(255,255,255,.4));
-  --h-depth: inset 0 1px 2px rgba(255,255,255,.18), inset 0 -10px 18px -14px rgba(255,255,255,.24), 0 10px 28px rgba(0,0,0,.4);
-  --h-solid: #1B1E22;
-  --h-sheet: rgba(22,25,29,.76);
-  --h-over: rgba(0,0,0,.5);
+  --h-bg: #1C1512;
+  --h-ink: #FBF8F5;
+  --h-mut: #B9ACA4;
+  --h-acc: #FF9A62;
+  --h-act: #FFFFFF;
+  --h-on: #1C1512;
+  --h-lift: rgba(255,240,228,.09);
+  --h-line: rgba(255,240,228,.08);
+  --h-track: rgba(255,240,228,.15);
+  --h-ring: #F5803E;
+  --h-ava: #3A2A22;
+  --h-glass: linear-gradient(160deg, rgba(255,238,224,.1), rgba(255,238,224,.055) 50%, rgba(255,238,224,.07));
+  --h-edge: linear-gradient(150deg, rgba(255,244,236,.3), rgba(255,244,236,.07) 35%, rgba(255,244,236,.05) 70%, rgba(255,244,236,.14));
+  --h-depth: 0 12px 30px rgba(10,5,2,.18);
+  --h-solid: #2A211D;
+  --h-sheet: rgba(38,29,25,.84);
+  --h-over: rgba(10,6,4,.55);
 }
 :root[data-skin="burgundy"] {
-  --h-bg: #14060A;
-  --h-ink: #F8F0EE;
-  --h-mut: #CBB2B3;
-  --h-acc: #EDB0AE;
-  --h-act: linear-gradient(180deg, #FBF3EF, #E6CFC9);
+  --h-bg: #180A0D;
+  --h-ink: #FBF4F2;
+  --h-mut: #C2A8AA;
+  --h-acc: #F29A9C;
+  --h-act: #F8ECE7;
   --h-on: #5A1120;
-  --h-lift: rgba(255,240,240,.12);
-  --h-line: rgba(255,232,232,.13);
-  --h-track: rgba(255,232,232,.2);
-  --h-ring: #F1D9D3;
-  --h-ava: #4A141F;
-  --h-glass: linear-gradient(150deg, rgba(255,236,236,.15), rgba(255,226,228,.05) 42%, rgba(255,226,228,.09));
-  --h-edge: linear-gradient(140deg, rgba(255,244,244,.62), rgba(255,240,240,.1) 28%, rgba(255,240,240,.06) 66%, rgba(255,244,244,.36));
-  --h-depth: inset 0 1px 2px rgba(255,255,255,.16), inset 0 -10px 18px -14px rgba(255,255,255,.22), 0 10px 28px rgba(8,1,3,.28);
-  --h-solid: #35131C;
-  --h-sheet: rgba(48,16,27,.78);
-  --h-over: rgba(14,3,6,.5);
+  --h-lift: rgba(255,232,232,.09);
+  --h-line: rgba(255,232,232,.08);
+  --h-track: rgba(255,232,232,.15);
+  --h-ring: #D94F58;
+  --h-ava: #43131F;
+  --h-glass: linear-gradient(160deg, rgba(255,228,228,.1), rgba(255,228,228,.055) 50%, rgba(255,228,228,.07));
+  --h-edge: linear-gradient(150deg, rgba(255,240,240,.3), rgba(255,240,240,.07) 35%, rgba(255,240,240,.05) 70%, rgba(255,240,240,.14));
+  --h-depth: 0 12px 30px rgba(8,1,3,.2);
+  --h-solid: #2B161B;
+  --h-sheet: rgba(38,17,23,.84);
+  --h-over: rgba(10,2,4,.55);
 }
 :root[data-skin="light"] {
-  --h-bg: #EBEEF2;
-  --h-ink: #14161A;
-  --h-mut: #525A65;
-  --h-acc: #8A5A1E;
-  --h-act: linear-gradient(180deg, #2B2F36, #101216);
+  --h-bg: #F2F1F1;
+  --h-ink: #1A1614;
+  --h-mut: #655C57;
+  --h-acc: #B4481A;
+  --h-act: #1A1614;
   --h-on: #FFFFFF;
-  --h-lift: rgba(20,28,40,.07);
-  --h-line: rgba(20,28,40,.1);
-  --h-track: rgba(20,28,40,.14);
-  --h-ring: #14161A;
-  --h-ava: #FFFFFF;
-  --h-glass: linear-gradient(150deg, rgba(255,255,255,.74), rgba(255,255,255,.4) 45%, rgba(255,255,255,.58));
-  --h-edge: linear-gradient(140deg, #FFFFFF, rgba(255,255,255,.45) 30%, rgba(120,134,154,.28) 68%, #FFFFFF);
-  --h-depth: inset 0 1px 2px #FFFFFF, inset 0 -10px 18px -14px rgba(255,255,255,.9), 0 0 0 .5px rgba(40,52,72,.08), 0 14px 32px rgba(44,58,82,.16);
-  --h-solid: #F7F8FA;
-  --h-sheet: rgba(246,248,250,.82);
-  --h-over: rgba(30,38,52,.32);
+  --h-lift: rgba(60,36,22,.06);
+  --h-line: rgba(60,36,22,.08);
+  --h-track: rgba(60,36,22,.13);
+  --h-ring: #EC6A2C;
+  --h-ava: #F9E4D8;
+  --h-glass: linear-gradient(160deg, rgba(255,255,255,.72), rgba(255,255,255,.52) 50%, rgba(255,255,255,.62));
+  --h-edge: linear-gradient(150deg, #FFFFFF, rgba(255,255,255,.55) 40%, rgba(255,255,255,.4) 70%, #FFFFFF);
+  --h-depth: 0 10px 30px rgba(110,66,40,.09);
+  --h-solid: #FBFAF9;
+  --h-sheet: rgba(250,248,247,.9);
+  --h-over: rgba(46,32,25,.34);
 }
 
 .nh, .nh-bar, .nh-sheet {
@@ -69,8 +72,7 @@
   color: var(--h-ink); -webkit-font-smoothing: antialiased;
 }
 
-/* Стекло: размытый фон, светлый блик сверху слева и тонкая кромка, которая ярче
-   там, куда падает свет. Кромку рисует ::before, обычная рамка так не умеет. */
+/* Стекло: размытый фон и тонкая кромка, чуть ярче там, куда падает свет. Кромку рисует ::before, обычная рамка так не умеет. */
 .nh-card, .nh-bar, .nh-look {
   background: var(--h-glass); box-shadow: var(--h-depth);
   -webkit-backdrop-filter: blur(20px) saturate(145%); backdrop-filter: blur(20px) saturate(145%);
@@ -94,12 +96,8 @@
   position: relative; background: var(--h-bg);
 }
 .nh > * { position: relative; }
-.nh > .nh-bg { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; object-fit: cover; object-position: 60% 0; pointer-events: none; }
+.nh > .nh-bg { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; object-fit: cover; object-position: 50% 0; pointer-events: none; }
 .nh section { margin-top: 24px; }
-/* Подписи без панели лежат прямо на волне: тень цвета фона держит их читаемыми
-   на светлых гребнях. */
-.nh-top > div, .nh-head, .nh-rings { text-shadow: 0 0 3px var(--h-bg), 0 0 10px var(--h-bg), 0 0 18px var(--h-bg); }
-.nh-ava { text-shadow: none; }
 
 /* ── Верх ── */
 .nh-top { display: flex; align-items: center; gap: 10px; }
@@ -130,7 +128,7 @@
 .nh-day .num b { display: block; margin-top: 1px; font-size: 31px; line-height: 1.2; font-weight: 600; letter-spacing: -.045em; white-space: nowrap; }
 .nh-day .num small { margin-left: 5px; font-size: 13px; font-weight: 400; letter-spacing: -.02em; color: var(--h-mut); }
 .nh-day .num i { display: block; height: 4px; margin-top: 9px; border-radius: 2px; overflow: hidden; background: var(--h-track); }
-.nh-day .num u { display: block; height: 100%; border-radius: 2px; background: var(--h-ink); transition: width .5s ease; }
+.nh-day .num u { display: block; height: 100%; border-radius: 2px; background: var(--h-ring); transition: width .5s ease; }
 
 /* ── Кольца сторис ── */
 .nh-rings { display: flex; gap: 11px; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-left: 16px; }
@@ -155,7 +153,7 @@
 .nh-list .row + .row::before { content: ''; position: absolute; top: 0; right: 0; left: 14px; border-top: 1px solid var(--h-line); }
 .nh .nh-list button:active { background: var(--h-lift); }
 .nh-list .nh-ava { width: 40px; height: 40px; font-size: 16px; }
-.nh-list .pill { flex: none; padding: 7px 12px; border-radius: 16px; font-size: 13px; font-weight: 500; white-space: nowrap; background: var(--h-act); color: var(--h-on); box-shadow: inset 0 1px 1px rgba(255,255,255,.28); }
+.nh-list .pill { flex: none; padding: 7px 12px; border-radius: 16px; font-size: 13px; font-weight: 500; white-space: nowrap; background: var(--h-act); color: var(--h-on); }
 .nh-list .out { flex: none; display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--h-mut); }
 .nh-list .out svg { color: var(--h-acc); }
 .nh .nh-list .more { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: var(--h-mut); border-top: 1px solid var(--h-line); }
@@ -190,7 +188,7 @@
   display: flex; align-items: center; justify-content: space-between; padding: 7px; border-radius: 34px;
 }
 .nh-bar .tab { position: relative; width: 52px; height: 52px; border-radius: 26px; display: grid; place-items: center; }
-.nh-bar .tab.on { width: auto; padding: 0 20px 0 17px; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; background: var(--h-act); color: var(--h-on); box-shadow: inset 0 1px 1px rgba(255,255,255,.3); }
+.nh-bar .tab.on { width: auto; padding: 0 20px 0 17px; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; background: var(--h-act); color: var(--h-on); }
 .nh-bar .tab em { position: absolute; top: 13px; right: 12px; width: 7px; height: 7px; border-radius: 50%; background: var(--h-acc); }
 .nh-bar .tab:active { background-color: var(--h-lift); }
 .nh-bar .tab.on:active { filter: brightness(.94); }
@@ -238,9 +236,9 @@
 .nh-skins .pic { position: relative; display: block; aspect-ratio: 9 / 15; margin-bottom: 8px; padding: 34% 9% 0; border-radius: 20px; overflow: hidden; box-shadow: 0 0 0 1px var(--h-track); transition: box-shadow .25s ease; }
 .nh-skins [aria-pressed="true"] .pic { box-shadow: 0 0 0 2.5px var(--h-ink); }
 .nh-skins img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.nh-skins i { position: relative; display: block; height: 22%; margin-bottom: 7%; border-radius: 9px; background: rgba(255,255,255,.14); box-shadow: inset 0 0 0 1px rgba(255,255,255,.26); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
+.nh-skins i { position: relative; display: block; height: 22%; margin-bottom: 7%; border-radius: 9px; background: rgba(255,240,230,.1); box-shadow: inset 0 0 0 1px rgba(255,240,230,.12); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
 .nh-skins i:last-of-type { height: 11%; border-radius: 20px; }
-.nh-skins [data-skin="light"] i { background: rgba(255,255,255,.55); box-shadow: inset 0 0 0 1px #fff, 0 3px 8px rgba(44,58,82,.14); }
+.nh-skins [data-skin="light"] i { background: rgba(255,255,255,.66); box-shadow: inset 0 0 0 1px #fff; }
 .nh-skins em { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--h-ink); color: var(--h-bg); }
 .nh-sheet .nh-auto { margin-top: 16px; }
 .nh-auto > svg:last-child { color: var(--h-ink) !important; }
