@@ -1,6 +1,7 @@
 // Данные главной телефона «Мой день»: запросы и счёт.
 //
 // Счёт отделён от запросов (summarize), чтобы его можно было проверить без базы.
+// Показатели за прошедшие дни считает homeStats.js.
 // Сколько постов нужно сегодня, решает spreadPosts (lib/postDays.js), съёмки
 // считают shootGaps и upcomingShoots (lib/staffKpi.js), норму сторис задаёт пакет.
 //
@@ -15,6 +16,7 @@ import { duties, storiesPlan } from '../lib/packages'
 import { PLAN_COLUMNS } from '../lib/postPlan'
 import { spreadPosts, DAY_OFF } from '../lib/postDays'
 import { fetchInstagramDay, cachedInstagramDay, SYNC_EVENT } from '../lib/instagram'
+import { homeStats, HISTORY_DAYS } from './homeStats'
 import { shootGaps, upcomingShoots, addDaysIso, dowOf, SHOOT_LOOKBACK_DAYS } from '../lib/staffKpi'
 
 const SHOOTS_DAYS = 7
@@ -30,7 +32,7 @@ export function summarize(raw, live, { isAdmin, emp, today }) {
   const dayOff = dowOf(today) === DAY_OFF
 
   /* Сторис */
-  const measured = new Map(raw.stories.map(r => [r.client_id, r]))
+  const measured = new Map(raw.stories.filter(r => r.day === today).map(r => [r.client_id, r]))
   const stories = clients
     .filter(c => storiesPlan(c.package) !== null && (isAdmin || duties(c, emp).stories))
     .map(client => {
@@ -82,8 +84,11 @@ export function summarize(raw, live, { isAdmin, emp, today }) {
     postsDone: sum(todayPosts, p => Math.min(p.done, p.due)),
     week,
     totals,
+    stats: homeStats(raw, clients, { isAdmin, emp, today }),
     weekRows: posts.filter(p => p.done > 0 || week.some(d => p.plan.days[d])).sort((a, b) => b.plan.tight - a.plan.tight),
     shoots,
+    // Вместе со снятыми: это число дня, а не остаток.
+    shootsToday: upcomingShoots(raw.shoots, emp, today, { days: 0, all: isAdmin }).length,
     shootsByDay: week.map(d => shoots.filter(s => s.shoot_date === d).length),
     needShoot: shootGaps({ clients, shoots: raw.shoots, today }).filter(g => g.needs).map(g => g.client),
   }
@@ -96,6 +101,18 @@ function countBy(rows) {
   const m = new Map()
   for (const r of rows) m.set(r.client_id, (m.get(r.client_id) || 0) + 1)
   return m
+}
+
+// База отдаёт не больше тысячи строк за раз, а месяц истории может быть длиннее.
+const PAGE = 1000
+async function allRows(query) {
+  const rows = []
+  for (;;) {
+    const { data, error } = await query().range(rows.length, rows.length + PAGE - 1)
+    if (error) return { data: null, error }
+    rows.push(...data)
+    if (data.length < PAGE) return { data: rows, error: null }
+  }
 }
 
 export function useHomeData(profile) {
@@ -111,9 +128,10 @@ export function useHomeData(profile) {
     if (!ready) return
     const turn = ++run.current
     const today = todayIso()
+    const since = addDaysIso(today, -HISTORY_DAYS)
     const res = await Promise.all([
       supabase.from('clients')
-        .select(`id, name, color, package, smm_id, operator_id, instagram_account_id, contract_end, period_day, ${PLAN_COLUMNS}`)
+        .select(`id, name, color, package, smm_id, operator_id, instagram_account_id, contract_end, period_day, created_at, ${PLAN_COLUMNS}`)
         .eq('is_active', true).order('number'),
       supabase.from('employees').select('id, name, avatar_url'),
       supabase.from('shoots')
@@ -122,9 +140,12 @@ export function useHomeData(profile) {
         // Дальше недели съёмки на экран не идут, но гасят «пора снимать».
         .lte('shoot_date', addDaysIso(today, 30))
         .neq('status', 'cancelled'),
-      supabase.from('instagram_media').select('client_id, published_on').eq('published_on', today),
-      supabase.from('posts').select('client_id, publish_date, post_type').eq('status', 'published').eq('publish_date', today),
-      supabase.from('stories_daily').select('client_id, plan, done').eq('day', today),
+      allRows(() => supabase.from('instagram_media').select('client_id, published_on')
+        .gte('published_on', since).order('published_on').order('id')),
+      allRows(() => supabase.from('posts').select('client_id, publish_date, post_type')
+        .eq('status', 'published').gte('publish_date', since).lte('publish_date', today).order('publish_date').order('id')),
+      allRows(() => supabase.from('stories_daily').select('client_id, day, plan, done, package, smm_id, operator_id')
+        .gte('day', since).order('day').order('client_id')),
     ])
     if (turn !== run.current) return
     // Замер сторис можно не прочитать, остальное меняет цифры: лучше сказать.
