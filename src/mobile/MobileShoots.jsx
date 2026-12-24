@@ -1,16 +1,17 @@
 // Съёмки на телефоне: неделя сверху, под ней съёмки выбранного дня.
 //
-// У карточки одна кнопка, и она зависит от положения дел: до съёмки
+// Новую съёмку ставят снизу: «+» в нижней панели или строка под списком дня.
+// У съёмки в списке одна кнопка, и она зависит от положения дел: до съёмки
 // «Подтвердить», после неё «Сняли». Всё остальное (изменить, удалить, вернуть
-// статус) — в шторке по нажатию на карточку. Внизу «Пора снимать»: клиенты без
+// статус) — в шторке по нажатию на строку. Внизу «Пора снимать»: клиенты без
 // съёмки больше SHOOT_GAP_DAYS дней, их можно сразу поставить в расписание.
 //
 // Выбранный день живёт в адресе (?date=), чтобы возврат назад его не сбрасывал.
-// ?new=1 открывает форму: так сюда ведёт «+» в нижней панели.
+// ?new=1 открывает форму: так работает «+» в нижней панели.
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, Plus, Share, Check, MapPin } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Share, Check } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useProfile } from '../lib/useProfile'
 import { logAction } from '../lib/auditLog'
@@ -23,7 +24,7 @@ import HomeSheet from './HomeSheet'
 import { useMinutes } from './homeData'
 import { useTopColor, Avatar, RowList, Note } from './Screen'
 import { useToast } from './ui'
-import { MONTHS, DOW, DOW_FULL, nShoots, nDays, hm, dayOf, dayMonth, span, plural } from './words'
+import { MONTHS, DOW, DOW_FULL, nShoots, nDays, hm, dayOf, dayMonth, span, plural, crew } from './words'
 import './home.css'
 
 const STATUS = { planned: 'План', confirmed: 'Подтверждена', done: 'Снята' }
@@ -32,6 +33,7 @@ const minutesOf = t => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) :
 // Понедельник недели, в которую попадает день.
 const mondayOf = iso => addDaysIso(iso, -((dowOf(iso) + 6) % 7))
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !Number.isNaN(Date.parse(s))
+const crewOf = s => crew(s.operator?.name, s.smm?.name)
 const byTime = (a, b) => (a.time_start || '99').localeCompare(b.time_start || '99')
 
 export default function MobileShoots() {
@@ -116,8 +118,7 @@ export default function MobileShoots() {
   }, [base, isAdmin, emp, today])
 
   // Логотипы: чаще всего уже пришли с главной, недостающие догружаем.
-  const faces = canEdit ? [...new Set([...all.map(s => s.client_id), ...need.map(g => g.client.id)])]
-    .filter(id => base.clients.find(c => c.id === id)?.instagram_account_id).sort().join() : ''
+  const faces = canEdit ? need.filter(g => g.client.instagram_account_id).map(g => g.client.id).sort().join() : ''
   useEffect(() => {
     if (!faces) return
     let alive = true
@@ -185,7 +186,6 @@ export default function MobileShoots() {
             : `${rows.length ? `${rows.length} за неделю` : 'На неделе съёмок нет'}${waiting ? `, ${waiting} не ${plural(waiting, 'подтверждена', 'подтверждены', 'подтверждены')}` : ''}`}</p>
         </div>
         <button className="nh-look" aria-label="Отправить расписание" onClick={() => setSheet({ type: 'text' })}><Share size={19} strokeWidth={1.6} /></button>
-        {canEdit && <button className="nh-add" aria-label="Новая съёмка" onClick={() => setSheet({ type: 'form' })}><Plus size={23} strokeWidth={1.9} /></button>}
       </header>
       <InstallHint />
 
@@ -202,7 +202,7 @@ export default function MobileShoots() {
               <button key={iso} className={iso === today ? 'now' : ''} aria-pressed={iso === picked}
                 aria-label={`${DOW_FULL[dowOf(iso)]}, ${dayMonth(iso)}, ${n ? nShoots(n) : 'съёмок нет'}`} onClick={() => pick(iso)}>
                 {DOW[dowOf(iso)]}<b>{dayOf(iso)}</b>
-                <span>{Array.from({ length: Math.min(n, 4) }, (_, i) => <i key={i} />)}</span>
+                {n > 0 && <i>{n}</i>}
               </button>
             )
           })}
@@ -217,25 +217,21 @@ export default function MobileShoots() {
       )}
 
       <section>
-        <div className="nh-head"><h2>{dayName}, {dayMonth(picked)}</h2><span>{list.length > 0 && nShoots(list.length)}</span></div>
+        <div className="nh-head"><h2>{dayName}, {dayMonth(picked)}</h2><span>{soon ? `Через ${span(minutesOf(soon.time_start) - minutes)}` : list.length > 0 && nShoots(list.length)}</span></div>
         {week.error && <div className="nh-card nh-note">Не удалось загрузить съёмки. <button className="nh-more" onClick={reload}>Повторить</button></div>}
         {!ready && <div className="nh-wait" style={{ marginTop: 0 }} role="status" aria-label="Загружаем"><i /></div>}
-        {ready && !week.error && list.length === 0 && (
-          <div className="nh-card nh-free">
-            <strong>{mine ? 'У вас съёмок нет' : 'Съёмок нет'}</strong>
-            {picked < today ? 'В этот день ничего не снимали.' : 'День свободен.'}
-            {canEdit && picked >= today && <div><button onClick={() => setSheet({ type: 'form' })}>Поставить съёмку</button></div>}
+        {ready && !week.error && (
+          <div className="nh-card nh-plan">
+            {list.map(s => (
+              <Shoot key={s.id} s={s} canEdit={canEdit}
+                // Час на саму съёмку: раньше спрашивать «сняли?» рано.
+                over={s.shoot_date < today || (s.shoot_date === today && s.time_start && minutesOf(s.time_start) + 60 <= minutes)}
+                onOpen={() => setSheet({ type: 'shoot', id: s.id })} onStatus={v => setStatus(s, v)} />
+            ))}
+            {list.length === 0 && <p>{mine ? 'У вас съёмок нет' : picked < today ? 'В этот день ничего не снимали' : 'Съёмок нет, день свободен'}</p>}
+            {canEdit && picked >= today && <button className="new" onClick={() => setSheet({ type: 'form' })}><Plus size={19} strokeWidth={1.8} />Поставить съёмку</button>}
           </div>
         )}
-        <div className="nh-plan">
-          {list.map(s => (
-            <Shoot key={s.id} s={s} logo={logos[s.client_id]} canEdit={canEdit}
-              left={s === soon ? minutesOf(s.time_start) - minutes : null}
-              // Час на саму съёмку: раньше спрашивать «сняли?» рано.
-              over={s.shoot_date < today || (s.shoot_date === today && s.time_start && minutesOf(s.time_start) + 60 <= minutes)}
-              onOpen={() => setSheet({ type: 'shoot', id: s.id })} onStatus={v => setStatus(s, v)} />
-          ))}
-        </div>
       </section>
 
       {need.length > 0 && (
@@ -261,31 +257,24 @@ export default function MobileShoots() {
   )
 }
 
-/* ─────────────────────────────── Карточка ───────────────────────────── */
+/* ─────────────────────────────── Строка дня ─────────────────────────── */
 
-function Shoot({ s, logo, canEdit, left, over, onOpen, onStatus }) {
+function Shoot({ s, canEdit, over, onOpen, onStatus }) {
   const done = s.status === 'done'
   const next = !canEdit || done ? null : over ? ['done', 'Сняли'] : s.status === 'planned' ? ['confirmed', 'Подтвердить'] : null
+  const who = crewOf(s).join(', ')
   return (
-    <div className={`nh-card${done ? ' past' : ''}`}>
+    <div className={`one${done ? ' past' : ''}`}>
       <button className="open" onClick={onOpen}>
-        <span className="when">
-          <b>{hm(s.time_start) || 'Без времени'}</b>
-          {left !== null && <span className="soon">через {span(left)}</span>}
-        </span>
-        <span className="who">
-          <Avatar name={s.client?.name} src={logo} />
-          <span className="txt"><strong>{s.client?.name || 'Без клиента'}</strong>{s.location && <span><MapPin size={13} strokeWidth={1.6} />{s.location}</span>}</span>
+        <b>{hm(s.time_start) || '—'}</b>
+        <span className="txt">
+          <strong>{s.client?.name || 'Без клиента'}</strong>
+          <span className={who ? '' : 'miss'}>{who || 'Никто не назначен'}</span>
+          {s.location && <span>{s.location}</span>}
         </span>
       </button>
-      <div className="foot">
-        <p>
-          {s.operator?.name ? <span>Снимает {s.operator.name}</span> : <span className="miss">Оператор не назначен</span>}
-          {s.smm?.name && <span>СММ {s.smm.name}</span>}
-        </p>
-        {next ? <button className="do" onClick={() => onStatus(next[0])}>{next[1]}</button>
-          : <span className="st">{s.status !== 'planned' && <Check size={15} strokeWidth={2} />}{STATUS[s.status] || STATUS.planned}</span>}
-      </div>
+      {next ? <button className="do" onClick={() => onStatus(next[0])}>{next[1]}</button>
+        : <span className="st">{s.status !== 'planned' && <Check size={15} strokeWidth={2} />}{STATUS[s.status] || STATUS.planned}</span>}
     </div>
   )
 }
@@ -304,8 +293,7 @@ function ShootSheet({ s, canEdit, onClose, onStatus, onEdit, onRemove }) {
         </div>
       )}
       {line('Когда', `${DOW_FULL[dowOf(s.shoot_date)]}, ${dayMonth(s.shoot_date)}${s.time_start ? `, ${hm(s.time_start)}` : ''}`)}
-      {line('Снимает', s.operator?.name || 'Не назначен')}
-      {line('СММ', s.smm?.name)}
+      {line(crewOf(s).length > 1 ? 'Снимают' : 'Снимает', crewOf(s).join(', ') || 'Никто не назначен')}
       {line('Место', s.location)}
       {!canEdit && line('Статус', STATUS[s.status])}
       {canEdit && (
@@ -354,16 +342,16 @@ function ShootForm({ shoot, clientId, day, base, onClose, onSave }) {
         </label>
         <label className="half">День<input type="date" required value={form.shoot_date} onChange={e => set('shoot_date', e.target.value)} /></label>
         <label className="half">Время<input type="time" value={form.time_start} onChange={e => set('time_start', e.target.value)} /></label>
-        {/* Снимают и операторы, и СММ, как на компьютере. */}
-        <label className="half">Снимает
-          <select value={form.operator_id} onChange={e => setPerson('operator_id', e.target.value)}>
-            <option value="">Не назначен</option>{lost(form.operator_id)}
-            <optgroup label="Операторы">{options(operators)}</optgroup><optgroup label="СММ">{options(smms)}</optgroup>
-          </select>
-        </label>
         <label className="half">СММ
           <select value={form.smm_id} onChange={e => setPerson('smm_id', e.target.value)}>
             <option value="">Не назначен</option>{lost(form.smm_id)}{options(smms)}
+          </select>
+        </label>
+        {/* Пусто при выбранном СММ — не ошибка: снимает СММ. В списке и СММ, как на компьютере. */}
+        <label className="half">Оператор
+          <select value={form.operator_id} onChange={e => setPerson('operator_id', e.target.value)}>
+            <option value="">{form.smm_id ? 'Снимает СММ' : 'Не назначен'}</option>{lost(form.operator_id)}
+            <optgroup label="Операторы">{options(operators)}</optgroup><optgroup label="СММ">{options(smms)}</optgroup>
           </select>
         </label>
         <label>Место<input value={form.location} onChange={e => set('location', e.target.value)} placeholder="Студия, адрес" /></label>
@@ -381,8 +369,7 @@ function scheduleText(isoList, rows) {
     if (!list.length) return null
     return [`${dayMonth(iso)}, ${DOW_FULL[dowOf(iso)].toLowerCase()}`, ...list.map(s => [
       `${hm(s.time_start) || 'Без времени'} ${s.client?.name || 'Без клиента'}`,
-      `Оператор: ${s.operator?.name || 'не назначен'}`,
-      s.smm?.name && `СММ: ${s.smm.name}`,
+      `${crewOf(s).length > 1 ? 'Снимают' : 'Снимает'}: ${crewOf(s).join(', ') || 'никто не назначен'}`,
       s.location && `Место: ${s.location}`,
     ].filter(Boolean).join('\n'))].join('\n\n')
   }).filter(Boolean)

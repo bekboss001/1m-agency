@@ -235,7 +235,7 @@ export default function ProfileBento({
                 <span style={{ font: `700 13.5px ${SANS}`, color: T.text, ...ellipsis }}>{clientOf.get(next.client_id)?.name || 'Без клиента'}</span>
                 <span style={{ font: `400 11.5px ${SANS}`, color: T.muted, ...ellipsis }}>
                   {[sameTime.length ? '+ ' + sameTime.map(s => clientOf.get(s.client_id)?.name).filter(Boolean).join(', ') : null,
-                    emp(next.operator_id)?.name || 'никто не назначен'].filter(Boolean).join(' · ')}
+                    emp(next.operator_id || next.smm_id)?.name || 'никто не назначен'].filter(Boolean).join(' · ')}
                 </span>
               </span>
             )}

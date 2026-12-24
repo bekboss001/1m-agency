@@ -19,7 +19,7 @@ import HomeSheet from './HomeSheet'
 import { useHomeData, useMinutes } from './homeData'
 import HomeThemes from './HomeThemes'
 import { useTopColor, Avatar, Img, RowList } from './Screen'
-import { DOW, DOW_FULL, DOW_ACC, nPosts, nShoots, hm, dayOf, dayMonth, span } from './words'
+import { DOW, DOW_FULL, DOW_ACC, nPosts, nShoots, hm, dayOf, dayMonth, span, crew } from './words'
 import './home.css'
 
 const NOON = 12 * 60
@@ -226,7 +226,8 @@ function Shoots({ d, navigate, can }) {
   if (!first && !need.length) return null
   const go = s => { if (can('shoots')) navigate(`/shoots?date=${s.shoot_date}`) }
   const name = s => d.clientOf.get(s.client_id)?.name || 'Клиент в архиве'
-  const place = s => [d.people.get(s.operator_id) || 'Оператор не назначен', s.location].filter(Boolean).join(', ')
+  const who = s => crew(d.people.get(s.operator_id), d.people.get(s.smm_id)).join(', ') || 'Никто не назначен'
+  const place = s => [who(s), s.location].filter(Boolean).join(', ')
   return (
     <section>
       <div className="nh-head"><h2>Съёмки</h2><span>{d.shoots.length ? `${nShoots(d.shoots.length)} за неделю` : ''}</span></div>
@@ -237,12 +238,12 @@ function Shoots({ d, navigate, can }) {
               <small>{when(first.shoot_date)}</small>
               <b>{hm(first.time_start) || 'Без времени'}</b>
             </span>
-            <span className="txt"><strong>{name(first)}</strong><span>{d.people.get(first.operator_id) || 'Оператор не назначен'}</span>{first.location && <span>{first.location}</span>}</span>
+            <span className="txt"><strong>{name(first)}</strong><span>{who(first)}</span>{first.location && <span>{first.location}</span>}</span>
           </button>
         )}
         {others.map(s => (
           <button key={s.id} className="nh-card nh-shoot" onClick={() => go(s)}>
-            <span className="t">{hm(s.time_start) || '–:–'}</span>
+            <span className="t">{hm(s.time_start) || '—'}</span>
             <span className="txt"><strong>{name(s)}</strong><span>{place(s)}</span></span>
             <ChevronRight size={18} strokeWidth={1.7} />
           </button>

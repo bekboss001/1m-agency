@@ -25,3 +25,8 @@ export function span(min) {
   const m = min % 60
   return [h && `${h} ч`, m && `${m} мин`].filter(Boolean).join(' ')
 }
+/**
+ * Кто на съёмке. Оператора может не быть: тогда снимает СММ, и это не «никто
+ * не назначен» (решение владельца). Поэтому имена идут вместе, без ролей.
+ */
+export const crew = (operator, smm) => [...new Set([operator, smm].filter(Boolean))]

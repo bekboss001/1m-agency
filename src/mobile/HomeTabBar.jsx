@@ -11,7 +11,7 @@ import './home.css'
 
 export default function HomeTabBar({ can, onMenu, menuOpen, dot }) {
   const navigate = useNavigate()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const [adding, setAdding] = useState(false)
   const close = useCallback(() => setAdding(false), [])
 
@@ -20,6 +20,14 @@ export default function HomeTabBar({ can, onMenu, menuOpen, dot }) {
     can('content') && { to: '/content?new=1', icon: FileText, title: 'Пост', hint: 'Добавить в контент-план' },
     can('content') && { to: '/chat', icon: Sparkles, title: 'Сценарий', hint: 'Написать с помощью ИИ' },
   ].filter(Boolean)
+
+  // В съёмках «+» сразу ставит съёмку на открытый день: выбирать там нечего.
+  const add = () => {
+    if (pathname !== '/shoots' || !can('shoots')) { setAdding(true); return }
+    const p = new URLSearchParams(search)
+    p.set('new', '1')
+    navigate(`/shoots?${p}`, { replace: true })
+  }
 
   const tab = (to, Icon, label) => (pathname === to
     ? <button className="tab on" aria-current="page" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}><Icon size={20} strokeWidth={1.8} />{label}</button>
@@ -30,7 +38,7 @@ export default function HomeTabBar({ can, onMenu, menuOpen, dot }) {
       <nav className="nh-bar" aria-label="Разделы">
         {tab('/', Home, 'Главная')}
         {can('shoots') && tab('/shoots', Camera, 'Съёмки')}
-        {actions.length > 0 && <button className="tab" aria-label="Добавить" onClick={() => setAdding(true)}><Plus size={23} strokeWidth={1.7} /></button>}
+        {actions.length > 0 && <button className="tab" aria-label={pathname === '/shoots' ? 'Новая съёмка' : 'Добавить'} onClick={add}><Plus size={23} strokeWidth={1.7} /></button>}
         <button className="tab" aria-label="Профиль" onClick={() => navigate('/profile')}><User size={21} strokeWidth={1.6} /></button>
         <button className="tab" aria-label={dot ? 'Меню, есть новое' : 'Меню'} aria-expanded={menuOpen} onClick={onMenu}>
           <LayoutGrid size={21} strokeWidth={1.6} />{dot && <em />}

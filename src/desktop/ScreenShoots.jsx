@@ -487,7 +487,7 @@ export default function ScreenShoots() {
                   >
                     <span style={{ fontFamily: GROTESK, fontSize: 13, fontWeight: 700, color: D.t2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{w.client?.name || 'Без клиента'}</span>
                     <span style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.quiet }}>
-                      {[hm(w.time_start) || 'без времени', opName(w.operator_id) || 'без оператора'].join(' · ')}
+                      {[hm(w.time_start) || 'без времени', opName(w.operator_id || w.smm_id) || 'никто не назначен'].join(' · ')}
                     </span>
                   </button>
                   <ConfirmBtn onClick={() => apply(w.id, { status: 'confirmed' })} />

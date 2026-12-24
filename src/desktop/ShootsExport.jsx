@@ -56,8 +56,9 @@ function scheduleText(list, head, name) {
     const d = parseYmd(date)
     const body = items.map(s => [
       `${timeOf(s)} ${s.client?.name || 'Без клиента'}`,
-      `Снимает: ${name(s.operator_id) || 'не назначен'}`,
-      s.smm_id ? `SMM: ${name(s.smm_id)}` : null,
+      // Оператора нет — снимает SMM.
+      `Снимает: ${name(s.operator_id || s.smm_id) || 'не назначен'}`,
+      s.operator_id && s.smm_id ? `SMM: ${name(s.smm_id)}` : null,
       s.location ? `Локация: ${s.location}` : null,
     ].filter(Boolean).join('\n')).join('\n\n')
     return `${d.getDate()} ${MONTHS_GEN[d.getMonth()]} · ${DOW_FULL[d.getDay()]}\n\n${body}`

@@ -479,7 +479,7 @@ export default function ScreenProfile() {
                         const c = clientRow.get(s.client_id)
                         const st = SHOOT_STATUS[s.status] || SHOOT_STATUS.planned
                         const who = seeAll
-                          ? empName.get(s.operator_id) || 'без оператора'
+                          ? empName.get(s.operator_id || s.smm_id) || 'никто не назначен'
                           : s.operator_id === empId ? 'оператор' : s.smm_id === empId ? 'SMM' : ''
                         return (
                           <button
