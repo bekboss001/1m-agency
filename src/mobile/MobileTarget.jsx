@@ -1,14 +1,15 @@
 // Таргет на телефоне, только для владельца: сколько потрачено, что это дало
 // и у кого результат подорожал.
 //
-// Отдельного выбора клиента нет: кампании всех кабинетов загружены сразу, и
-// подробности открываются шторкой по нажатию на клиента. Прошлый период
-// догружается после основного: без него цена результата ни о чём не говорит.
+// Клиент выбирается сверху или нажатием в списке и живёт в адресе (?client=):
+// жест «назад» возвращает ко всем. Кампании всех кабинетов загружены сразу,
+// поэтому выбор ничего не догружает. Прошлый период догружается после основного: без него цена результата ни о чём не говорит.
 //
 // Данные идут через /api/meta-insights: токен Meta остаётся на сервере.
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import { RefreshCw, Share, Sparkles, ChevronRight, ChevronDown } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { RefreshCw, Share, Sparkles, ChevronRight, ChevronDown, Users, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { today as todayIso } from '../lib/tz'
 import { addDaysIso } from '../lib/staffKpi'
@@ -20,6 +21,7 @@ import { fetchAvatars, knownAvatars } from '../lib/instagram'
 import { sendToTelegram, chatsFor } from '../lib/telegramBot'
 import InstallHint from './InstallHint'
 import HomeSheet from './HomeSheet'
+import ClientPicker from './ClientPicker'
 import { useTopColor, Avatar, RowList, Note } from './Screen'
 import { useToast } from './ui'
 import { dayMonth } from './words'
@@ -45,7 +47,8 @@ const MORE = [
 ]
 const CLIENTS_SHOWN = 5
 const GOALS_SHOWN = 3
-const CAMPS_SHOWN = 4
+const CAMPS_SHOWN = 5
+const PICKER_SHOWN = 6
 
 // Уже загруженные периоды: переключение туда и обратно не ходит в Meta заново.
 const FRESH_MS = 5 * 60e3
@@ -93,7 +96,8 @@ export default function MobileTarget() {
   const [data, setData] = useState(null) // { key, rows, prev, at, error }
   const [busy, setBusy] = useState(true)
   const [logos, setLogos] = useState(knownAvatars)
-  // { type: 'client' | 'ai', id } | { type: 'period' | 'report' }
+  const [params, setParams] = useSearchParams()
+  // { type: 'clients' | 'period' | 'report' | 'ai' }
   const [sheet, setSheet] = useState(null)
   const close = useCallback(() => setSheet(null), [])
 
@@ -140,7 +144,17 @@ export default function MobileTarget() {
   useEffect(() => { load() }, [load])
 
   const ready = data?.key === JSON.stringify(win.body)
-  const rows = useMemo(() => (ready && !data.error ? data.rows : []), [ready, data])
+  const every = useMemo(() => (ready && !data.error ? data.rows : []), [ready, data])
+  // Кого уже нет в списке (архив, старая ссылка), того не выбираем.
+  const picked = clients?.find(c => c.id === params.get('client')) || null
+  const rows = useMemo(() => (picked ? every.filter(r => r.client.id === picked.id) : every), [every, picked])
+  const choose = id => {
+    close()
+    if (id === (picked?.id || null)) return
+    // Выбор добавляет шаг в историю, сброс и смена клиента — нет.
+    setParams(id ? { client: id } : {}, { replace: !id || Boolean(picked) })
+    window.scrollTo(0, 0)
+  }
   const prev = useMemo(() => {
     const out = new Map()
     if (ready && data.prev) for (const [id, r] of data.prev) if (!r.error) out.set(id, accountAds(r.stats, r.campaigns))
@@ -152,31 +166,30 @@ export default function MobileTarget() {
   const broken = rows.filter(r => r.error)
   const spent = running.reduce((n, r) => n + r.ads.m.spend, 0)
   const goals = mergeSummaries(running.map(r => r.ads.goals))
-  // Итог сравниваем, только если прошлый период ответил по всем кабинетам.
-  const whole = ready && data.prev && prev.size === data.prev.size
-  const before = whole ? [...prev.values()].reduce((n, a) => n + (a.m?.spend || 0), 0) : 0
-  const goalsBefore = whole ? mergeSummaries([...prev.values()].map(a => a.goals)) : null
+  // Итог сравниваем, только если прошлый период ответил по всем показанным кабинетам.
+  const good = rows.filter(r => !r.error)
+  const was = good.every(r => prev.has(r.client.id)) ? good.map(r => prev.get(r.client.id)) : null
+  const before = was ? was.reduce((n, a) => n + (a.m?.spend || 0), 0) : 0
+  const goalsBefore = was ? mergeSummaries(was.map(a => a.goals)) : null
   const say = win.say || `за ${win.label}`
 
   // Разбор стоит денег: тот же период и те же данные второй раз не спрашиваем.
   const [ai, setAi] = useState({})
-  const aiKey = id => `${data?.key}|${data?.at}|${id || 'all'}`
-  async function analyze(id) {
-    setSheet({ type: 'ai', id })
-    const key = aiKey(id)
+  const key = `${data?.key}|${data?.at}|${picked?.id || 'all'}`
+  async function analyze() {
+    setSheet({ type: 'ai' })
     if (ai[key] && !ai[key].error) return
     const put = v => setAi(x => ({ ...x, [key]: v }))
     put({ busy: true, text: '' })
-    const picked = id ? rows.filter(r => r.client.id === id) : rows
     const payload = await analysisPayload({
-      rows: picked, windowBody: win.body, periodLabel: win.label, prevOf: data.prev,
-      scope: id ? picked[0]?.client.name || '' : 'все кабинеты',
+      rows, windowBody: win.body, periodLabel: win.label, prevOf: data.prev,
+      scope: picked ? picked.name : 'все кабинеты',
     })
     const { text, error } = await streamAi(payload, part => put({ busy: true, text: part }))
     put(error || !text.trim() ? { text: '', error: error || 'Пустой ответ, попробуйте ещё раз' } : { text })
   }
 
-  const one = sheet?.id ? rows.find(r => r.client.id === sheet.id) : null
+  const live = every.filter(r => r.ads.m?.spend > 0).length
   const custom = !PERIODS.includes(win)
   const clock = data?.at ? new Date(data.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : ''
 
@@ -192,6 +205,18 @@ export default function MobileTarget() {
       </header>
       <InstallHint />
 
+      {clients?.length > 0 && (
+        <div className="nh-card nh-chosen">
+          <button className="who" aria-label={`Клиент: ${picked?.name || 'все'}. Сменить`} onClick={() => setSheet({ type: 'clients' })}>
+            {picked ? <Avatar name={picked.name} src={logos[picked.id]} /> : <span className="nh-ava"><Users size={18} strokeWidth={1.7} /></span>}
+            <span className="txt"><strong>{picked?.name || 'Все клиенты'}</strong></span>
+            {!picked && every.length > 0 && <small>с рекламой: {live}</small>}
+            <ChevronDown size={18} strokeWidth={1.7} />
+          </button>
+          {picked && <button className="all" aria-label="Показать всех клиентов" onClick={() => choose(null)}><X size={18} strokeWidth={1.7} /></button>}
+        </div>
+      )}
+
       <div className="nh-seg nh-period">
         {PERIODS.map(p => <button key={p.label} aria-pressed={win === p} onClick={() => setWin(p)}>{p.label}</button>)}
         <button aria-pressed={custom} onClick={() => setSheet({ type: 'period' })}>{custom ? win.label : 'Другой'}</button>
@@ -205,22 +230,26 @@ export default function MobileTarget() {
 
       {rows.length > 0 && (
         <>
-          <section className="nh-card nh-spend">
+          {!(picked && broken.length > 0) && <section className="nh-card nh-spend">
             <h2>Потрачено {say}</h2>
             <div className="sum"><b>{spent ? fmtMoney(spent) : '$0'}</b>{before > 0 && <span>{shiftOf(spent, before)}</span>}</div>
             <Days rows={running} dates={periodDates(win.body)} />
             <Goals goals={goals} before={goalsBefore} total={spent} />
-          </section>
+            {/* Одна цель — рядом все её цифры. При нескольких они внутри кампаний. */}
+            {picked && goals.length === 1 && <Metrics items={goalMetrics(goals[0].goal, goals[0].m).slice(2).filter(([k]) => k !== 'Потрачено').slice(0, 6)} />}
+          </section>}
 
           {running.length > 0 && (
-            <button className="nh-card nh-ai" onClick={() => analyze(null)}>
+            <button className="nh-card nh-ai" onClick={analyze}>
               <Sparkles size={21} strokeWidth={1.6} />
               <span className="txt"><strong>Разбор ИИ</strong><span>Что работает и что поменять</span></span>
               <ChevronRight size={18} strokeWidth={1.7} />
             </button>
           )}
 
-          {running.length > 0 && (
+          {picked && running.length > 0 && <Campaigns key={picked.id + data.key} camps={running[0].ads.camps} />}
+
+          {!picked && running.length > 0 && (
             <section>
               <div className="nh-head"><h2>Клиенты</h2><span>{running.length > 1 && 'по расходу'}</span></div>
               <RowList items={running} shown={CLIENTS_SHOWN}>
@@ -228,7 +257,7 @@ export default function MobileTarget() {
                   const g = ads.goals.length ? mainGoal(ads.goals) : null
                   const shift = g && priceShift(g.goal, g.m, goalOf(prev.get(c.id)?.goals, g.goal))
                   return (
-                    <button key={c.id} className="row" onClick={() => setSheet({ type: 'client', id: c.id })}>
+                    <button key={c.id} className="row" onClick={() => choose(c.id)}>
                       <Avatar name={c.name} src={logos[c.id]} />
                       <span className="txt"><strong>{c.name}</strong><span>{g ? short(g.goal, g.m) : 'Кампании не найдены'}</span></span>
                       <span className="cost"><b>{fmtMoney(ads.m.spend)}</b>{shift && <small className={shift.up ? 'up' : ''}>{shift.text}</small>}</span>
@@ -239,7 +268,9 @@ export default function MobileTarget() {
             </section>
           )}
 
-          {(silent.length > 0 || broken.length > 0) && (
+          {picked && broken.length > 0 && <div className="nh-card nh-note">Кабинет не отвечает: {broken[0].error}</div>}
+
+          {!picked && (silent.length > 0 || broken.length > 0) && (
             <section>
               <div className="nh-head"><h2>{silent.length ? 'Реклама не идёт' : 'Нет данных'}</h2><span>{silent.length || ''}</span></div>
               <div className="nh-card nh-note">
@@ -251,7 +282,13 @@ export default function MobileTarget() {
         </>
       )}
 
-      {sheet?.type === 'client' && one && <ClientSheet row={one} before={prev.get(one.client.id)} say={say} onClose={close} onAi={() => analyze(one.client.id)} />}
+      {sheet?.type === 'clients' && (
+        <ClientPicker title="Чья реклама" whole="Все клиенты" value={picked?.id} shown={PICKER_SHOWN} logos={logos} onClose={close} onPick={choose}
+          items={(every.length ? every : clients.map(client => ({ client }))).map(r => ({
+            id: r.client.id, name: r.client.name, hot: Boolean(r.error),
+            note: !r.ads ? null : r.error ? 'нет данных' : r.ads.m?.spend > 0 ? fmtMoney(r.ads.m.spend) : 'реклама не идёт',
+          }))} />
+      )}
       {sheet?.type === 'period' && <PeriodSheet win={win} onClose={close} onPick={w => { setWin(w); close() }} />}
       {sheet?.type === 'report' && (
         <HomeSheet title="Отчёт" onClose={close} cross>
@@ -261,7 +298,7 @@ export default function MobileTarget() {
           })} />
         </HomeSheet>
       )}
-      {sheet?.type === 'ai' && <AiSheet state={ai[aiKey(sheet.id)]} title={one ? one.client.name : 'Разбор ИИ'} say={`Разбор ${say}`} flash={flash} onClose={close} onRetry={() => analyze(sheet.id)} />}
+      {sheet?.type === 'ai' && <AiSheet state={ai[key]} title={picked ? picked.name : 'Разбор ИИ'} say={`Разбор ${say}`} flash={flash} onClose={close} onRetry={analyze} />}
       <Note text={note} />
     </div>
   )
@@ -338,49 +375,35 @@ function Goals({ goals, before, total }) {
   )
 }
 
-/* ─────────────────────────────── Шторки ─────────────────────────────── */
+/* ─────────────────────────────── Кампании ───────────────────────────── */
 
 const Metrics = ({ items }) => <dl className="nh-metrics">{items.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
 
-function ClientSheet({ row, before, say, onClose, onAi }) {
-  const { client, ads } = row
+function Campaigns({ camps }) {
   const [open, setOpen] = useState(null)
-  const [all, setAll] = useState(false)
-  const camps = all ? ads.camps : ads.camps.slice(0, CAMPS_SHOWN)
-  const hidden = ads.camps.length - camps.length
+  if (!camps.length) return null
   return (
-    <HomeSheet title={client.name} onClose={onClose} cross>
-      <p className="nh-lead">Потрачено {say}: {fmtMoney(ads.m.spend)}</p>
-      {/* Одна цель — все её цифры. Несколько — короткий список, цифры внутри кампаний. */}
-      {ads.goals.length > 1 ? <Goals goals={ads.goals} before={before?.goals} total={ads.m.spend} /> : ads.goals.map(({ goal, m }) => {
-        const shift = priceShift(goal, m, goalOf(before?.goals, goal))
-        return (
-          <section key={goal} className="nh-goal">
-            <h3>{GOALS[goal].label}{shift && <span className={shift.up ? 'up' : ''}>{shift.text}</span>}</h3>
-            <Metrics items={goalMetrics(goal, m).filter(([k]) => k !== 'Потрачено').slice(0, 6)} />
-          </section>
-        )
-      })}
-      {ads.camps.length > 0 && <h3>Кампании</h3>}
-      <div className="nh-camps">
-        {camps.map(c => {
+    <section>
+      <div className="nh-head"><h2>Кампании</h2><span>{camps.length > 1 && camps.length}</span></div>
+      <RowList items={camps} shown={CAMPS_SHOWN}>
+        {c => {
           const id = c.id || c.name
           return (
-            <div key={id}>
-              <button aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}>
+            <div key={id} className="camp">
+              <button className="row" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}>
                 <span className="txt"><strong>{c.name}</strong><span>{c.status === 'ACTIVE' ? 'Идёт' : 'На паузе'}, {short(c.goal, c.m).replace(/^./, x => x.toLowerCase())}</span></span>
-                <b>{fmtMoney(c.m.spend)}</b>
+                <span className="cost"><b>{fmtMoney(c.m.spend)}</b></span>
               </button>
               {open === id && <Metrics items={goalMetrics(c.goal, c.m).filter(([k]) => k !== 'Потрачено').slice(0, 6)} />}
             </div>
           )
-        })}
-        {hidden > 0 && <button className="more" onClick={() => setAll(true)}>Остальные: {hidden}<ChevronDown size={16} strokeWidth={1.8} /></button>}
-      </div>
-      <button className="nh-cta" onClick={onAi}>Разбор ИИ</button>
-    </HomeSheet>
+        }}
+      </RowList>
+    </section>
   )
 }
+
+/* ─────────────────────────────── Шторки ─────────────────────────────── */
 
 function PeriodSheet({ win, onClose, onPick }) {
   const now = periodDates(win.body)
