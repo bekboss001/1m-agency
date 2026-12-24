@@ -1,17 +1,16 @@
 // Главная телефона: «Мой день» (24.12.2026).
 //
-// Отвечает на один вопрос: что сделать сейчас и по какому клиенту. Сверху общий
-// показатель за последние 7 дней и цифры сегодняшнего дня, под ними аналитика за
-// неделю или месяц. Дальше сторис до 12:00 — кольцо вокруг клиента разбито на
-// столько частей, сколько сторис в норме, — выкладка постов на сегодня и съёмки.
+// Отвечает на один вопрос: что сделать сейчас и по какому клиенту. Сверху одна
+// панель с тремя цифрами сегодняшнего дня. Дальше сторис до 12:00 — кольцо вокруг
+// клиента разбито на столько частей, сколько сторис в норме, — выкладка постов на
+// сегодня и съёмки. Статистики за неделю и месяц здесь нет: она в профиле.
 //
 // Сотрудник видит своих клиентов, владелец всех. Кто сторис не ведёт, у того
-// показатели только постов и съёмок. Счёт дня в homeData.js, показателя и
-// аналитики в homeStats.js.
+// только посты и съёмки. Счёт в homeData.js.
 
 import { useEffect, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronRight, ChevronDown, ChevronUp, Camera, Video, Eye, Layers, Info, Play, Check, Calendar } from 'lucide-react'
+import { ChevronRight, ChevronDown, Camera, Play, Check, Calendar } from 'lucide-react'
 import { useProfile } from '../lib/useProfile'
 import { useTheme } from '../lib/ThemeContext'
 import { addDaysIso, dowOf } from '../lib/staffKpi'
@@ -19,14 +18,14 @@ import { today as todayIso } from '../lib/tz'
 import InstallHint from './InstallHint'
 import HomeSheet from './HomeSheet'
 import { useHomeData, useMinutes } from './homeData'
-import camera from './camera.jpg'
+import wave from './wave.webp'
 import './home.css'
 
 const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
 const DOW = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
 const DOW_FULL = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота']
 const DOW_ACC = ['В воскресенье', 'В понедельник', 'Во вторник', 'В среду', 'В четверг', 'В пятницу', 'В субботу']
-const BG = '#0B0C0D'
+const BG = '#1B070E'
 const NOON = 12 * 60
 const START = 9 * 60
 // Сколько клиентов видно в выкладке сразу, остальные под кнопкой.
@@ -58,7 +57,7 @@ export default function MobileHome() {
   const { data: d, error, live, reload } = useHomeData(profile)
   const minutes = useMinutes()
   const isAdmin = profile?.role === 'admin'
-  const [sheet, setSheet] = useState(null) // id клиента, 'week' или 'index'
+  const [sheet, setSheet] = useState(null) // id клиента или 'week'
   const close = useCallback(() => setSheet(null), [])
 
   // Полоса с часами продолжает экран, на других экранах цвет прежний.
@@ -75,13 +74,10 @@ export default function MobileHome() {
 
   return (
     <div className="nh">
-      <svg className="nh-defs" aria-hidden="true"><defs>
-        <linearGradient id="nh-gold" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#F9CB71" /><stop offset="1" stopColor="#8A6428" /></linearGradient>
-        <linearGradient id="nh-area" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#E5B256" stopOpacity=".62" /><stop offset="1" stopColor="#E5B256" stopOpacity="0" /></linearGradient>
-      </defs></svg>
+      <img className="nh-bg" src={wave} alt="" />
       <header className="nh-top">
         <div>
-          <h1>{first ? <>Привет, <em>{first}!</em></> : 'Привет!'}</h1>
+          <h1>{first ? `Привет, ${first}!` : 'Привет!'}</h1>
           <p>{DOW_FULL[dowOf(today)]}, {dayMonth(today)}</p>
         </div>
         <button className="nh-me" aria-label="Мой профиль" onClick={() => navigate('/profile')}>
@@ -99,8 +95,7 @@ export default function MobileHome() {
       )}
       {d && d.clients.length > 0 && (
         <>
-          <Hero {...props} openWeek={() => setSheet('week')} openIndex={() => setSheet('index')} />
-          <Analytics d={d} />
+          <Day {...props} openWeek={() => setSheet('week')} />
           {d.stories.length > 0 && !d.dayOff && <Stories {...props} open={setSheet} />}
           <Posts {...props} open={setSheet} openWeek={() => setSheet('week')} />
           <Shoots {...props} />
@@ -108,145 +103,41 @@ export default function MobileHome() {
       )}
 
       {sheet === 'week' && d && <Week d={d} onClose={close} open={setSheet} />}
-      {sheet === 'index' && d && <IndexInfo index={d.stats.index} onClose={close} />}
       {sheet && d?.clientOf.get(sheet) && <ClientDay {...props} client={d.clientOf.get(sheet)} onClose={close} />}
     </div>
   )
 }
 
-/* ───────────────────────────── Показатели ───────────────────────────── */
+/* ────────────────────────────── Сегодня ─────────────────────────────── */
 
-function Hero({ d, live, navigate, can, openWeek, openIndex }) {
+function Day({ d, live, navigate, can, openWeek }) {
   // Пока Instagram не ответил, «вышло 0» было бы неправдой.
   const blind = !live.data && (live.loading || live.error)
-  const { index } = d.stats
-  const up = index?.delta > 0
   return (
-    <section className="nh-card nh-hero">
-      <button className="top" onClick={openIndex} aria-label={index ? `Общий показатель ${index.value}%, как он считается` : 'Как считается общий показатель'}>
-        {index?.points.length > 1 && <Chart values={index.points} />}
-        <span className="cap">Общий показатель<Info size={14} strokeWidth={1.6} /></span>
-        <span className="big">
-          <b>{index ? `${index.value}%` : '–'}</b>
-          {Boolean(index?.delta) && <i className={up ? 'up' : ''}>{up ? <ChevronUp size={13} strokeWidth={2.4} /> : <ChevronDown size={13} strokeWidth={2.4} />}{up ? '+' : '−'}{Math.abs(index.delta)}%</i>}
-        </span>
-        <span className="sub">{index ? 'Эффективность за 7 дней' : 'Появится, когда накопятся данные'}</span>
-      </button>
-      <div className="strip">
-        <p>{d.dayOff ? 'Сегодня выходной' : 'Сегодня'}</p>
-        <div>
-        {d.stories.length > 0 && !d.dayOff && <Mini icon={Eye} label="Сторис" value={d.storiesKnown ? d.storiesDone : '–'} of={d.storiesPlan} />}
-        <Mini icon={Layers} label={d.dayOff ? 'Посты завтра' : 'Посты'} value={d.dayOff ? d.totals[1] : blind ? '–' : d.postsDone} of={d.dayOff ? null : d.postsDue} onClick={openWeek} />
-        <Mini icon={Video} label="Съёмки" value={d.shootsToday} onClick={can('shoots') ? () => navigate('/shoots') : undefined} />
-        </div>
+    <section className="nh-card nh-day">
+      <h2>{d.dayOff ? 'Сегодня выходной' : 'Сегодня'}</h2>
+      <div>
+        {d.stories.length > 0 && !d.dayOff && (
+          <Num label="Сторис" value={d.storiesKnown ? d.storiesDone : '–'} of={d.storiesPlan} part={d.storiesDone / d.storiesPlan} />
+        )}
+        {d.dayOff
+          ? <Num label="Посты завтра" value={d.totals[1]} onClick={openWeek} />
+          : <Num label="Посты" value={blind ? '–' : d.postsDone} of={d.postsDue} part={blind ? 0 : d.postsDone / d.postsDue} onClick={openWeek} />}
+        <Num label="Съёмки" value={d.shootsToday} part={d.shootsDone / d.shootsToday} onClick={can('shoots') ? () => navigate('/shoots') : undefined} />
       </div>
     </section>
   )
 }
 
-function Mini({ icon: Icon, label, value, of, onClick }) {
+// Полоска под цифрой — какая часть уже сделана. Нечего делать — полоска пустая.
+function Num({ label, value, of, part, onClick }) {
   const Tag = onClick ? 'button' : 'div'
-  return <Tag className="mini" onClick={onClick}><Icon size={21} strokeWidth={1.5} /><span>{label}<b>{value}{of != null && <small> / {of}</small>}</b></span></Tag>
-}
-
-// Плавная линия без выбросов: между двумя точками она не выходит за их высоту.
-function smooth(p) {
-  const slope = i => (p[i + 1].y - p[i].y) / (p[i + 1].x - p[i].x)
-  const m = p.map((_, i) => {
-    if (i === 0) return slope(0)
-    if (i === p.length - 1) return slope(i - 1)
-    const [a, b] = [slope(i - 1), slope(i)]
-    return a * b <= 0 ? 0 : (2 * a * b) / (a + b)
-  })
-  return p.slice(1).reduce((s, q, i) => {
-    const o = p[i]
-    const h = (q.x - o.x) / 3
-    return `${s}C${o.x + h} ${o.y + m[i] * h} ${q.x - h} ${q.y - m[i + 1] * h} ${q.x} ${q.y}`
-  }, `M${p[0].x} ${p[0].y}`)
-}
-
-// Показатель за последние две недели. Шкала не уже 30 пунктов, чтобы разница в
-// один процент не выглядела обвалом, а низкий показатель не рисовался у потолка.
-function Chart({ values }) {
-  const low = Math.max(0, Math.min(Math.min(...values) - 10, 70))
-  const top = Math.min(100, Math.max(...values, low + 30))
-  const p = values.map((v, i) => ({ x: (i / (values.length - 1)) * 100, y: 6 + (1 - (v - low) / (top - low)) * 74 }))
-  const line = smooth(p)
   return (
-    <span className="chart" aria-hidden="true">
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-        <path d={`${line}V100H0Z`} fill="url(#nh-area)" />
-        {p.slice(1).map(q => <path key={q.x} d={`M${q.x} ${q.y}V100`} className="v" />)}
-        <path d={line} className="l" />
-      </svg>
-      <i style={{ top: `${p[p.length - 1].y}%` }} />
-    </span>
-  )
-}
-
-const PERIODS = { week: 'Неделя', month: 'Месяц' }
-
-function Analytics({ d }) {
-  const [period, setPeriod] = useState('week')
-  const { stories, posts, shoots } = d.stats.periods[period]
-  return (
-    <section>
-      <div className="nh-head">
-        <h2>Аналитика</h2>
-        <label className="nh-chip">
-          <Calendar size={15} strokeWidth={1.7} />{PERIODS[period]}<ChevronDown size={15} strokeWidth={1.9} />
-          <select value={period} onChange={e => setPeriod(e.target.value)} aria-label="Период аналитики">
-            {Object.entries(PERIODS).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-          </select>
-        </label>
-      </div>
-      <div className="nh-stats">
-        {d.stories.length > 0 && <Stat label="Сторис" {...stories}><Bars values={stories.days} /></Stat>}
-        <Stat label="Посты" {...posts}><Curve values={posts.days} /></Stat>
-        <Stat label="Съёмки" {...shoots}><Curve values={shoots.days} step /></Stat>
-      </div>
-    </section>
-  )
-}
-
-function Stat({ label, done, plan, children }) {
-  const counted = plan === undefined || plan > 0
-  return (
-    <div className="nh-card nh-stat">
+    <Tag className="num" onClick={onClick}>
       <span>{label}</span>
-      {plan > 0 && done >= plan && <em aria-label="Норма закрыта"><Check size={12} strokeWidth={3} /></em>}
-      <b>{counted ? done : '–'}{plan > 0 && <small> из {plan}</small>}</b>
-      {children}
-    </div>
-  )
-}
-
-// Столбик на день: какая доля нормы сторис вышла. В среду нормы нет.
-function Bars({ values }) {
-  const W = 100 / values.length
-  return (
-    <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
-      {values.map((v, i) => {
-        const h = 2 + v * 38
-        return <rect key={i} x={i * W + W * 0.16} y={40 - h} width={W * 0.68} height={h} fill={v ? 'url(#nh-gold)' : '#3A342B'} />
-      })}
-    </svg>
-  )
-}
-
-// Прошедшие дни: посты плавной линией, съёмки ступенями.
-function Curve({ values, step }) {
-  const top = Math.max(...values, 1)
-  const w = 100 / values.length
-  const y = v => 37 - (v / top) * 33
-  const line = step
-    ? values.map((v, i) => `${i ? 'V' : 'M0 '}${y(v)}H${(i + 1) * w}`).join('')
-    : smooth(values.map((v, i) => ({ x: (i / (values.length - 1)) * 100, y: y(v) })))
-  return (
-    <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
-      <path d={`${line}V40H0Z`} fill="url(#nh-area)" opacity=".6" />
-      <path d={line} className="l" />
-    </svg>
+      <b>{value}{of != null && <small>из {of}</small>}</b>
+      {part !== undefined && <i><u style={{ width: `${Math.min(1, part || 0) * 100}%` }} /></i>}
+    </Tag>
   )
 }
 
@@ -386,12 +277,11 @@ function Shoots({ d, navigate, can }) {
       <div className="nh-shoots">
         {first && (
           <button className="nh-card nh-next" onClick={() => go(first)}>
-            <img src={camera} alt="" />
-            <span className="in">
-              <small><Calendar size={14} strokeWidth={1.6} />{when(first.shoot_date)}</small>
+            <span className="when">
+              <small>{when(first.shoot_date)}</small>
               <b>{hm(first.time_start) || 'Без времени'}</b>
-              <span className="txt"><strong>{name(first)}</strong><span>{place(first)}</span></span>
             </span>
+            <span className="txt"><strong>{name(first)}</strong><span>{d.people.get(first.operator_id) || 'Оператор не назначен'}</span>{first.location && <span>{first.location}</span>}</span>
           </button>
         )}
         {others.map(s => (
@@ -414,27 +304,6 @@ function Shoots({ d, navigate, can }) {
 }
 
 /* ─────────────────────────────── Шторки ─────────────────────────────── */
-
-// Из чего сложился общий показатель.
-function IndexInfo({ index, onClose }) {
-  const short = iso => `${iso.slice(8)}.${iso.slice(5, 7)}`
-  const row = (name, { done, plan }) => plan > 0 && (
-    <div className="nh-line"><span>{name}</span><b>{done} из {plan}, {Math.round((done / plan) * 100)}%</b></div>
-  )
-  return (
-    <HomeSheet title="Общий показатель" onClose={onClose}>
-      {index && (
-        <>
-          <div className="nh-line"><span>За 7 дней, {short(index.from)}–{short(index.to)}</span><b className="hot">{index.value}%</b></div>
-          {row('Сторис до 12:00', index.stories)}
-          {row('Посты', index.posts)}
-          {index.before !== null && <div className="nh-line"><span>Неделей раньше</span><b>{index.before}%</b></div>}
-        </>
-      )}
-      <p className="nh-lead">Это среднее двух процентов: сколько сторис вышло от нормы и сколько постов вышло от обязательных дней. Сегодняшний день не входит, лишнее сверх нормы не засчитывается. С KPI в профиле цифра не совпадает: там свои правила.</p>
-    </HomeSheet>
-  )
-}
 
 // День одного клиента: что вышло сегодня и чего не хватает.
 function ClientDay({ d, live, minutes, client, onClose, navigate }) {
