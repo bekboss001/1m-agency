@@ -64,12 +64,15 @@ export default function MobileShoots() {
   const pick = useCallback(iso => setParams(iso === todayIso() ? {} : { date: iso }, { replace: true }), [setParams])
 
   // Метку убираем сразу, иначе форма открывалась бы и при обновлении страницы.
+  // Из карточки клиента приходит и он сам: ждём список, чтобы подставить команду.
   const wantNew = params.get('new') === '1'
+  const wantFor = params.get('client')
   useEffect(() => {
     if (!wantNew) return
-    setSheet({ type: 'form' })
-    setParams(p => { p.delete('new'); return p }, { replace: true })
-  }, [wantNew, setParams])
+    if (wantFor && !base.clients.length) return
+    setSheet({ type: 'form', clientId: wantFor || undefined })
+    setParams(p => { p.delete('new'); p.delete('client'); return p }, { replace: true })
+  }, [wantNew, wantFor, base.clients.length, setParams])
 
   // Недели листают быстро, ответы приходят вразнобой: нужен только последний.
   const run = useRef(0)

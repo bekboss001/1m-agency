@@ -30,3 +30,14 @@ export function span(min) {
  * не назначен» (решение владельца). Поэтому имена идут вместе, без ролей.
  */
 export const crew = (operator, smm) => [...new Set([operator, smm].filter(Boolean))]
+export const nClients = n => `${n} ${plural(n, 'клиент', 'клиента', 'клиентов')}`
+/** «28 дек»: где два полных названия месяцев не помещаются. */
+export const dayMon = iso => dayMonth(iso).replace(/(\S+ \S{3}).*/, '$1')
+
+/* Посты: ключи как в базе, подписи одни на всех экранах телефона. */
+export const FLOW = ['idea', 'in_progress', 'review', 'published']
+export const STATUS = { idea: 'Идея', in_progress: 'В работе', review: 'На проверке', published: 'Вышел' }
+export const TYPE = { reels: 'Reels', carousel: 'Карусель', stories: 'Сторис', story: 'Сторис', post: 'Пост' }
+
+/** «ЗАЯВКИ» → «Заявки»: подписи сценариста хранятся капсом. */
+export const cap = s => (s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : '')

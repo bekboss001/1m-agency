@@ -20,6 +20,9 @@ export function useTopColor() {
   }, [theme, skin])
 }
 
+/** Назад, а если экран открыли первым (ссылкой), то на запасной адрес. */
+export const goBack = (navigate, spare) => (window.history.state?.idx > 0 ? navigate(-1) : navigate(spare))
+
 const letter = name => ((name || '').replace(/^[^\p{L}\p{N}]+/u, '')[0] || '·').toUpperCase()
 
 // Картинка по временной ссылке: не открылась — остаётся то, что под ней.

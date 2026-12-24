@@ -5,27 +5,29 @@
 // связались бы с контент-планом. Сам отчёт ничего не пишет; запись делает
 // кнопка «Записать сейчас» или сверка при открытии приложения и по расписанию.
 //
-// Экран один на телефон и десктоп: он служебный и открывается редко, а цвета
-// темы подключены глобально и работают на обоих.
+// Экран один на телефон и компьютер: он служебный и открывается редко.
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { ChevronDown, ChevronLeft, RefreshCw, Copy } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { fetchSyncPreview, runSync } from '../lib/instagram'
 import { SYNC_ISSUE as ISSUE } from '../lib/syncIssues'
-import { T, SANS, OSW, mono, useToast, Toast } from './ui'
+import { fetchSyncPreview, runSync, fetchAvatars, knownAvatars } from '../lib/instagram'
+import { useTopColor, goBack, Avatar, Note as Toast } from './Screen'
+import { useToast } from './ui'
+import './home.css'
 
 const KIND = { reels: 'Reels', carousel: 'Карусель', post: 'Пост', stories: 'Stories' }
 // Что сверка сделала или сделает с публикацией в контент-плане.
 const LINK_STATE = {
-  auto: { text: 'связан', tone: 'plain' },
-  manual: { text: 'связан вручную', tone: 'plain' },
-  created: { text: 'в КП создан пост вне плана', tone: 'plain' },
-  none: { text: 'пропущен', tone: 'plain' },
-  link: { text: 'свяжется при сверке', tone: 'plain' },
-  create: { text: 'при сверке создастся пост вне плана', tone: 'plain' },
-  skip: { text: 'до начала периода, будет пропущен', tone: 'plain' },
-  wait: { text: 'ждёт 2 дня: вдруг пост заведут в КП', tone: 'plain' },
+  auto: { text: 'связан' },
+  manual: { text: 'связан вручную' },
+  created: { text: 'в КП создан пост вне плана' },
+  none: { text: 'пропущен' },
+  link: { text: 'свяжется при сверке' },
+  create: { text: 'при сверке создастся пост вне плана' },
+  skip: { text: 'до начала периода, будет пропущен' },
+  wait: { text: 'ждёт 2 дня: вдруг пост заведут в КП' },
 }
 const STATE = {
   upcoming: 'впереди',
@@ -41,8 +43,8 @@ const dm = d => (d ? d.slice(8, 10) + '.' + d.slice(5, 7) : '')
 const carryText = n => (n < 0 ? `долг ${-n}` : n > 0 ? `аванс ${n}` : 'без переноса')
 
 const SKIPPED = {
-  stopped: 'НЕ ВЕДЁМ',
-  no_account: 'INSTAGRAM НЕ ПРИВЯЗАН',
+  stopped: 'Не ведём',
+  no_account: 'Instagram не привязан',
 }
 
 function warnings(report) {
@@ -58,11 +60,14 @@ function warnings(report) {
 }
 
 export default function SyncCheck() {
+  useTopColor()
   const navigate = useNavigate()
   const [toast, flash] = useToast()
   const [clients, setClients] = useState([])
+  const [state, setState] = useState('wait') // wait | ok | error: пришёл ли список клиентов
   const [reports, setReports] = useState({})   // id → { data } | { error } | { loading }
   const [open, setOpen] = useState(null)
+  const [logos, setLogos] = useState(knownAvatars)
   const run = useRef(0)
 
   const start = useCallback(async list => {
@@ -82,18 +87,22 @@ export default function SyncCheck() {
     await Promise.all(Array.from({ length: PARALLEL }, worker))
   }, [])
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setState('wait')
     supabase
       .from('clients')
-      .select('id, name, color, instagram_account_id')
+      .select('id, name, instagram_account_id')
       .eq('is_active', true)
       .order('number')
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        setState(error ? 'error' : 'ok')
         const list = data || []
         setClients(list)
         start(list)
+        fetchAvatars(list.filter(c => c.instagram_account_id).map(c => c.id)).then(setLogos)
       })
   }, [start])
+  useEffect(() => { load() }, [load])
 
   const done = clients.filter(c => reports[c.id] && !reports[c.id].loading).length
   const [writing, setWriting] = useState(false)
@@ -105,12 +114,12 @@ export default function SyncCheck() {
     setWriting(true)
     const { data, error } = await runSync()
     setWriting(false)
-    if (error) { flash('НЕ ЗАПИСАНО: ' + error.message.toUpperCase().slice(0, 60)); return }
+    if (error) { flash('Не записано: ' + error.message.slice(0, 80)); return }
     const results = data.results || []
     setWritten(Object.fromEntries(results.map(x => [x.id, x])))
     const blocked = results.filter(x => x.issues?.length || x.error || x.content?.error || x.content?.failed).length
     const sum = k => results.reduce((n, x) => n + (x.content?.[k] || 0), 0)
-    flash(`КП: СВЯЗАНО ${sum('linked')} · СОЗДАНО ${sum('created')}${blocked ? ` · С ОШИБКАМИ ${blocked}` : ''}`)
+    flash(`Записано. Связано постов ${sum('linked')}, создано ${sum('created')}${blocked ? `, с ошибками ${blocked}` : ''}`)
     start(clients)
   }
 
@@ -118,117 +127,65 @@ export default function SyncCheck() {
     const text = clients.map(c => reportText(c, reports[c.id], written[c.id])).join('\n\n')
     try {
       await navigator.clipboard.writeText(text)
-      flash('ОТЧЁТ СКОПИРОВАН')
+      flash('Отчёт скопирован')
     } catch {
-      flash('НЕ УДАЛОСЬ СКОПИРОВАТЬ')
+      flash('Не удалось скопировать')
     }
   }
 
+  const counting = done < clients.length
+  const toCheck = clients.filter(c => reports[c.id]?.error || warnings(reports[c.id]?.data) > 0).length
   return (
-    <div style={{ paddingBottom: 32 }}>
-      <div className="g-topbar" style={{
-        position: 'sticky', top: 0, zIndex: 20,
-        padding: '8px 20px 12px', display: 'flex', flexDirection: 'column', gap: 10,
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <button onClick={() => navigate(-1)} aria-label="Назад" style={iconBtn}>‹</button>
-          <span style={{ font: `700 24px ${OSW}`, color: T.text }}>СВЕРКА С INSTAGRAM</span>
-        </div>
-        <div style={{ color: T.muted, font: `400 12.5px/1.45 ${SANS}` }}>
-          Что сверка запишет в таблицу клиентов и как публикации связались бы с контент-планом.
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            onClick={writeNow}
-            disabled={writing}
-            style={{ ...chipBtn, background: T.accent, color: T.onAccent, border: 'none', opacity: writing ? 0.6 : 1 }}
-          >
-            {writing ? 'ЗАПИСЫВАЕМ…' : 'ЗАПИСАТЬ СЕЙЧАС'}
-          </button>
-          <button onClick={() => start(clients)} style={chipBtn}>ОБНОВИТЬ ОТЧЁТ</button>
-          <button onClick={copyAll} disabled={done < clients.length} style={{ ...chipBtn, opacity: done < clients.length ? 0.5 : 1 }}>
-            КОПИРОВАТЬ ОТЧЁТ
-          </button>
-          <span style={{ color: T.muted, ...mono(500, 10.5, '.08em') }}>
-            {done < clients.length ? `ГОТОВО ${done} ИЗ ${clients.length}` : `ГОТОВО ${clients.length}`}
-          </span>
-        </div>
+    <div className="nh">
+      <header className="nh-top">
+        <button className="nh-look" aria-label="Назад" onClick={() => goBack(navigate, '/settings')}><ChevronLeft size={21} strokeWidth={1.7} /></button>
+        <div><h1>Сверка</h1><p>{state === 'wait' ? 'Загружаем' : state === 'error' ? 'Нет связи с базой' : clients.length === 0 ? 'Клиентов пока нет' : counting ? `Готово ${done} из ${clients.length}` : toCheck ? `Проверить: ${toCheck}` : 'Всё сходится'}</p></div>
+        <button className="nh-look" aria-label="Скопировать отчёт" disabled={counting} onClick={copyAll}><Copy size={18} strokeWidth={1.6} /></button>
+        <button className="nh-look" aria-label="Обновить отчёт" disabled={counting} onClick={() => start(clients)}><RefreshCw className={counting ? 'nh-spin' : ''} size={18} strokeWidth={1.6} /></button>
+      </header>
+
+      <div className="nh-card nh-note">
+        Сравнивает Instagram с таблицей и контент-планом. Записывает сама при открытии приложения и по расписанию.
+        <button className="nh-cta" disabled={writing} onClick={writeNow}>{writing ? 'Записываем' : 'Записать сейчас'}</button>
       </div>
 
-      <div style={{ padding: '16px 20px 0', maxWidth: 860, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {state === 'error' && <div className="nh-card nh-note" style={{ marginTop: 10 }}>Не удалось загрузить клиентов. <button className="nh-more" onClick={load}>Повторить</button></div>}
+      {clients.length > 0 && <section className="nh-card nh-list nh-sync">
         {clients.map(c => (
-          <ClientRow
-            key={c.id}
-            client={c}
-            state={reports[c.id]}
-            written={written[c.id]}
-            open={open === c.id}
-            onToggle={() => setOpen(o => (o === c.id ? null : c.id))}
-          />
+          <ClientRow key={c.id} client={c} logo={logos[c.id]} state={reports[c.id]} written={written[c.id]}
+            open={open === c.id} onToggle={() => setOpen(o => (o === c.id ? null : c.id))} />
         ))}
-      </div>
-
+      </section>}
       <Toast text={toast} />
     </div>
   )
 }
 
-function ClientRow({ client, state, written, open, onToggle }) {
+function ClientRow({ client, logo, state, written, open, onToggle }) {
   const r = state?.data
   const cur = r?.current
   const warn = warnings(r)
 
   let meta
-  if (!state || state.loading) meta = 'СЧИТАЕМ…'
-  else if (state.error) meta = 'ОШИБКА'
+  if (!state || state.loading) meta = 'Считаем'
+  else if (state.error) meta = state.error
   else if (r.skipped) meta = SKIPPED[r.skipped]
-  else if (cur.due === null) meta = `ДОЛГ НЕ ПОСЧИТАН · ВЫШЛО ${cur.done}`
+  else if (cur.due === null) meta = `Долг не посчитан, вышло ${cur.done}`
   else {
     const left = Math.max(0, -cur.carryOut)
-    meta = left > 0
-      ? `ОСТАЛОСЬ ${left} ДО ${dm(cur.endsOn)} · ВЫШЛО ${cur.done} ИЗ ${cur.due}`
-      : `ПЛАН ЗАКРЫТ · ${carryText(cur.carryOut).toUpperCase()}`
+    meta = left > 0 ? `Осталось ${left} до ${dm(cur.endsOn)}` : `План закрыт, ${carryText(cur.carryOut)}`
   }
 
-  const expandable = Boolean(cur)
-
   return (
-    <div style={{ background: T.surface, border: `1px solid ${T.hair}`, borderRadius: 16, overflow: 'hidden' }}>
-      <button
-        onClick={expandable ? onToggle : undefined}
-        style={{
-          width: '100%', textAlign: 'left', background: 'none', border: 'none', color: T.text,
-          padding: 14, display: 'flex', alignItems: 'center', gap: 10, cursor: expandable ? 'pointer' : 'default',
-          opacity: r?.skipped ? 0.6 : 1,
-        }}
-      >
-        <span style={{ width: 9, height: 9, borderRadius: 3, flex: 'none', background: client.color || T.muted }} />
-        <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span style={{ font: `600 14px ${SANS}` }}>
-            {client.name}
-            {r?.account && <span style={{ color: T.muted, fontWeight: 400 }}> · @{r.account}</span>}
-          </span>
-          <span style={{ color: state?.error ? T.hot : T.muted, ...mono(500, 10, '.08em') }}>{meta}</span>
-        </span>
-        {warn > 0 && (
-          <span style={{
-            flex: 'none', padding: '4px 8px', borderRadius: 8, background: T.accentDim, color: T.accentText,
-            ...mono(700, 10, '.06em'),
-          }}>
-            {warn} ПРОВЕРИТЬ
-          </span>
-        )}
-        {expandable && <span style={{ color: T.muted, ...mono(500, 12) }}>{open ? '▴' : '▾'}</span>}
+    <div className={`one${r?.skipped ? ' off' : ''}`}>
+      <button className="row" aria-expanded={cur ? open : undefined} disabled={!cur} onClick={onToggle}>
+        <Avatar name={client.name} src={logo} />
+        <span className={`txt${state?.error ? ' two' : ''}`}><strong>{client.name}</strong><span className={state?.error ? 'up' : ''}>{meta}</span></span>
+        {warn > 0 && <span className="st review">Проверить: {warn}</span>}
+        {cur && !warn && cur.due !== null && <span className="cost"><b>{cur.done} из {cur.due}</b></span>}
+        {cur && <ChevronDown className="go" size={18} strokeWidth={1.7} style={open ? { transform: 'rotate(180deg)' } : undefined} />}
       </button>
-
-      {state?.error && (
-        <div style={{ padding: '0 14px 14px', color: T.hot, font: `400 12.5px/1.45 ${SANS}`, userSelect: 'text' }}>
-          {state.error}
-        </div>
-      )}
-
       {written && <WrittenLine result={written} />}
-
       {open && cur && <Details report={r} />}
     </div>
   )
@@ -254,46 +211,23 @@ export function writtenText(w) {
 
 function WrittenLine({ result }) {
   const bad = result.error || result.issues?.length || result.content?.error || result.content?.failed
-  return (
-    <div style={{
-      margin: '0 14px 12px', padding: '8px 10px', borderRadius: 10,
-      background: bad ? T.accentDim : T.surface2, color: bad ? T.accentText : T.text2,
-      font: `400 12px/1.45 ${SANS}`, userSelect: 'text',
-    }}>
-      {writtenText(result)}
-    </div>
-  )
+  return <p className={`say${bad ? ' up' : ''}`}>{writtenText(result)}</p>
 }
 
 function Details({ report: r }) {
   const t = r.table
   const cur = r.current
-
   return (
-    <div style={{ borderTop: `1px solid ${T.hair}`, padding: 14, display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-        <Fact
-          label={r.state === 'queue' ? 'ТАБЛИЦА ВЕДЁТСЯ РУКАМИ' : 'ТАБЛИЦУ ВЕДЁТ СВЕРКА'}
-          value={`${t.counted} до ${dm(t.deadline) || '—'}${t.carry < 0 ? `, долг ${-t.carry}` : t.carry > 0 ? `, аванс ${t.carry}` : ''}`}
-        />
-        {cur.due !== null && (
-          <Fact label="СЕЙЧАС ОСТАЛОСЬ" value={`${Math.max(0, -cur.carryOut)} до ${dm(cur.endsOn)}`} />
-        )}
-        <Fact label="ПОСЛЕДНЯЯ В INSTAGRAM" value={dm(r.lastPost) || 'нет'} />
-      </div>
+    <div className="more-in">
+      <div className="nh-line"><span>{r.state === 'queue' ? 'В таблице, руками' : 'В таблице'}</span><b>{t.counted} до {dm(t.deadline) || '–'}{t.carry < 0 ? `, долг ${-t.carry}` : t.carry > 0 ? `, аванс ${t.carry}` : ''}</b></div>
+      <div className="nh-line"><span>Последняя в Instagram</span><b>{r.account ? `@${r.account}, ` : ''}{dm(r.lastPost) || 'нет'}</b></div>
 
-      {r.issues.map(i => <Note key={i}>{ISSUE[i]} Сверка этого клиента не запишет, пока ячейку не поправят.</Note>)}
-
+      {r.issues.map(i => <p key={i} className="up">{ISSUE[i]} Сверка этого клиента не запишет, пока ячейку не поправят.</p>)}
       {r.state === 'queue' && r.patch && (
-        <Note tone="plain">
-          Первая сверка переведёт строку в периоды: выпущено {r.patch.published_posts},
-          {' '}{carryText(r.patch.carry_posts)}, «Договор до» {dm(r.patch.contract_end)}.
-        </Note>
+        <p>Первая сверка переведёт строку в периоды: выпущено {r.patch.published_posts}, {carryText(r.patch.carry_posts)}, «Договор до» {dm(r.patch.contract_end)}.</p>
       )}
       {r.closed.length > 0 && (
-        <Note tone="plain">
-          Закроется {r.closed.map(c => `период до ${dm(c.endsOn)}: вышло ${c.done} из ${Math.max(0, c.planned - c.carryIn)}, ${carryText(c.carryOut)}`).join('; ')}.
-        </Note>
+        <p>Закроется {r.closed.map(c => `период до ${dm(c.endsOn)}: вышло ${c.done} из ${Math.max(0, c.planned - c.carryIn)}, ${carryText(c.carryOut)}`).join('; ')}.</p>
       )}
 
       <Period period={cur} planned={r.planned} />
@@ -302,158 +236,66 @@ function Details({ report: r }) {
   )
 }
 
-function Note({ children, tone = 'warn' }) {
-  const warn = tone === 'warn'
-  return (
-    <div style={{
-      padding: '9px 11px', borderRadius: 12,
-      background: warn ? T.accentDim : T.surface2, color: warn ? T.accentText : T.text2,
-      font: `400 12.5px/1.45 ${SANS}`,
-    }}>
-      {children}
-    </div>
-  )
-}
-
-function Fact({ label, value, alert }) {
-  return (
-    <div style={{
-      padding: '8px 10px', borderRadius: 11, background: T.surface2,
-      border: `1px solid ${alert ? T.accentText : 'transparent'}`,
-    }}>
-      <div style={{ color: T.muted, ...mono(500, 9, '.1em') }}>{label}</div>
-      <div style={{ marginTop: 3, color: alert ? T.accentText : T.text, font: `600 15px ${SANS}` }}>{value}</div>
-    </div>
-  )
-}
-
 function Period({ period: p, planned }) {
   const short = planned - p.kpCount
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={{ color: T.muted, ...mono(600, 10.5, '.12em') }}>
-        ТЕКУЩИЙ ПЕРИОД · С {dm(p.startsOn)} ДО {dm(p.endsOn)}
-      </div>
-
-      <div style={{ color: T.text, font: `400 13px/1.5 ${SANS}` }}>
-        {p.due === null ? (
-          <>План {planned}. Вышло <b>{p.done}</b>. </>
-        ) : (
-          <>
-            План {planned}, {carryText(p.carryIn)} с прошлого периода, к выполнению <b>{p.due}</b>.
-            {' '}Вышло <b>{p.done}</b>, {-p.carryOut > 0 ? <>осталось <b>{-p.carryOut}</b>. </> : <>план закрыт, {carryText(p.carryOut)}. </>}
-          </>
-        )}
-        В КП постов {p.kpCount}{p.kpStories ? ` и сторис ${p.kpStories}` : ''}
-        {short > 0 ? `, до плана договора не хватает ${short}` : ''}.
-      </div>
-
-      {p.links.length === 0 && p.unmatched.length === 0 && (
-        <div style={{ color: T.muted, font: `400 12.5px ${SANS}` }}>Ни публикаций, ни постов в КП.</div>
-      )}
-
+    <>
+      <h3>Текущий период, {dm(p.startsOn)}–{dm(p.endsOn)}</h3>
+      <p>
+        {p.due === null ? `План ${planned}, вышло ${p.done}. `
+          : `План ${planned}, ${carryText(p.carryIn)} с прошлого периода, нужно ${p.due}. Вышло ${p.done}, ${-p.carryOut > 0 ? `осталось ${-p.carryOut}` : `план закрыт, ${carryText(p.carryOut)}`}. `}
+        В контент-плане постов {p.kpCount}{p.kpStories ? ` и сторис ${p.kpStories}` : ''}{short > 0 ? `, до плана договора не хватает ${short}` : ''}.
+      </p>
+      {p.links.length === 0 && p.unmatched.length === 0 && <p>Ни публикаций, ни постов в контент-плане.</p>}
       {p.links.map((l, i) => <LinkRow key={i} link={l} />)}
 
-      {p.unmatched.length > 0 && (
-        <div style={{ marginTop: 4, color: T.muted, ...mono(600, 9.5, '.12em') }}>ПОСТЫ КП БЕЗ ПУБЛИКАЦИИ</div>
-      )}
+      {p.unmatched.length > 0 && <h3>Посты плана без публикации</h3>}
       {p.unmatched.map(u => (
-        <div key={u.id} style={row}>
-          <span style={{ ...dateCol }}>{dm(u.date)}</span>
-          <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ color: T.text }}>«{u.title}»</span>
-            <span style={{ color: T.muted }}> · {KIND[u.type] || u.type}</span>
-          </span>
-          <Badge tone={u.state === 'upcoming' ? 'plain' : 'warn'}>{STATE[u.state]}</Badge>
+        <div key={u.id} className="pair">
+          <time>{dm(u.date)}</time>
+          <span><b>{u.title}</b><span>{KIND[u.type] || u.type}, <em className={u.state === 'upcoming' ? '' : 'up'}>{STATE[u.state]}</em></span></span>
         </div>
       ))}
-    </div>
+    </>
   )
 }
 
+const cap = s => s.replace(/^./, x => x.toUpperCase())
 const resultText = n => (n < 0 ? `недобор ${-n}` : n > 0 ? `сверх плана ${n}` : 'ровно по плану')
 
 function History({ rows }) {
   if (!rows.length) return null
   const isolated = rows.some(h => h.beforeBaseline && h.carryOut === null)
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <div style={{ color: T.muted, ...mono(600, 10.5, '.12em') }}>ИСТОРИЯ</div>
-      {isolated && (
-        <div style={{ color: T.faint, font: `400 11.5px/1.45 ${SANS}` }}>
-          Раньше того, что учла таблица, долг из месяца в месяц не переносится: его не с чего начать.
-          Показан итог каждого месяца по отдельности, при плане как сейчас.
-        </div>
-      )}
+    <>
+      <h3>История</h3>
+      {isolated && <p>До первой сверки долг из месяца в месяц не переносится, показан итог каждого месяца отдельно.</p>}
       {rows.map(h => {
         const carried = h.carryOut !== null
-        const missed = carried ? h.carryOut < 0 : h.result < 0
         return (
-          <div key={h.startsOn} style={{ ...row, alignItems: 'center' }}>
-            <span style={{ width: 96, flex: 'none', color: T.text, ...mono(600, 11, '.02em') }}>
-              {dm(h.startsOn)} ДО {dm(h.endsOn)}
-            </span>
-            <span style={{ flex: 1, minWidth: 0, color: T.text2 }}>
-              вышло <b style={{ color: T.text }}>{h.done}</b> из {h.due ?? h.planned}
-            </span>
-            <Badge tone={missed ? 'warn' : 'plain'}>{carried ? carryText(h.carryOut) : resultText(h.result)}</Badge>
+          <div key={h.startsOn} className="nh-line">
+            <span>{dm(h.startsOn)}–{dm(h.endsOn)}, вышло {h.done} из {h.due ?? h.planned}</span>
+            <b className={(carried ? h.carryOut : h.result) < 0 ? 'hot' : ''}>{carried ? carryText(h.carryOut) : resultText(h.result)}</b>
           </div>
         )
       })}
-    </div>
+    </>
   )
 }
 
 function LinkRow({ link: l }) {
-  const shift = l.shift === 0 ? 'в срок' : l.shift > 0 ? `позже на ${l.shift} дн` : `раньше на ${-l.shift} дн`
-
+  const shift = l.shift === 0 ? 'в срок' : l.shift > 0 ? `позже на ${l.shift}\u00a0дн` : `раньше на ${-l.shift}\u00a0дн`
+  const odd = [l.post && !l.sameType && 'другой формат', l.tie && 'спорно: две равные пары'].filter(Boolean).join(', ')
   return (
-    <div style={row}>
-      <span style={dateCol}>
-        {dm(l.date)}
-        <span style={{ display: 'block', color: T.faint, ...mono(500, 9.5, '.04em') }}>{l.time}</span>
+    <div className="pair">
+      <time>{dm(l.date)}<small>{l.time}</small></time>
+      <span>
+        <b>{KIND[l.kind]}{l.caption && `: ${l.caption}`}</b>
+        <span>{l.post ? `В плане ${dm(l.post.date)}: ${l.post.title}, ${KIND[l.post.type] || l.post.type}, ${shift}` : 'В плане такого поста нет'}</span>
+        <span>{odd && <em className="up">{odd}. </em>}{LINK_STATE[l.state] && cap(LINK_STATE[l.state].text)}</span>
       </span>
-      <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
-        <span>
-          <span style={{ color: T.text, fontWeight: 600 }}>{KIND[l.kind]}</span>
-          {l.caption && <span style={{ color: T.muted }}> · {l.caption}</span>}
-        </span>
-        {l.post ? (
-          <span style={{ color: T.text2 }}>
-            → {dm(l.post.date)} «{l.post.title}» · {KIND[l.post.type] || l.post.type}
-          </span>
-        ) : (
-          <span style={{ color: T.text2 }}>→ пары в КП нет</span>
-        )}
-        <span style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-          {l.post && <Badge>{shift}</Badge>}
-          {l.post && !l.sameType && <Badge tone="warn">другой тип</Badge>}
-          {l.tie && <Badge tone="warn">спорно: две равные пары</Badge>}
-          {LINK_STATE[l.state] && <Badge tone={LINK_STATE[l.state].tone}>{LINK_STATE[l.state].text}</Badge>}
-          {l.permalink && (
-            <a href={l.permalink} target="_blank" rel="noreferrer" style={{ color: T.accentText, ...mono(600, 10, '.06em') }}>
-              ОТКРЫТЬ
-            </a>
-          )}
-        </span>
-      </span>
+      {l.permalink && <a href={l.permalink} target="_blank" rel="noreferrer">Открыть</a>}
     </div>
-  )
-}
-
-function Badge({ tone = 'plain', children }) {
-  const warn = tone === 'warn'
-  return (
-    <span style={{
-      padding: '2px 7px', borderRadius: 7,
-      background: warn ? T.accentDim : T.surface2,
-      color: warn ? T.accentText : T.muted,
-      ...mono(600, 9.5, '.04em'),
-    }}>
-      {children}
-    </span>
   )
 }
 
@@ -511,25 +353,4 @@ function reportText(client, state, written) {
     }
   }
   return lines.join('\n')
-}
-
-const iconBtn = {
-  width: 36, height: 36, flex: 'none', borderRadius: 11,
-  background: T.surface2, border: `1px solid ${T.hair}`, color: T.text, font: `600 18px ${SANS}`,
-}
-
-const chipBtn = {
-  minHeight: 34, padding: '0 12px', borderRadius: 11,
-  background: T.surface2, border: `1px solid ${T.soft}`, color: T.text,
-  ...mono(600, 10, '.08em'),
-}
-
-const row = {
-  display: 'flex', alignItems: 'flex-start', gap: 10,
-  padding: '9px 10px', borderRadius: 12, background: T.surface2,
-  font: `400 12.5px/1.45 ${SANS}`,
-}
-
-const dateCol = {
-  width: 44, flex: 'none', color: T.text, ...mono(600, 11, '.02em'),
 }

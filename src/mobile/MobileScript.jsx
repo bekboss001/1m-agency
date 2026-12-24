@@ -5,6 +5,8 @@
 // возврате нельзя.
 
 import { useState, useEffect, useCallback } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { Trash2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useProfile } from '../lib/useProfile'
 import {
@@ -13,16 +15,25 @@ import {
   FORMAT_LABEL, GOAL_LABEL,
 } from '../lib/aiScript'
 import { loadDraft, saveDraft } from './scriptDraft'
-import { T, SANS, mono, useToast, Toast, Sheet } from './ui'
+import { fetchAvatars, knownAvatars } from '../lib/instagram'
+import { duties } from '../lib/packages'
+import HomeSheet from './HomeSheet'
 import ScriptBrief from './ScriptBrief'
 import ScriptView from './ScriptView'
+import { useTopColor, Avatar, Note } from './Screen'
+import { useToast } from './ui'
+import { dayMonth, cap } from './words'
+import './home.css'
 
 export default function MobileScript() {
+  useTopColor()
   const { profile } = useProfile()
   const [toast, flash] = useToast()
 
   const [draft, setDraftState] = useState(loadDraft)
   const [clients, setClients] = useState([])
+  const [logos, setLogos] = useState(knownAvatars)
+  const [params, setParams] = useSearchParams()
   const [step, setStep] = useState('brief')      // brief | script
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -31,21 +42,24 @@ export default function MobileScript() {
   const [script, setScript] = useState(null)     // { title, lines }
   const [version, setVersion] = useState(1)
   const [versions, setVersions] = useState([])
-  const [createdAt, setCreatedAt] = useState(null)
   const [exporting, setExporting] = useState(false)
 
   const [recent, setRecent] = useState([])
   const [recentOpen, setRecentOpen] = useState(false)
+  const [killing, setKilling] = useState(null) // какой сценарий просят удалить
 
   /* ── Данные ─────────────────────────────────────────────────────────── */
 
   useEffect(() => {
     supabase
       .from('clients')
-      .select('id, name, color, smm_id, operator_id, brief, brief_data')
+      .select('id, name, package, smm_id, operator_id, instagram_account_id, brief, brief_data')
       .eq('is_active', true)
       .order('number')
-      .then(({ data }) => setClients(data || []))
+      .then(({ data }) => {
+        setClients(data || [])
+        fetchAvatars((data || []).filter(c => c.instagram_account_id).map(c => c.id)).then(setLogos)
+      })
   }, [])
 
   const loadRecent = useCallback(async () => {
@@ -60,7 +74,7 @@ export default function MobileScript() {
   const myClients = isAdmin
     ? clients
     : profile?.employee_id
-      ? clients.filter(c => c.smm_id === profile.employee_id || c.operator_id === profile.employee_id)
+      ? clients.filter(c => duties(c, profile.employee_id).any)
       : clients
 
   const client = clients.find(c => c.id === draft.clientId) || null
@@ -72,11 +86,19 @@ export default function MobileScript() {
     saveDraft(next)
   }, [])
 
+  // Из карточки клиента приходит и он сам.
+  const wanted = params.get('client')
+  useEffect(() => {
+    if (!wanted) return
+    setDraftState(d => { const next = { ...d, clientId: wanted }; saveDraft(next); return next })
+    setParams({}, { replace: true })
+  }, [wanted, setParams])
+
   /* ── Действия ───────────────────────────────────────────────────────── */
 
   async function generate() {
     if (busy) return
-    if (navigator.onLine === false) { flash('ЧЕРНОВИК СОХРАНЁН'); return }
+    if (navigator.onLine === false) { flash('Нет сети, черновик сохранён'); return }
 
     setBusy(true)
     setError(null)
@@ -96,14 +118,13 @@ export default function MobileScript() {
     }
 
     setScript(result)
-    setCreatedAt(new Date().toISOString())
 
     // Сохраняем сразу: сценарий уже написан и оплачен, терять его из-за
     // закрытой вкладки нельзя.
     const { data: row, error: saveErr } = await createScript(draft, result)
     setBusy(false)
 
-    if (saveErr) { flash('СЦЕНАРИЙ НЕ СОХРАНЁН'); return }
+    if (saveErr) { flash('Сценарий не сохранился, скопируйте его'); return }
     setScriptId(row.id)
     setVersions([{ version: 1, title: result.title, lines: result.lines, instruction: null, created_at: new Date().toISOString() }])
     loadRecent()
@@ -123,11 +144,10 @@ export default function MobileScript() {
 
     setScript(result)
     setVersion(next)
-    setCreatedAt(new Date().toISOString())
 
     if (scriptId) {
       const { error: saveErr } = await addVersion(scriptId, next, result, instruction)
-      if (saveErr) flash('ВЕРСИЯ НЕ СОХРАНЕНА')
+      if (saveErr) flash('Версия не сохранилась')
       const { data } = await fetchVersions(scriptId)
       setVersions(data)
       loadRecent()
@@ -138,7 +158,6 @@ export default function MobileScript() {
   function pickVersion(v) {
     setScript({ title: v.title, lines: v.lines })
     setVersion(v.version)
-    setCreatedAt(v.created_at)
   }
 
   // Подстановка уточнения правится на месте и в базу не уходит: это не новая
@@ -156,7 +175,7 @@ export default function MobileScript() {
       })
       return { ...s, lines }
     })
-    flash('ПОДСТАВЛЕНО')
+    flash('Подставлено')
   }
 
   // Порядок и состав реплик правятся на месте, кроме «переписать»: она уходит
@@ -195,9 +214,8 @@ export default function MobileScript() {
       : await toShoots(draft, script)
     setExporting(false)
 
-    if (err) { flash('НЕ УДАЛОСЬ: ' + err.message.toUpperCase().slice(0, 40)); return }
-    const d = date.slice(8, 10) + '.' + date.slice(5, 7)
-    flash(where === 'plan' ? `В КОНТЕНТ-ПЛАН НА ${d}` : `СЪЁМКА ПОСТАВЛЕНА НА ${d}`)
+    if (err) { flash('Не удалось: ' + err.message.slice(0, 80)); return }
+    flash(where === 'plan' ? `Пост добавлен на ${dayMonth(date)}` : `Съёмка поставлена на ${dayMonth(date)}`)
   }
 
   async function openScript(item) {
@@ -208,7 +226,7 @@ export default function MobileScript() {
     const { data: list } = await fetchVersions(item.id)
     const latest = list[0]
     setBusy(false)
-    if (!latest) { flash('ВЕРСИИ НЕ НАЙДЕНЫ'); return }
+    if (!latest) { flash('Версии не нашлись'); return }
 
     setDraft({
       clientId: item.client_id,
@@ -221,14 +239,13 @@ export default function MobileScript() {
     setVersions(list)
     setScript({ title: latest.title, lines: latest.lines })
     setVersion(latest.version)
-    setCreatedAt(latest.created_at)
     setStep('script')
   }
 
   async function removeScript(id) {
-    if (!window.confirm('Удалить этот сценарий со всеми версиями?')) return
+    setKilling(null)
     const { error: err } = await deleteScript(id)
-    if (err) { flash(err.message.toUpperCase()); return }
+    if (err) { flash(err.message); return }
     setRecent(rs => rs.filter(r => r.id !== id))
     if (scriptId === id) { setScriptId(null); setScript(null); setStep('brief') }
   }
@@ -236,40 +253,38 @@ export default function MobileScript() {
   async function copy(text, message) {
     try {
       await navigator.clipboard.writeText(text)
-      flash(message || 'СКОПИРОВАНО')
+      flash(message || 'Скопировано')
     } catch {
-      flash('НЕ УДАЛОСЬ СКОПИРОВАТЬ')
+      flash('Не удалось скопировать')
     }
   }
 
   /* ── Разметка ───────────────────────────────────────────────────────── */
 
   return (
-    <>
+    <div className="nh">
       {step === 'brief' ? (
         <ScriptBrief
           draft={draft}
           setDraft={setDraft}
           clients={myClients}
           client={client}
+          logos={logos}
           busy={busy}
           error={error}
-          savedCount={recent.length}
           hasScript={Boolean(script)}
-          onOpenRecent={() => setRecentOpen(true)}
+          onOpenRecent={() => { setKilling(null); setRecentOpen(true) }}
           onGenerate={generate}
           onBackToScript={() => setStep('script')}
         />
       ) : (
         <ScriptView
           brief={draft}
-          setBrief={setDraft}
-          clients={myClients}
           client={client}
+          logo={logos[draft.clientId]}
           script={script}
           version={version}
           versions={versions}
-          createdAt={createdAt}
           busy={busy}
           exporting={exporting}
           error={error}
@@ -279,71 +294,35 @@ export default function MobileScript() {
           onRevise={revise}
           onPickVersion={pickVersion}
           onFillGap={fillGap}
-          onRegenerate={generate}
           onLineAction={lineAction}
           onToContentPlan={() => exportTo('plan')}
           onToShoots={() => exportTo('shoots')}
         />
       )}
 
-      <Sheet open={recentOpen} title="Последние" onClose={() => setRecentOpen(false)}>
-        {recent.map(item => {
-          const c = clients.find(x => x.id === item.client_id)
-          return (
-            <div
-              key={item.id}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 8,
-                borderRadius: 13, padding: '2px 4px 2px 12px',
-                background: item.id === scriptId ? T.accentDim : 'transparent',
-                border: `1px solid ${item.id === scriptId ? T.accentText : 'transparent'}`,
-              }}
-            >
-              <span style={{
-                width: 9, height: 9, borderRadius: 3, flex: 'none',
-                background: c?.color || T.muted,
-                boxShadow: 'inset 0 0 0 1px rgba(16,19,24,.22)',
-              }} />
-              <button
-                onClick={() => openScript(item)}
-                style={{
-                  flex: 1, minWidth: 0, minHeight: 48, textAlign: 'left',
-                  background: 'none', border: 'none', color: T.text,
-                  display: 'flex', flexDirection: 'column', gap: 3, padding: '6px 0',
-                }}
-              >
-                <span style={{
-                  font: `600 14px ${SANS}`,
-                  overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                }}>
-                  {item.title || item.topic}
-                </span>
-                <span style={{ color: T.muted, ...mono(500, 9.5, '.1em') }}>
-                  {(c?.name || '').toUpperCase()} · {FORMAT_LABEL[item.format]} · {GOAL_LABEL[item.goal]} · В{item.version}
-                </span>
-              </button>
-              <button
-                onClick={() => removeScript(item.id)}
-                aria-label="Удалить сценарий"
-                style={{
-                  flex: 'none', minHeight: 44, padding: '0 12px', borderRadius: 11,
-                  background: 'none', border: 'none', color: T.muted, ...mono(600, 10, '.06em'),
-                }}
-              >
-                УДАЛИТЬ
-              </button>
-            </div>
-          )
-        })}
-
-        {recent.length === 0 && (
-          <div style={{ color: T.muted, font: `400 12.5px/1.5 ${SANS}`, padding: '8px 4px' }}>
-            Сценариев пока нет. Соберите бриф и нажмите «Написать сценарий».
+      {recentOpen && (
+        <HomeSheet title="Последние сценарии" onClose={() => setRecentOpen(false)} cross>
+          <div className="nh-lines nh-recent">
+            {recent.map(item => {
+              const c = clients.find(x => x.id === item.client_id)
+              return (
+                <div key={item.id}>
+                  <button className="open" onClick={() => openScript(item)}>
+                    <Avatar name={c?.name} src={logos[item.client_id]} />
+                    <span className="txt"><strong>{item.title || item.topic}</strong><span>{[c?.name, cap(FORMAT_LABEL[item.format]), cap(GOAL_LABEL[item.goal])].filter(Boolean).join(', ')}</span></span>
+                  </button>
+                  {killing === item.id
+                    ? <button className="kill" onClick={() => removeScript(item.id)}>Удалить?</button>
+                    : <button className="kill" aria-label="Удалить сценарий" onClick={() => setKilling(item.id)}><Trash2 size={18} strokeWidth={1.6} /></button>}
+                </div>
+              )
+            })}
           </div>
-        )}
-      </Sheet>
+          {recent.length === 0 && <p className="nh-lead" style={{ marginTop: 14 }}>Сценариев пока нет. Заполните задание и нажмите «Написать сценарий».</p>}
+        </HomeSheet>
+      )}
 
-      <Toast text={toast} />
-    </>
+      <Note text={toast} />
+    </div>
   )
 }

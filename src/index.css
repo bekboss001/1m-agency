@@ -241,44 +241,6 @@ input, select, textarea { font-family: 'Space Grotesk', system-ui, sans-serif; }
   }
 }
 
-.m-osw  { font-family: 'Oswald', 'Arial Narrow', sans-serif; }
-.m-sans { font-family: 'IBM Plex Sans', system-ui, sans-serif; }
-.m-mono { font-family: 'IBM Plex Mono', ui-monospace, monospace; }
-
-@keyframes mSheetUp   { from { transform: translateY(100%); } to { transform: translateY(0); } }
-@keyframes mFadeIn    { from { opacity: 0; } to { opacity: 1; } }
-@keyframes mToastIn   { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-.m-sheet   { animation: mSheetUp 240ms cubic-bezier(.2,.8,.2,1); }
-.m-overlay { animation: mFadeIn 240ms ease-out; }
-.m-toast   { animation: mToastIn 160ms ease-out; }
-
-/* Лист меню выезжает заметно медленнее прочих шторок: он занимает почти весь
-   экран, и на 240 мс движение читается как рывок. 300 мс — из спецификации. */
-.m-menu-sheet   { animation: mSheetUp 300ms cubic-bezier(.2,.86,.22,1); }
-.m-menu-overlay { animation: mFadeIn 300ms ease-out; }
-
-@media (prefers-reduced-motion: reduce) {
-  .m-sheet, .m-overlay, .m-toast,
-  .m-menu-sheet, .m-menu-overlay { animation: none; }
-}
-
-/* Список разделов в меню: прокручивается, но полосу не показывает — она
-   резала бы стеклянный край листа. */
-.m-noscroll { scrollbar-width: none; }
-.m-noscroll::-webkit-scrollbar { display: none; }
-
-/* Горизонтальные ленты чипов: скроллятся без видимой полосы.
-   overflow-y: hidden обязателен — при auto по одной оси браузер делает auto и
-   по второй, и вертикальный свайп начинает застревать в самой ленте. */
-.m-hscroll {
-  overflow-x: auto;
-  overflow-y: hidden;
-  min-width: 0;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-.m-hscroll::-webkit-scrollbar { display: none; }
-
 /* Modal / bottom-sheet: header pinned, body scrolls, never taller than the viewport.
    dvh follows the mobile browser chrome as it collapses; vh is the fallback. */
 .sheet {

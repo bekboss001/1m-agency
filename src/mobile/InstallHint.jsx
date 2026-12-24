@@ -9,8 +9,8 @@
 // способ, чтобы приложением перестали пользоваться.
 
 import { useState } from 'react'
+import { X } from 'lucide-react'
 import { isIOS, isStandalone } from '../lib/pwa'
-import { T, SANS, mono, GLASS_SM } from './ui'
 
 const KEY = 'install-hint-dismissed'
 
@@ -27,27 +27,9 @@ export default function InstallHint() {
   }
 
   return (
-    <div
-      className={GLASS_SM}
-      style={{
-        margin: '10px 20px 0', borderRadius: 18, padding: '13px 15px',
-        display: 'flex', alignItems: 'center', gap: 12,
-      }}
-    >
-      <span style={{ flex: 1, minWidth: 0, font: `400 12.5px/1.5 ${SANS}`, color: T.text }}>
-        Поставьте на домашний экран: <b>Поделиться</b> → <b>На экран «Домой»</b>.
-        Откроется без адресной строки, как обычное приложение.
-      </span>
-      <button
-        onClick={dismiss}
-        aria-label="Скрыть подсказку"
-        style={{
-          flex: 'none', minHeight: 34, padding: '0 10px', borderRadius: 10, border: 'none',
-          background: T.surface2, color: T.text2, ...mono(600, 10, '.06em'),
-        }}
-      >
-        СКРЫТЬ
-      </button>
+    <div className="nh-card nh-install">
+      <span>Поставьте на домашний экран: <b>Поделиться</b>, затем <b>На экран «Домой»</b>. Откроется как обычное приложение.</span>
+      <button onClick={dismiss} aria-label="Скрыть подсказку"><X size={18} strokeWidth={1.7} /></button>
     </div>
   )
 }
