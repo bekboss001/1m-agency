@@ -243,14 +243,14 @@ export default function MobileMenu({ open, onClose, sections, badges = {}, profi
               marginLeft: 'auto', display: 'flex', gap: 2, padding: 3, borderRadius: 14,
               background: T.surface2, border: `1px solid ${T.hair}`,
             }}>
-              {[['light', 'СВЕТ'], ['dark', 'НОЧЬ'], ['system', 'СИСТЕМА']].map(([key, label]) => {
+              {[['light', 'СВЕТ'], ['dark', 'НОЧЬ'], ['burgundy', 'БУРГУНДИ'], ['system', 'СИСТЕМА']].map(([key, label]) => {
                 const on = setting === key
                 return (
                   <button
                     key={key}
                     onClick={() => setSetting(key)}
                     style={{
-                      minHeight: 44, padding: '0 11px', borderRadius: 11, border: 'none',
+                      minHeight: 44, padding: '0 9px', borderRadius: 11, border: 'none',
                       background: on ? T.accent : 'transparent',
                       color: on ? T.onAccent : T.text2,
                       ...mono(700, 10, '.06em'),

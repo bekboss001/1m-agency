@@ -746,6 +746,7 @@ function MiniKpi({ label, k }) {
 const THEME_OPTIONS = [
   { key: 'light', label: 'СВЕТ' },
   { key: 'dark', label: 'НОЧЬ' },
+  { key: 'burgundy', label: 'БУРГУНДИ' },
   { key: 'system', label: 'СИСТЕМА' },
 ]
 
@@ -766,7 +767,7 @@ function Settings({ navigate, can, isAdmin }) {
       <div style={{ background: T.surface, borderRadius: 16, overflow: 'hidden' }}>
         <div style={{ ...rowStyle(true), gap: 12 }}>
           <span style={{ font: `500 13.5px ${SANS}`, color: T.text, flex: 'none' }}>Тема</span>
-          <div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
+          <div style={{ marginLeft: 'auto', display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4 }}>
             {THEME_OPTIONS.map(o => (
               <button
                 key={o.key}

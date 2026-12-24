@@ -30,7 +30,7 @@ const DOW = ['ВС', 'ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ']
 const MONTHS_LOW = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь']
 const MONTHS_PREP = ['январе', 'феврале', 'марте', 'апреле', 'мае', 'июне', 'июле', 'августе', 'сентябре', 'октябре', 'ноябре', 'декабре']
 
-const THEMES = [['light', 'СВЕТ'], ['dark', 'НОЧЬ'], ['system', 'СИСТЕМА']]
+const THEMES = [['light', 'СВЕТ'], ['dark', 'НОЧЬ'], ['burgundy', 'БУРГУНДИ'], ['system', 'СИСТЕМА']]
 const GRADE = { ok: T.accentText, warn: T.warn, bad: T.hot, none: T.faint }
 const GRADE_FILL = { ok: T.accent, warn: T.warnDot, bad: T.hotDot, none: T.chip }
 

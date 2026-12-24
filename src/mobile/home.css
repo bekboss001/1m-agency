@@ -1,41 +1,91 @@
 /* Главная телефона «Мой день», её шторки и нижняя панель.
  *
- * Бургунди и жидкое стекло (24.12.2026): неподвижная волна wave.webp на весь экран,
- * над ней прозрачные панели, через которые она видна. Свечения и градиентов на
- * тексте нет намеренно. Экран тёмный в обеих темах. Токены --h-* свои, остальные
- * экраны пока на прежнем стекле. Montserrat, начертания 400, 500 и 600. */
+ * Жидкое стекло над неподвижной волной (24.12.2026). Оформлений три, у каждого свой
+ * фон и свой материал: светлая — жемчуг и чёрные кнопки, тёмная — жидкий хром и
+ * платина, бургунди — шёлк и слоновая кость. Выбор лежит в html[data-skin] (HomeThemes.jsx,
+ * lib/ThemeContext.jsx), здесь только токены --h-*. Свечения и градиентов на тексте
+ * нет намеренно. Остальные экраны пока на прежнем стекле. Montserrat 400, 500, 600. */
+
+:root[data-skin] {
+  --h-bg: #060709;
+  --h-ink: #F5F7F9;
+  --h-mut: #A9B0B9;
+  --h-acc: #D5E0EC;
+  --h-act: linear-gradient(180deg, #F7F9FA, #C6CCD4);
+  --h-on: #101215;
+  --h-lift: rgba(236,242,250,.12);
+  --h-line: rgba(232,240,250,.13);
+  --h-track: rgba(232,240,250,.2);
+  --h-ring: #EEF2F6;
+  --h-ava: #22262B;
+  --h-glass: linear-gradient(150deg, rgba(240,246,255,.15), rgba(230,238,250,.045) 42%, rgba(230,238,250,.085));
+  --h-edge: linear-gradient(140deg, rgba(255,255,255,.7), rgba(240,246,255,.1) 28%, rgba(240,246,255,.06) 66%, rgba(255,255,255,.4));
+  --h-depth: inset 0 1px 2px rgba(255,255,255,.18), inset 0 -10px 18px -14px rgba(255,255,255,.24), 0 10px 28px rgba(0,0,0,.4);
+  --h-solid: #1B1E22;
+  --h-sheet: rgba(22,25,29,.76);
+  --h-over: rgba(0,0,0,.5);
+}
+:root[data-skin="burgundy"] {
+  --h-bg: #14060A;
+  --h-ink: #F8F0EE;
+  --h-mut: #CBB2B3;
+  --h-acc: #EDB0AE;
+  --h-act: linear-gradient(180deg, #FBF3EF, #E6CFC9);
+  --h-on: #5A1120;
+  --h-lift: rgba(255,240,240,.12);
+  --h-line: rgba(255,232,232,.13);
+  --h-track: rgba(255,232,232,.2);
+  --h-ring: #F1D9D3;
+  --h-ava: #4A141F;
+  --h-glass: linear-gradient(150deg, rgba(255,236,236,.15), rgba(255,226,228,.05) 42%, rgba(255,226,228,.09));
+  --h-edge: linear-gradient(140deg, rgba(255,244,244,.62), rgba(255,240,240,.1) 28%, rgba(255,240,240,.06) 66%, rgba(255,244,244,.36));
+  --h-depth: inset 0 1px 2px rgba(255,255,255,.16), inset 0 -10px 18px -14px rgba(255,255,255,.22), 0 10px 28px rgba(8,1,3,.28);
+  --h-solid: #35131C;
+  --h-sheet: rgba(48,16,27,.78);
+  --h-over: rgba(14,3,6,.5);
+}
+:root[data-skin="light"] {
+  --h-bg: #EBEEF2;
+  --h-ink: #14161A;
+  --h-mut: #525A65;
+  --h-acc: #8A5A1E;
+  --h-act: linear-gradient(180deg, #2B2F36, #101216);
+  --h-on: #FFFFFF;
+  --h-lift: rgba(20,28,40,.07);
+  --h-line: rgba(20,28,40,.1);
+  --h-track: rgba(20,28,40,.14);
+  --h-ring: #14161A;
+  --h-ava: #FFFFFF;
+  --h-glass: linear-gradient(150deg, rgba(255,255,255,.74), rgba(255,255,255,.4) 45%, rgba(255,255,255,.58));
+  --h-edge: linear-gradient(140deg, #FFFFFF, rgba(255,255,255,.45) 30%, rgba(120,134,154,.28) 68%, #FFFFFF);
+  --h-depth: inset 0 1px 2px #FFFFFF, inset 0 -10px 18px -14px rgba(255,255,255,.9), 0 0 0 .5px rgba(40,52,72,.08), 0 14px 32px rgba(44,58,82,.16);
+  --h-solid: #F7F8FA;
+  --h-sheet: rgba(246,248,250,.82);
+  --h-over: rgba(30,38,52,.32);
+}
 
 .nh, .nh-bar, .nh-sheet {
-  --h-bg: #14060A;
-  --h-lift: rgba(255,240,240,.12);
-  --h-ink: #F8F0EE;
-  --h-mut: #C3ABAD;
-  --h-line: rgba(255,232,232,.12);
-  --h-wine: #7E1B2D;
-  --h-rose: #EDB0AE;
   font-family: 'Montserrat', -apple-system, system-ui, sans-serif; font-weight: 400; line-height: 1.3; letter-spacing: -.01em;
   color: var(--h-ink); -webkit-font-smoothing: antialiased;
 }
 
 /* Стекло: размытый фон, светлый блик сверху слева и тонкая кромка, которая ярче
    там, куда падает свет. Кромку рисует ::before, обычная рамка так не умеет. */
-.nh-card, .nh-bar {
-  background: linear-gradient(150deg, rgba(255,236,236,.15), rgba(255,226,228,.05) 42%, rgba(255,226,228,.09));
+.nh-card, .nh-bar, .nh-look {
+  background: var(--h-glass); box-shadow: var(--h-depth);
   -webkit-backdrop-filter: blur(20px) saturate(145%); backdrop-filter: blur(20px) saturate(145%);
-  box-shadow: inset 0 1px 2px rgba(255,255,255,.16), inset 0 -10px 18px -14px rgba(255,255,255,.22), 0 10px 28px rgba(8,1,3,.28);
 }
 .nh-card { position: relative; border-radius: 26px; }
-.nh-card::before, .nh-bar::before {
-  content: ''; position: absolute; inset: 0; padding: 1px; border-radius: inherit; pointer-events: none;
-  background: linear-gradient(140deg, rgba(255,244,244,.62), rgba(255,240,240,.1) 28%, rgba(255,240,240,.06) 66%, rgba(255,244,244,.36));
+:is(.nh-card, .nh-bar, .nh-look)::before {
+  content: ''; position: absolute; inset: 0; padding: 1px; border-radius: inherit; pointer-events: none; background: var(--h-edge);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .nh-card, .nh-bar { background: #35131C; } }
-@media (prefers-reduced-transparency: reduce) { .nh-card, .nh-bar { background: #35131C; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .nh-card, .nh-bar, .nh-look { background: var(--h-solid); } }
+@media (prefers-reduced-transparency: reduce) { .nh-card, .nh-bar, .nh-look { background: var(--h-solid); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 
 .nh button, .nh-bar button, .nh-sheet button { font: inherit; letter-spacing: inherit; color: inherit; text-align: left; }
 :where(.nh, .nh-bar, .nh-sheet) :where(button) { border: 0; background: none; padding: 0; }
-:is(.nh, .nh-bar, .nh-sheet) :is(button, a):focus-visible { outline: 2px solid var(--h-rose); outline-offset: 2px; }
+:is(.nh, .nh-bar, .nh-sheet) :is(button, a):focus-visible { outline: 2px solid var(--h-acc); outline-offset: 2px; }
 
 /* Нижний отступ главной свой: у <main> он прозрачный, и под экраном были бы
    видны пятна прежнего фона. */
@@ -46,21 +96,27 @@
 .nh > * { position: relative; }
 .nh > .nh-bg { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; object-fit: cover; object-position: 60% 0; pointer-events: none; }
 .nh section { margin-top: 24px; }
+/* Подписи без панели лежат прямо на волне: тень цвета фона держит их читаемыми
+   на светлых гребнях. */
+.nh-top > div, .nh-head, .nh-rings { text-shadow: 0 0 3px var(--h-bg), 0 0 10px var(--h-bg), 0 0 18px var(--h-bg); }
+.nh-ava { text-shadow: none; }
 
 /* ── Верх ── */
-.nh-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.nh-top { display: flex; align-items: center; gap: 10px; }
+.nh-top > div { flex: 1; min-width: 0; }
+.nh .nh-look { position: relative; flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; }
 .nh-top h1 { margin: 0; font-size: 23px; line-height: 1.25; font-weight: 600; letter-spacing: -.02em; }
 .nh-top p { margin: 2px 0 0; font-size: 13px; color: var(--h-mut); }
-.nh-me .nh-ava { width: 46px; height: 46px; box-shadow: inset 0 0 0 1px rgba(255,240,240,.4); }
-.nh-ava { position: relative; flex: none; border-radius: 50%; overflow: hidden; display: grid; place-items: center; font-size: 18px; font-weight: 600; background: #4A141F; color: var(--h-ink); }
+.nh-me .nh-ava { width: 46px; height: 46px; box-shadow: 0 0 0 1px var(--h-track); }
+.nh-ava { position: relative; flex: none; border-radius: 50%; overflow: hidden; display: grid; place-items: center; font-size: 18px; font-weight: 600; background: var(--h-ava); color: var(--h-ink); }
 .nh-ava img, .nh-reel img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
 .nh-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; margin-bottom: 8px; }
 .nh h2, .nh-sheet h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.015em; white-space: nowrap; }
 .nh-head > span { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--h-mut); text-align: right; }
 .nh .nh-side { min-height: 44px; margin: -4px 0; padding-left: 16px; font-size: 13px; color: var(--h-mut); }
-.nh-ok { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--h-ink); color: var(--h-wine); }
-.nh .nh-more { min-height: 44px; margin: -12px 0; font-size: 13px; font-weight: 500; color: var(--h-rose); }
+.nh-ok { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--h-ink); color: var(--h-bg); }
+.nh .nh-more { min-height: 44px; margin: -12px 0; font-size: 13px; font-weight: 500; color: var(--h-acc); }
 .nh-note { margin-top: 20px; padding: 16px; font-size: 14px; line-height: 1.45; color: var(--h-mut); }
 .nh section .nh-note { margin-top: 0; }
 .nh-lead { margin: 0 0 10px; font-size: 13px; line-height: 1.45; color: var(--h-mut); }
@@ -73,7 +129,7 @@
 .nh-day .num > span { display: block; font-size: 13px; color: var(--h-mut); white-space: nowrap; }
 .nh-day .num b { display: block; margin-top: 1px; font-size: 31px; line-height: 1.2; font-weight: 600; letter-spacing: -.045em; white-space: nowrap; }
 .nh-day .num small { margin-left: 5px; font-size: 13px; font-weight: 400; letter-spacing: -.02em; color: var(--h-mut); }
-.nh-day .num i { display: block; height: 4px; margin-top: 9px; border-radius: 2px; overflow: hidden; background: rgba(255,232,232,.16); }
+.nh-day .num i { display: block; height: 4px; margin-top: 9px; border-radius: 2px; overflow: hidden; background: var(--h-track); }
 .nh-day .num u { display: block; height: 100%; border-radius: 2px; background: var(--h-ink); transition: width .5s ease; }
 
 /* ── Кольца сторис ── */
@@ -85,8 +141,8 @@
 .nh-rings button > span:last-child { margin-top: 1px; color: var(--h-mut); }
 .nh-ring { position: relative; display: block; width: 60px; height: 60px; }
 .nh-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.nh-ring circle { fill: none; stroke: rgba(255,232,232,.2); stroke-width: 3.2; stroke-linecap: round; transition: stroke .3s ease; }
-.nh-ring circle.on { stroke: #F1D9D3; }
+.nh-ring circle { fill: none; stroke: var(--h-track); stroke-width: 3.2; stroke-linecap: round; transition: stroke .3s ease; }
+.nh-ring circle.on { stroke: var(--h-ring); }
 .nh-ring.wait svg { animation: nh-pulse 1.4s ease-in-out infinite; }
 .nh-ring .nh-ava { position: absolute; inset: 6.5px; font-size: 18px; }
 @keyframes nh-pulse { 50% { opacity: .35; } }
@@ -97,11 +153,11 @@
 .nh .nh-list .row { position: relative; width: 100%; min-height: 64px; padding: 10px 10px 10px 14px; display: flex; align-items: center; gap: 12px; }
 /* Линия начинается от текста, а не от края карточки. */
 .nh-list .row + .row::before { content: ''; position: absolute; top: 0; right: 0; left: 14px; border-top: 1px solid var(--h-line); }
-.nh .nh-list button:active { background: rgba(255,255,255,.04); }
+.nh .nh-list button:active { background: var(--h-lift); }
 .nh-list .nh-ava { width: 40px; height: 40px; font-size: 16px; }
-.nh-list .pill { flex: none; padding: 7px 12px; border-radius: 16px; font-size: 13px; font-weight: 500; white-space: nowrap; background: var(--h-wine); color: #FFF6F4; box-shadow: inset 0 1px 1px rgba(255,255,255,.28); }
+.nh-list .pill { flex: none; padding: 7px 12px; border-radius: 16px; font-size: 13px; font-weight: 500; white-space: nowrap; background: var(--h-act); color: var(--h-on); box-shadow: inset 0 1px 1px rgba(255,255,255,.28); }
 .nh-list .out { flex: none; display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--h-mut); }
-.nh-list .out svg { color: var(--h-rose); }
+.nh-list .out svg { color: var(--h-acc); }
 .nh .nh-list .more { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: var(--h-mut); border-top: 1px solid var(--h-line); }
 .nh .nh-list .more:focus-visible, .nh .nh-list .row:focus-visible { outline-offset: -3px; }
 
@@ -115,14 +171,14 @@
 .nh-shoots { display: flex; flex-direction: column; gap: 10px; }
 /* Ближайшая съёмка: время, черта, клиент. */
 .nh .nh-next { width: 100%; min-height: 96px; padding: 16px 18px; display: flex; align-items: center; gap: 18px; }
-.nh-next .when { flex: none; padding-right: 18px; border-right: 1px solid rgba(255,232,232,.2); }
+.nh-next .when { flex: none; padding-right: 18px; border-right: 1px solid var(--h-track); }
 .nh-next small { display: block; font-size: 13px; color: var(--h-mut); }
 .nh-next b { display: block; font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -.04em; white-space: nowrap; }
 .nh .nh-shoot { min-height: 62px; padding: 12px 14px; display: flex; align-items: center; gap: 16px; }
 .nh-shoot .t { flex: none; font-size: 19px; line-height: 1.2; font-weight: 500; letter-spacing: -.02em; }
-.nh-shoot > svg { flex: none; color: var(--h-rose); }
+.nh-shoot > svg { flex: none; color: var(--h-acc); }
 .nh-shoot > svg:last-child, .nh-row > svg:last-child { color: var(--h-mut) !important; }
-.nh .nh-shoot.dash { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; border: 1px dashed rgba(255,225,228,.32); }
+.nh .nh-shoot.dash { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; border: 1px dashed var(--h-mut); }
 .nh-shoot.dash::before { display: none; }
 
 .nh-wait { display: grid; gap: 14px; margin-top: 28px; }
@@ -134,30 +190,30 @@
   display: flex; align-items: center; justify-content: space-between; padding: 7px; border-radius: 34px;
 }
 .nh-bar .tab { position: relative; width: 52px; height: 52px; border-radius: 26px; display: grid; place-items: center; }
-.nh-bar .tab.on { width: auto; padding: 0 20px 0 17px; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; background: var(--h-wine); color: #FFF6F4; box-shadow: inset 0 1px 1px rgba(255,255,255,.3); }
-.nh-bar .tab em { position: absolute; top: 13px; right: 12px; width: 7px; height: 7px; border-radius: 50%; background: var(--h-rose); }
+.nh-bar .tab.on { width: auto; padding: 0 20px 0 17px; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; background: var(--h-act); color: var(--h-on); box-shadow: inset 0 1px 1px rgba(255,255,255,.3); }
+.nh-bar .tab em { position: absolute; top: 13px; right: 12px; width: 7px; height: 7px; border-radius: 50%; background: var(--h-acc); }
 .nh-bar .tab:active { background-color: var(--h-lift); }
 .nh-bar .tab.on:active { filter: brightness(.94); }
 
 /* ── Шторки ── */
-.nh-over { position: fixed; inset: 0; z-index: 250; display: flex; align-items: flex-end; background: rgba(14,3,6,.5); overscroll-behavior: contain; }
-.nh-sheet { width: 100%; max-height: 88dvh; overflow-y: auto; padding: 22px 16px calc(12px + env(safe-area-inset-bottom)); border-radius: 30px 30px 0 0; background: rgba(48,16,27,.78); -webkit-backdrop-filter: blur(28px) saturate(160%); backdrop-filter: blur(28px) saturate(160%); box-shadow: inset 0 1px 1px rgba(255,255,255,.28); animation: nh-up .22s ease; }
+.nh-over { position: fixed; inset: 0; z-index: 250; display: flex; align-items: flex-end; background: var(--h-over); overscroll-behavior: contain; }
+.nh-sheet { width: 100%; max-height: 88dvh; overflow-y: auto; padding: 22px 16px calc(12px + env(safe-area-inset-bottom)); border-radius: 30px 30px 0 0; background: var(--h-sheet); -webkit-backdrop-filter: blur(28px) saturate(160%); backdrop-filter: blur(28px) saturate(160%); box-shadow: inset 0 1px 1px rgba(255,255,255,.28); animation: nh-up .22s ease; }
 .nh-sheet h2 { font-size: 20px; white-space: normal; }
 .nh-rows { margin-top: 14px; display: grid; gap: 10px; }
 .nh-sheet .nh-row { width: 100%; min-height: 66px; padding: 10px 14px; border-radius: 14px; background: var(--h-lift); display: flex; align-items: center; gap: 14px; }
-.nh-row > svg { flex: none; color: var(--h-rose); }
+.nh-row > svg { flex: none; color: var(--h-acc); }
 .nh-row strong { font-size: 15px; }
 .nh-sheet .close { width: 100%; min-height: 52px; margin-top: 4px; text-align: center; font-size: 14px; font-weight: 500; color: var(--h-mut); }
-.nh-sheet .nh-cta { width: 100%; min-height: 52px; margin-top: 18px; border-radius: 14px; text-align: center; font-size: 15px; font-weight: 600; background: var(--h-wine); color: #FFF6F4; }
+.nh-sheet .nh-cta { width: 100%; min-height: 52px; margin-top: 18px; border-radius: 14px; text-align: center; font-size: 15px; font-weight: 600; background: var(--h-act); color: var(--h-on); }
 .nh-line { display: flex; justify-content: space-between; gap: 14px; margin-top: 16px; font-size: 14px; }
 .nh-line span { color: var(--h-mut); }
 .nh-line b { font-weight: 500; text-align: right; }
 .nh-line ~ .nh-lead { margin-top: 18px; }
-.nh-line b.hot { color: var(--h-rose); }
+.nh-line b.hot { color: var(--h-acc); }
 .nh-reel { display: flex; gap: 8px; margin: 12px -16px 0; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
 .nh-reel::-webkit-scrollbar { display: none; }
 .nh-reel a { position: relative; flex: none; width: 98px; aspect-ratio: 9 / 16; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: var(--h-lift); color: var(--h-mut); }
-.nh-reel span { position: absolute; left: 7px; bottom: 7px; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 500; color: var(--h-ink); background: rgba(40,12,20,.8); }
+.nh-reel span { position: absolute; left: 7px; bottom: 7px; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 500; color: #fff; background: rgba(16,14,16,.72); }
 
 .nh-week { margin-top: 14px; }
 .nh-week .r { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) repeat(7, 33px); align-items: center; text-align: center; font-size: 13px; }
@@ -166,15 +222,31 @@
 .nh-week strong { padding-right: 6px; text-align: left; font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nh-week .h { padding-bottom: 8px; font-size: 12px; color: var(--h-mut); }
 .nh-week .h b { display: block; font-size: 14px; font-weight: 500; color: var(--h-ink); }
-.nh-week .h .now, .nh-week .h .now b { color: var(--h-rose); }
+.nh-week .h .now, .nh-week .h .now b { color: var(--h-acc); }
 .nh-week .f { padding-top: 8px; color: var(--h-mut); border-top: 1px solid var(--h-line); }
 .nh-week .f span:first-child { text-align: left; }
 .nh-week i, .nh-key i { width: 26px; height: 26px; margin: auto; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 500; background: var(--h-lift); }
-.nh-week i.x, .nh-key i.x { background: var(--h-wine); color: #FFF6F4; }
-.nh-week i.out { background: none; color: var(--h-rose); }
+.nh-week i.x, .nh-key i.x { background: var(--h-act); color: var(--h-on); }
+.nh-week i.out { background: none; color: var(--h-acc); }
 .nh-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 14px 0 0; font-size: 12px; color: var(--h-mut); }
 .nh-key span { display: flex; align-items: center; gap: 7px; }
 .nh-key i { width: 11px; height: 11px; margin: 0; }
+
+/* ── Выбор оформления ── */
+.nh-skins { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+.nh-sheet .nh-skins button { font-size: 13px; font-weight: 500; text-align: center; }
+.nh-skins .pic { position: relative; display: block; aspect-ratio: 9 / 15; margin-bottom: 8px; padding: 34% 9% 0; border-radius: 20px; overflow: hidden; box-shadow: 0 0 0 1px var(--h-track); transition: box-shadow .25s ease; }
+.nh-skins [aria-pressed="true"] .pic { box-shadow: 0 0 0 2.5px var(--h-ink); }
+.nh-skins img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.nh-skins i { position: relative; display: block; height: 22%; margin-bottom: 7%; border-radius: 9px; background: rgba(255,255,255,.14); box-shadow: inset 0 0 0 1px rgba(255,255,255,.26); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
+.nh-skins i:last-of-type { height: 11%; border-radius: 20px; }
+.nh-skins [data-skin="light"] i { background: rgba(255,255,255,.55); box-shadow: inset 0 0 0 1px #fff, 0 3px 8px rgba(44,58,82,.14); }
+.nh-skins em { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--h-ink); color: var(--h-bg); }
+.nh-sheet .nh-auto { margin-top: 16px; }
+.nh-auto > svg:last-child { color: var(--h-ink) !important; }
+
+/* Смена оформления: старый кадр стоит, новый раскрывается кругом поверх. */
+.nh-reveal::view-transition-old(root), .nh-reveal::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 
 @keyframes nh-up { from { transform: translateY(40px); opacity: .4; } }
 @media (prefers-reduced-motion: reduce) { .nh-sheet, .nh-ring.wait svg, .nh-wait i { animation: none; } .nh-ring circle, .nh-day .num u { transition: none; } }

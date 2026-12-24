@@ -10,7 +10,7 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronRight, ChevronDown, Camera, Play, Check, Calendar } from 'lucide-react'
+import { ChevronRight, ChevronDown, Camera, Play, Check, Calendar, Palette } from 'lucide-react'
 import { useProfile } from '../lib/useProfile'
 import { useTheme } from '../lib/ThemeContext'
 import { addDaysIso, dowOf } from '../lib/staffKpi'
@@ -18,14 +18,13 @@ import { today as todayIso } from '../lib/tz'
 import InstallHint from './InstallHint'
 import HomeSheet from './HomeSheet'
 import { useHomeData, useMinutes } from './homeData'
-import wave from './wave.webp'
+import HomeThemes, { SKINS } from './HomeThemes'
 import './home.css'
 
 const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
 const DOW = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
 const DOW_FULL = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота']
 const DOW_ACC = ['В воскресенье', 'В понедельник', 'Во вторник', 'В среду', 'В четверг', 'В пятницу', 'В субботу']
-const BG = '#1B070E'
 const NOON = 12 * 60
 const START = 9 * 60
 // Сколько клиентов видно в выкладке сразу, остальные под кнопкой.
@@ -53,20 +52,20 @@ function span(min) {
 export default function MobileHome() {
   const navigate = useNavigate()
   const { profile, can } = useProfile()
-  const { theme } = useTheme()
+  const { theme, skin } = useTheme()
   const { data: d, error, live, reload } = useHomeData(profile)
   const minutes = useMinutes()
   const isAdmin = profile?.role === 'admin'
-  const [sheet, setSheet] = useState(null) // id клиента или 'week'
+  const [sheet, setSheet] = useState(null) // id клиента, 'week' или 'themes'
   const close = useCallback(() => setSheet(null), [])
 
   // Полоса с часами продолжает экран, на других экранах цвет прежний.
   useEffect(() => {
     const meta = document.querySelector('meta[name="theme-color"]')
     if (!meta) return
-    const id = setTimeout(() => { meta.content = BG }, 0)
+    const id = setTimeout(() => { meta.content = SKINS[skin].top }, 0)
     return () => { clearTimeout(id); meta.content = theme === 'light' ? '#EEF0F4' : '#08090B' }
-  }, [theme])
+  }, [theme, skin])
 
   const today = d?.today || todayIso()
   const first = (profile?.full_name || '').trim().split(/\s+/)[0]
@@ -74,12 +73,13 @@ export default function MobileHome() {
 
   return (
     <div className="nh">
-      <img className="nh-bg" src={wave} alt="" />
+      <img key={skin} className="nh-bg" src={SKINS[skin].wave} alt="" decoding="sync" />
       <header className="nh-top">
         <div>
           <h1>{first ? `Привет, ${first}!` : 'Привет!'}</h1>
           <p>{DOW_FULL[dowOf(today)]}, {dayMonth(today)}</p>
         </div>
+        <button className="nh-look" aria-label="Оформление" onClick={() => setSheet('themes')}><Palette size={20} strokeWidth={1.6} /></button>
         <button className="nh-me" aria-label="Мой профиль" onClick={() => navigate('/profile')}>
           <Avatar name={profile?.full_name || profile?.email} src={d?.me?.avatar_url} />
         </button>
@@ -102,6 +102,7 @@ export default function MobileHome() {
         </>
       )}
 
+      {sheet === 'themes' && <HomeThemes onClose={close} />}
       {sheet === 'week' && d && <Week d={d} onClose={close} open={setSheet} />}
       {sheet && d?.clientOf.get(sheet) && <ClientDay {...props} client={d.clientOf.get(sheet)} onClose={close} />}
     </div>
