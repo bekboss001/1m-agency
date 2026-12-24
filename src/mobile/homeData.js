@@ -58,8 +58,9 @@ export function summarize(raw, live, { isAdmin, emp, today }) {
   })
   const todayPosts = posts
     .filter(p => p.due > 0 || p.done > 0)
-    // Сначала невышедшие, среди них те, кому обязательных дней уже не хватает.
-    .sort((a, b) => (b.rest > 0) - (a.rest > 0) || b.plan.tight - a.plan.tight || b.rest - a.rest)
+    // Сначала невышедшие, среди них те, кому обязательных дней уже не хватает, а
+    // между ними — у кого больше постов приходится на рабочий день.
+    .sort((a, b) => (b.rest > 0) - (a.rest > 0) || b.plan.tight - a.plan.tight || perDay(b) - perDay(a))
 
   const week = Array.from({ length: 7 }, (_, i) => addDaysIso(today, i))
   const totals = week.map(d => sum(posts, p => p.plan.days[d]?.n || 0))
@@ -87,6 +88,7 @@ export function summarize(raw, live, { isAdmin, emp, today }) {
   }
 }
 
+const perDay = p => p.plan.left / Math.max(p.plan.workdays, 1)
 const share = s => (!s.linked ? 3 : s.done === null ? 2 : Math.min(1, s.done / s.plan))
 
 function countBy(rows) {

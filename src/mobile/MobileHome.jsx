@@ -2,8 +2,7 @@
 //
 // Отвечает на один вопрос: что сделать сейчас и по какому клиенту. Сверху три
 // показателя дня, под ними сторис до 12:00 — кольцо вокруг клиента разбито на
-// столько частей, сколько сторис в норме. Дальше посты на сегодня плитками с
-// последней публикацией клиента, крупно тот, кто горит сильнее всех, и съёмки.
+// столько частей, сколько сторис в норме. Дальше список срочных выкладок и съёмки.
 // Статистики месяца здесь нет: она в профиле.
 //
 // Сотрудник видит своих клиентов, владелец всех. Кто сторис не ведёт, у того
@@ -11,7 +10,7 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronRight, Camera, Play, Check, CalendarDays } from 'lucide-react'
+import { ChevronRight, ChevronDown, Camera, Play, Check, CalendarDays } from 'lucide-react'
 import { useProfile } from '../lib/useProfile'
 import { useTheme } from '../lib/ThemeContext'
 import { addDaysIso, dowOf } from '../lib/staffKpi'
@@ -28,8 +27,8 @@ const DOW_ACC = ['В воскресенье', 'В понедельник', 'Во
 const BG = '#2A2725'
 const NOON = 12 * 60
 const START = 9 * 60
-// Крупная плитка и три ряда по две.
-const TILES_SHOWN = 7
+// Больше строк — под кнопкой.
+const ROWS_SHOWN = 8
 
 function plural(n, one, few, many) {
   const a = Math.abs(n)
@@ -254,42 +253,49 @@ function nextPosts(d) {
   return `${i === 1 ? 'Завтра' : DOW_ACC[dowOf(d.week[i])]} ${nPosts(d.totals[i])}`
 }
 
+// Сначала список срочного: у кого обязательных дней уже не хватает. Остальные на
+// сегодня и уже вышедшие убраны под кнопку, чтобы срочное не терялось среди них.
 function Posts({ d, live, reload, open }) {
   const [all, setAll] = useState(false)
   // Пока Instagram не ответил, «вышло 0» было бы неправдой.
   const blind = !live.data && (live.loading || live.error)
-  const count = !d.postsDue ? '' : blind ? (live.loading ? 'считаем' : `нужно ${d.postsDue}`) : d.postsLeft ? `ещё ${nPosts(d.postsLeft)}` : 'все вышли'
-  // Крупной плитке место, только пока есть кому торопиться; остальные идут парами.
-  const big = d.posts[0]?.rest > 0
-  const shown = all || d.posts.length <= TILES_SHOWN ? d.posts : d.posts.slice(0, big ? TILES_SHOWN : TILES_SHOWN - 1)
+  const urgent = d.posts.filter(p => p.rest > 0 && p.plan.tight)
+  const short = (urgent.length ? urgent : d.posts).slice(0, ROWS_SHOWN)
+  const shown = all ? d.posts : short
+  const hidden = d.posts.length - short.length
+  const left = urgent.length ? urgent.reduce((n, p) => n + p.rest, 0) : d.postsLeft
+  const count = !d.postsDue ? '' : blind && live.loading ? 'считаем' : left ? nPosts(left) : 'все вышли'
   return (
     <section>
-      <div className="nh-head"><h2>Посты</h2><span>{count}</span></div>
+      <div className="nh-head"><h2>{urgent.length ? 'Срочно выложить' : 'Посты сегодня'}</h2><span>{count}</span></div>
       {blind && live.error && (
         <p className="nh-lead">Instagram не ответил, вышедшие сегодня посты могут быть не видны. <button className="nh-more" onClick={reload}>Повторить</button></p>
       )}
       {d.posts.length === 0 && <div className="nh-card nh-note">{d.dayOff ? 'В среду посты не выкладываем.' : 'Сегодня выкладывать нечего.'} {nextPosts(d)}.</div>}
-      <div className="nh-tiles">
-        {shown.map((p, i) => <Tile key={p.client.id} p={p} d={d} big={big && i === 0} onClick={() => open(p.client.id)} />)}
-      </div>
-      {d.posts.length > shown.length || all ? (
-        <button className="nh-all" onClick={() => setAll(v => !v)}>{all ? 'Свернуть' : `Показать ещё ${d.posts.length - shown.length}`}</button>
-      ) : null}
+      {d.posts.length > 0 && (
+        <div className="nh-card nh-list">
+          {shown.map(p => <PostRow key={p.client.id} p={p} d={d} onClick={() => open(p.client.id)} />)}
+          {hidden > 0 && (
+            <button className="more" aria-expanded={all} onClick={() => setAll(v => !v)}>
+              {all ? 'Свернуть' : urgent.length ? `Остальные на сегодня: ${hidden}` : `Показать ещё ${hidden}`}
+              <ChevronDown size={16} strokeWidth={1.8} style={all ? { transform: 'rotate(180deg)' } : undefined} />
+            </button>
+          )}
+        </div>
+      )}
     </section>
   )
 }
 
-function Tile({ p, d, big, onClick }) {
-  const last = d.ig[p.client.id]?.last
+function PostRow({ p, d, onClick }) {
   const late = p.plan.tight && p.rest > 0
   return (
-    <button className={`nh-card nh-tile${big ? ' big' : ''}${late ? ' late' : ''}`} onClick={onClick}>
-      <span className="ph">{letter(p.client.name)}<Img src={last?.image} /></span>
-      {big && last && <span className="tag">Последний пост {last.date === d.today ? 'сегодня' : dayMonth(last.date)}</span>}
+    <button className="row" onClick={onClick}>
+      <Avatar name={p.client.name} src={d.ig[p.client.id]?.avatar} />
+      <span className="txt"><strong>{p.client.name}</strong><span>{why(p, d.today)}</span></span>
       {p.rest > 0
         ? <span className={`pill${late ? ' hot' : ''}`}>{nPosts(p.rest)}</span>
-        : <span className="pill ok"><Check size={14} strokeWidth={2.2} />{p.done > 1 ? 'Вышли' : 'Вышел'}</span>}
-      <span className="txt"><strong>{p.client.name}</strong><span>{why(p, d.today)}</span></span>
+        : <span className="out"><Check size={15} strokeWidth={2} />{p.done > 1 ? 'Вышли' : 'Вышел'}</span>}
     </button>
   )
 }

@@ -37,7 +37,7 @@
 .nh-top p { margin: 2px 0 0; font-size: 13px; color: var(--h-mut); }
 .nh-me .nh-ava { width: 46px; height: 46px; }
 .nh-ava { position: relative; flex: none; border-radius: 50%; overflow: hidden; display: grid; place-items: center; font-size: 18px; font-weight: 500; background: var(--h-lift); color: var(--h-gold); }
-.nh-ava img, .nh-tile .ph img, .nh-reel img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.nh-ava img, .nh-reel img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
 .nh-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; margin-bottom: 8px; }
 .nh h2, .nh-sheet h2 { margin: 0; font-size: 17px; font-weight: 500; letter-spacing: -.015em; white-space: nowrap; }
@@ -72,24 +72,19 @@
 .nh-ring .nh-ava { position: absolute; inset: 8px; font-size: 20px; }
 @keyframes nh-pulse { 50% { opacity: .35; } }
 
-/* ── Плитки постов ── */
-.nh-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.nh .nh-tile { position: relative; height: 122px; overflow: hidden; isolation: isolate; }
-.nh .nh-tile.big { grid-column: 1 / -1; height: 172px; }
-.nh-tile .ph { position: absolute; inset: 0; z-index: -1; padding: 8px 13px; font-size: 34px; font-weight: 500; color: #595253; }
-/* Затемнение держит подпись читаемой на любой картинке. */
-.nh-tile .ph::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(28,25,24,.28) 0, rgba(28,25,24,.1) 32%, rgba(28,25,24,.9) 82%); }
-.nh-tile::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); }
-.nh-tile.late::after { box-shadow: inset 0 0 0 1px var(--h-gold); }
-.nh-tile .pill, .nh-tile .tag { position: absolute; top: 9px; height: 27px; padding: 0 10px; border-radius: 14px; display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; }
-.nh-tile .pill { right: 9px; background: rgba(38,34,34,.88); }
-.nh-tile .pill.hot { background: var(--h-gold); color: var(--h-on-gold); }
-.nh-tile .pill.ok svg { color: var(--h-gold); }
-.nh-tile .tag { left: 9px; font-weight: 400; background: rgba(38,34,34,.82); }
-.nh-tile .txt { position: absolute; left: 13px; right: 13px; bottom: 11px; }
-.nh-tile.big .txt strong { font-size: 18px; }
-.nh-tile .txt > span { color: #CFC9C3; }
-.nh .nh-all { width: 100%; min-height: 48px; margin-top: 10px; border-radius: 14px; text-align: center; font-size: 14px; font-weight: 500; box-shadow: inset 0 0 0 1px var(--h-line); }
+/* ── Срочные посты ── */
+.nh-list { overflow: hidden; }
+.nh .nh-list .row { position: relative; width: 100%; min-height: 64px; padding: 10px 12px 10px 14px; display: flex; align-items: center; gap: 12px; }
+/* Линия начинается от текста, а не от края карточки. */
+.nh-list .row + .row::before { content: ''; position: absolute; top: 0; right: 0; left: 66px; border-top: 1px solid var(--h-line); }
+.nh .nh-list button:active { background: var(--h-lift); }
+.nh-list .nh-ava { width: 40px; height: 40px; font-size: 16px; }
+.nh-list .pill { flex: none; padding: 7px 12px; border-radius: 16px; font-size: 13px; font-weight: 500; white-space: nowrap; background: var(--h-lift); }
+.nh-list .pill.hot { background: var(--h-gold); color: var(--h-on-gold); }
+.nh-list .out { flex: none; display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--h-mut); }
+.nh-list .out svg { color: var(--h-gold); }
+.nh .nh-list .more { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: var(--h-mut); border-top: 1px solid var(--h-line); }
+.nh .nh-list .more:focus-visible, .nh .nh-list .row:focus-visible { outline-offset: -3px; }
 
 .txt { flex: 1; min-width: 0; }
 .txt strong, .txt > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
