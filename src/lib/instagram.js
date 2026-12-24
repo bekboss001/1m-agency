@@ -53,6 +53,27 @@ export async function fetchInstagramStats(accountId, since, until) {
 const DAY_FRESH_MS = 2 * 60 * 1000
 let dayCache = null
 
+// Логотипы клиентов, какие уже приходили: одни и те же нужны на разных экранах.
+const avatars = new Map()
+function keepAvatars(clients) {
+  for (const [id, day] of Object.entries(clients || {})) if (day?.avatar) avatars.set(id, day.avatar)
+}
+export const knownAvatars = () => Object.fromEntries(avatars)
+
+/** Догружает логотипы, которых ещё нет. Кэш главной не трогает. */
+const asked = new Set()
+export async function fetchAvatars(clientIds) {
+  const need = clientIds.filter(id => !avatars.has(id) && !asked.has(id))
+  if (!need.length) return knownAvatars()
+  // Второй раз за открытие приложения не спрашиваем: у кого логотипа нет, того
+  // опрашивали бы при каждом переходе.
+  need.forEach(id => asked.add(id))
+  const { data } = await callInstagram({ action: 'day', clientIds: need }).catch(() => ({ data: null }))
+  if (!data?.clients) need.forEach(id => asked.delete(id))
+  keepAvatars(data?.clients)
+  return knownAvatars()
+}
+
 /** Последний сохранённый ответ за сегодня, пусть и несвежий, или null. */
 export const cachedInstagramDay = key =>
   (dayCache && dayCache.key === key && dayCache.data.date === today() ? dayCache.data : null)
@@ -62,7 +83,7 @@ export async function fetchInstagramDay(clientIds, { force = false } = {}) {
   const have = cachedInstagramDay(key)
   if (!force && have && Date.now() - dayCache.at < DAY_FRESH_MS) return { data: have, error: null }
   const res = await callInstagram({ action: 'day', clientIds }).catch(() => ({ data: null, error: { message: 'Нет связи' } }))
-  if (res.data?.clients) dayCache = { key, at: Date.now(), data: res.data }
+  if (res.data?.clients) { dayCache = { key, at: Date.now(), data: res.data }; keepAvatars(res.data.clients) }
   return res.data && !res.data.clients ? { data: null, error: { message: 'Пустой ответ' } } : res
 }
 

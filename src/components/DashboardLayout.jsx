@@ -10,6 +10,8 @@ import DesktopShell from '../desktop/DesktopShell'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { useTheme } from '../lib/ThemeContext'
 import GlassBackdrop from '../mobile/GlassBackdrop'
+import HomeBackdrop from '../mobile/HomeBackdrop'
+import { SKINS } from '../mobile/HomeThemes'
 import InstallHint from '../mobile/InstallHint'
 import HomeTabBar from '../mobile/HomeTabBar'
 import MobileMenu, { MenuButton, visibleSections, tabSections } from '../mobile/MobileMenu'
@@ -37,6 +39,8 @@ const MOB_SECTIONS = [
   { to: '/profile',    icon: User,        label: 'Профиль',                              group: 'Команда', tab: true },
 ]
 
+const FRESH = ['/', '/shoots']
+
 export { MOB_SECTIONS }
 
 export default function DashboardLayout({ session }) {
@@ -45,7 +49,7 @@ export default function DashboardLayout({ session }) {
   const [pendingCount, setPendingCount] = useState(0)
   const { profile, can } = useProfile()
   const isMobile = useMediaQuery('(max-width: 768px)')
-  const { theme, toggle } = useTheme()
+  const { theme, skin, toggle } = useTheme()
   const dark = theme === 'dark'
 
   useEffect(() => {
@@ -159,12 +163,15 @@ export default function DashboardLayout({ session }) {
     )
   }
 
+  // Экраны в новом стиле: свой фон и своя нижняя панель.
+  const fresh = FRESH.includes(location.pathname)
+
   // Высота у .g-app задана классом, а не инлайном: там нужны две записи
   // подряд, 100vh как запасная и 100dvh как основная, а в объекте стилей
   // второй ключ просто затирает первый.
   return (
     <div className="g-app" style={{ display: 'flex', background: 'var(--g-bg)', color: 'var(--g-ink)' }}>
-      <GlassBackdrop />
+      {fresh ? <HomeBackdrop skin={skin} src={SKINS[skin].bg} /> : <GlassBackdrop />}
       {/* z-index поднимает контент над слоем пятен; overflowX: clip держит
           горизонтальные ленты внутри экрана. Отступы по краям — вырез камеры
           и скруглённые углы в ландшафте, сверху — статус-бар. */}
@@ -172,12 +179,11 @@ export default function DashboardLayout({ session }) {
         className="g-safe-x"
         style={{ position: 'relative', zIndex: 1, flex: 1, minWidth: 0, overflowX: 'clip', paddingBottom: 96 }}
       >
-        {/* На главной подсказка стоит под цветной шапкой, внутри самой главной. */}
-        {location.pathname !== '/' && <InstallHint />}
+        {/* На новых экранах подсказка стоит под шапкой, внутри самого экрана. */}
+        {!fresh && <InstallHint />}
         <Outlet />
       </main>
-      {/* На новой главной своя панель, остальные экраны пока с прежней. */}
-      {location.pathname === '/'
+      {fresh
         ? <HomeTabBar can={can} menuOpen={menuOpen} onMenu={() => setMenuOpen(v => !v)} dot={hiddenUnread} />
         : <TabBar />}
       <MobileMenu

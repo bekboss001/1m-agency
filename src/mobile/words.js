@@ -1,0 +1,27 @@
+// Даты, время и числительные новых экранов телефона (главная, съёмки).
+
+export const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь']
+export const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
+export const DOW = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
+export const DOW_FULL = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота']
+export const DOW_ACC = ['В воскресенье', 'В понедельник', 'Во вторник', 'В среду', 'В четверг', 'В пятницу', 'В субботу']
+
+export function plural(n, one, few, many) {
+  const a = Math.abs(n)
+  if (a % 10 === 1 && a % 100 !== 11) return one
+  if (a % 10 >= 2 && a % 10 <= 4 && (a % 100 < 12 || a % 100 > 14)) return few
+  return many
+}
+export const nPosts = n => `${n} ${plural(n, 'пост', 'поста', 'постов')}`
+export const nShoots = n => `${n} ${plural(n, 'съёмка', 'съёмки', 'съёмок')}`
+export const nDays = n => `${n} ${plural(n, 'день', 'дня', 'дней')}`
+
+export const hm = t => (t || '').slice(0, 5)
+export const dayOf = iso => Number(iso.slice(8, 10))
+export const dayMonth = iso => `${dayOf(iso)} ${MONTHS_GEN[Number(iso.slice(5, 7)) - 1]}`
+/** Минуты словами: «1 ч 20 мин». */
+export function span(min) {
+  const h = Math.floor(min / 60)
+  const m = min % 60
+  return [h && `${h} ч`, m && `${m} мин`].filter(Boolean).join(' ')
+}

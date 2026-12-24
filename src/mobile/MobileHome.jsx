@@ -8,65 +8,37 @@
 // Сотрудник видит своих клиентов, владелец всех. Кто сторис не ведёт, у того
 // только посты и съёмки. Счёт в homeData.js.
 
-import { useEffect, useState, useCallback } from 'react'
+import { useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronRight, ChevronDown, Camera, Play, Check, Calendar, Palette } from 'lucide-react'
+import { ChevronRight, Camera, Play, Check, Calendar, Palette } from 'lucide-react'
 import { useProfile } from '../lib/useProfile'
-import { useTheme } from '../lib/ThemeContext'
 import { addDaysIso, dowOf } from '../lib/staffKpi'
 import { today as todayIso } from '../lib/tz'
 import InstallHint from './InstallHint'
 import HomeSheet from './HomeSheet'
 import { useHomeData, useMinutes } from './homeData'
-import HomeBackdrop from './HomeBackdrop'
-import HomeThemes, { SKINS } from './HomeThemes'
+import HomeThemes from './HomeThemes'
+import { useTopColor, Avatar, Img, RowList } from './Screen'
+import { DOW, DOW_FULL, DOW_ACC, nPosts, nShoots, hm, dayOf, dayMonth, span } from './words'
 import './home.css'
 
-const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
-const DOW = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
-const DOW_FULL = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота']
-const DOW_ACC = ['В воскресенье', 'В понедельник', 'Во вторник', 'В среду', 'В четверг', 'В пятницу', 'В субботу']
 const NOON = 12 * 60
 const START = 9 * 60
 // Сколько клиентов видно в выкладке сразу, остальные под кнопкой.
 const ROWS_SHOWN = 4
 
-function plural(n, one, few, many) {
-  const a = Math.abs(n)
-  if (a % 10 === 1 && a % 100 !== 11) return one
-  if (a % 10 >= 2 && a % 10 <= 4 && (a % 100 < 12 || a % 100 > 14)) return few
-  return many
-}
-const nPosts = n => `${n} ${plural(n, 'пост', 'поста', 'постов')}`
-const nShoots = n => `${n} ${plural(n, 'съёмка', 'съёмки', 'съёмок')}`
-const hm = t => (t || '').slice(0, 5)
-const dayOf = iso => Number(iso.slice(8, 10))
-const dayMonth = iso => `${dayOf(iso)} ${MONTHS_GEN[Number(iso.slice(5, 7)) - 1]}`
 const clock = ms => new Date(ms + 5 * 3600e3).toISOString().slice(11, 16)
-const letter = name => ((name || '').replace(/^[^\p{L}\p{N}]+/u, '')[0] || '·').toUpperCase()
-function span(min) {
-  const h = Math.floor(min / 60)
-  const m = min % 60
-  return [h && `${h} ч`, m && `${m} мин`].filter(Boolean).join(' ')
-}
 
 export default function MobileHome() {
   const navigate = useNavigate()
   const { profile, can } = useProfile()
-  const { theme, skin } = useTheme()
   const { data: d, error, live, reload } = useHomeData(profile)
   const minutes = useMinutes()
   const isAdmin = profile?.role === 'admin'
   const [sheet, setSheet] = useState(null) // id клиента, 'week' или 'themes'
   const close = useCallback(() => setSheet(null), [])
 
-  // Полоса с часами продолжает экран, на других экранах цвет прежний.
-  useEffect(() => {
-    const meta = document.querySelector('meta[name="theme-color"]')
-    if (!meta) return
-    const id = setTimeout(() => { meta.content = SKINS[skin].top }, 0)
-    return () => { clearTimeout(id); meta.content = theme === 'light' ? '#EEF0F4' : '#08090B' }
-  }, [theme, skin])
+  useTopColor()
 
   const today = d?.today || todayIso()
   const first = (profile?.full_name || '').trim().split(/\s+/)[0]
@@ -74,7 +46,6 @@ export default function MobileHome() {
 
   return (
     <div className="nh">
-      <HomeBackdrop skin={skin} src={SKINS[skin].bg} />
       <header className="nh-top">
         <div>
           <h1>{first ? `Привет, ${first}!` : 'Привет!'}</h1>
@@ -194,14 +165,6 @@ function Ring({ total, done, pending, children }) {
   )
 }
 
-// Картинка по временной ссылке: не открылась — остаётся то, что под ней.
-function Img({ src, className }) {
-  const [broken, setBroken] = useState(null)
-  if (!src || broken === src) return null
-  return <img className={className} src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(src)} />
-}
-const Avatar = ({ name, src }) => <span className="nh-ava">{letter(name)}<Img src={src} /></span>
-
 /* ─────────────────────────── Посты сегодня ──────────────────────────── */
 
 // Сколько постов до конца периода. Дата — та же, что «Договор до» в карточке.
@@ -220,11 +183,8 @@ function nextPosts(d) {
 // Первыми идут те, у кого обязательных дней уже не хватает (порядок в homeData).
 // Видны четверо, остальные под кнопкой. Счёт справа открывает неделю.
 function Posts({ d, live, reload, open, openWeek }) {
-  const [all, setAll] = useState(false)
   // Пока Instagram не ответил, «вышло 0» было бы неправдой.
   const blind = !live.data && (live.loading || live.error)
-  const shown = all ? d.posts : d.posts.slice(0, ROWS_SHOWN)
-  const hidden = d.posts.length - ROWS_SHOWN
   const count = !d.postsDue ? 'Неделя' : blind && live.loading ? 'Считаем' : d.postsLeft ? `Ещё ${nPosts(d.postsLeft)}` : 'Все вышли'
   return (
     <section>
@@ -234,15 +194,9 @@ function Posts({ d, live, reload, open, openWeek }) {
       )}
       {d.posts.length === 0 && <div className="nh-card nh-note">{d.dayOff ? 'В среду посты не выкладываем.' : 'Сегодня выкладывать нечего.'} {nextPosts(d)}.</div>}
       {d.posts.length > 0 && (
-        <div className="nh-card nh-list">
-          {shown.map(p => <PostRow key={p.client.id} p={p} d={d} onClick={() => open(p.client.id)} />)}
-          {hidden > 0 && (
-            <button className="more" aria-expanded={all} onClick={() => setAll(v => !v)}>
-              {all ? 'Свернуть' : `Остальные: ${hidden}`}
-              <ChevronDown size={16} strokeWidth={1.8} style={all ? { transform: 'rotate(180deg)' } : undefined} />
-            </button>
-          )}
-        </div>
+        <RowList items={d.posts} shown={ROWS_SHOWN}>
+          {p => <PostRow key={p.client.id} p={p} d={d} onClick={() => open(p.client.id)} />}
+        </RowList>
       )}
     </section>
   )

@@ -1,482 +1,413 @@
-// Съёмки (вариант 1a): недельная полоса с загрузкой по дням и таймлайн
-// выбранного дня. Пустой день — не заглушка, а призыв поставить съёмку.
+// Съёмки на телефоне: неделя сверху, под ней съёмки выбранного дня.
+//
+// У карточки одна кнопка, и она зависит от положения дел: до съёмки
+// «Подтвердить», после неё «Сняли». Всё остальное (изменить, удалить, вернуть
+// статус) — в шторке по нажатию на карточку. Внизу «Пора снимать»: клиенты без
+// съёмки больше SHOOT_GAP_DAYS дней, их можно сразу поставить в расписание.
+//
+// Выбранный день живёт в адресе (?date=), чтобы возврат назад его не сбрасывал.
+// ?new=1 открывает форму: так сюда ведёт «+» в нижней панели.
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { ChevronLeft, ChevronRight, Plus, Share, Check, MapPin } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useProfile } from '../lib/useProfile'
 import { logAction } from '../lib/auditLog'
-import { ymd, parseYmd } from '../lib/tz'
-import { weekDays, todayDate, addDays } from './todayTasks'
-import {
-  T, SANS, OSW, MONO, mono, useToast, Toast, Sheet, WeekStrip, Fab, EmptyState,
-} from './ui'
+import { duties } from '../lib/packages'
+import { fetchAvatars, knownAvatars } from '../lib/instagram'
+import { shootGaps, addDaysIso, dowOf, SHOOT_LOOKBACK_DAYS } from '../lib/staffKpi'
+import { today as todayIso } from '../lib/tz'
+import InstallHint from './InstallHint'
+import HomeSheet from './HomeSheet'
+import { useMinutes } from './homeData'
+import { useTopColor, Avatar, RowList, Note } from './Screen'
+import { useToast } from './ui'
+import { MONTHS, DOW, DOW_FULL, nShoots, nDays, hm, dayOf, dayMonth, span, plural } from './words'
+import './home.css'
 
-const MONTHS = ['ЯНВАРЬ', 'ФЕВРАЛЬ', 'МАРТ', 'АПРЕЛЬ', 'МАЙ', 'ИЮНЬ', 'ИЮЛЬ', 'АВГУСТ', 'СЕНТЯБРЬ', 'ОКТЯБРЬ', 'НОЯБРЬ', 'ДЕКАБРЬ']
-const MONTHS_GEN = ['ЯНВАРЯ', 'ФЕВРАЛЯ', 'МАРТА', 'АПРЕЛЯ', 'МАЯ', 'ИЮНЯ', 'ИЮЛЯ', 'АВГУСТА', 'СЕНТЯБРЯ', 'ОКТЯБРЯ', 'НОЯБРЯ', 'ДЕКАБРЯ']
-const DOW_FULL = ['ВОСКРЕСЕНЬЕ', 'ПОНЕДЕЛЬНИК', 'ВТОРНИК', 'СРЕДА', 'ЧЕТВЕРГ', 'ПЯТНИЦА', 'СУББОТА']
-
-function initials(name) {
-  if (!name) return '—'
-  const parts = name.trim().split(/\s+/)
-  return (parts[0][0] + (parts[1]?.[0] || '')).toUpperCase()
-}
+const STATUS = { planned: 'План', confirmed: 'Подтверждена', done: 'Снята' }
+const NEED_SHOWN = 4
+const minutesOf = t => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : null)
+// Понедельник недели, в которую попадает день.
+const mondayOf = iso => addDaysIso(iso, -((dowOf(iso) + 6) % 7))
+const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !Number.isNaN(Date.parse(s))
+const byTime = (a, b) => (a.time_start || '99').localeCompare(b.time_start || '99')
 
 export default function MobileShoots() {
+  useTopColor()
   const { profile } = useProfile()
-  const [toast, flash] = useToast()
-
-  // Выбранный день — единственное состояние: неделя выводится из него, поэтому
-  // стрелки просто сдвигают дату на ±7 дней, а переход с главной по ?date=
-  // сразу открывает нужную неделю.
   const [params, setParams] = useSearchParams()
-  const [picked, setPicked] = useState(() => parseYmd(params.get('date')) || todayDate())
-  const days = useMemo(() => weekDays(picked), [picked])
+  const [note, flash] = useToast()
+  const minutes = useMinutes()
+  const today = todayIso()
+  const picked = isDay(params.get('date')) ? params.get('date') : today
+  const from = mondayOf(picked)
+  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDaysIso(from, i)), [from])
 
-  const [shoots, setShoots] = useState([])
-  const [clients, setClients] = useState([])
-  const [employees, setEmployees] = useState([])
-  const [loading, setLoading] = useState(true)
-  // ?new=1 приходит с главной, с кнопки «+»: форма открыта сразу.
-  const [creating, setCreating] = useState(() => params.get('new') === '1')
-  const [selected, setSelected] = useState(null)
-  const [saving, setSaving] = useState(false)
-  const [exportOpen, setExportOpen] = useState(false)
-  const [exportScope, setExportScope] = useState('day')
-  const [form, setForm] = useState({ client_id: '', operator_id: '', smm_id: '', time_start: '', location: '' })
+  const canEdit = Boolean(profile) && profile.role !== 'client'
+  const isAdmin = profile?.role === 'admin'
+  const emp = profile?.employee_id || null
+  const [mine, setMine] = useState(false)
+
+  const [week, setWeek] = useState({ from: null, rows: [], error: false })
+  const [base, setBase] = useState({ clients: [], employees: [], near: [] })
+  const [logos, setLogos] = useState(knownAvatars)
+  // { type: 'shoot', id } | { type: 'form', shoot?, clientId? } | { type: 'text' }
+  const [sheet, setSheet] = useState(null)
+  const close = useCallback(() => setSheet(null), [])
+
+  const pick = useCallback(iso => setParams(iso === todayIso() ? {} : { date: iso }, { replace: true }), [setParams])
 
   // Метку убираем сразу, иначе форма открывалась бы и при обновлении страницы.
+  const wantNew = params.get('new') === '1'
   useEffect(() => {
-    if (params.get('new')) setParams({}, { replace: true })
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+    if (!wantNew) return
+    setSheet({ type: 'form' })
+    setParams(p => { p.delete('new'); return p }, { replace: true })
+  }, [wantNew, setParams])
 
-  const isClient = profile?.role === 'client'
-  const pickedKey = ymd(picked)
+  // Недели листают быстро, ответы приходят вразнобой: нужен только последний.
+  const run = useRef(0)
+  const loadWeek = useCallback(async () => {
+    const turn = ++run.current
+    const { data, error } = await supabase.from('shoots')
+      .select('id, client_id, shoot_date, time_start, location, status, operator_id, smm_id, client:client_id(name), operator:operator_id(name), smm:smm_id(name)')
+      .gte('shoot_date', from).lte('shoot_date', addDaysIso(from, 6))
+      .neq('status', 'cancelled').order('shoot_date').order('time_start')
+    if (turn !== run.current) return
+    setWeek(w => (error ? { from, rows: w.from === from ? w.rows : [], error: true } : { from, rows: data || [], error: false }))
+  }, [from])
 
-  // Держим ?date= в адресе, чтобы возврат назад не сбрасывал выбранный день.
-  function pick(date) {
-    setPicked(date)
-    setParams(ymd(date) === ymd(todayDate()) ? {} : { date: ymd(date) }, { replace: true })
-  }
-
-  const load = useCallback(async () => {
-    setLoading(true)
-    const [sRes, cRes, eRes] = await Promise.all([
-      supabase.from('shoots')
-        .select('id, shoot_date, time_start, time_end, location, status, client:client_id(name, color), operator:operator_id(name), smm:smm_id(name)')
-        .gte('shoot_date', ymd(days[0].date)).lte('shoot_date', ymd(days[6].date))
-        .neq('status', 'cancelled')
-        .order('shoot_date').order('time_start'),
-      supabase.from('clients').select('id, name, color').eq('is_active', true).order('number'),
+  const loadBase = useCallback(async () => {
+    if (!canEdit) return
+    const now = todayIso()
+    const [c, e, s] = await Promise.all([
+      supabase.from('clients').select('id, name, package, smm_id, operator_id, instagram_account_id').eq('is_active', true).order('number'),
       supabase.from('employees').select('id, name, role').order('name'),
+      supabase.from('shoots').select('client_id, shoot_date, status')
+        .gte('shoot_date', addDaysIso(now, -SHOOT_LOOKBACK_DAYS)).lte('shoot_date', addDaysIso(now, 30)).neq('status', 'cancelled'),
     ])
-    setShoots(sRes.data || [])
-    setClients(cRes.data || [])
-    setEmployees(eRes.data || [])
-    setLoading(false)
-  }, [days])
+    // Без съёмок «пора снимать» показало бы всех подряд: лучше промолчать.
+    setBase({ clients: c.data || [], employees: e.data || [], near: s.error ? null : s.data || [] })
+  }, [canEdit])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { loadWeek() }, [loadWeek])
+  useEffect(() => { loadBase() }, [loadBase])
+  const reload = () => { loadWeek(); loadBase() }
 
-  const strip = days.map(d => {
-    const key = ymd(d.date)
-    return {
-      key: d.key,
-      dow: d.dow,
-      num: d.num,
-      active: key === pickedKey,
-      badge: shoots.filter(s => s.shoot_date === key).length,
-      dots: [],
-      date: d.date,
-    }
-  })
+  // Приложение живёт в фоне днями: вернулись — освежаем.
+  useEffect(() => {
+    const onShow = () => { if (document.visibilityState === 'visible') loadWeek() }
+    document.addEventListener('visibilitychange', onShow)
+    return () => document.removeEventListener('visibilitychange', onShow)
+  }, [loadWeek])
 
-  const dayShoots = shoots.filter(s => s.shoot_date === pickedKey)
+  const ready = week.from === from
+  const all = ready ? week.rows : []
+  const rows = mine ? all.filter(s => s.operator_id === emp || s.smm_id === emp) : all
+  const list = rows.filter(s => s.shoot_date === picked).sort(byTime)
+  const waiting = rows.filter(s => s.status === 'planned' && s.shoot_date >= today).length
 
-  async function changeStatus(shoot, status) {
-    setShoots(ss => ss.map(s => (s.id === shoot.id ? { ...s, status } : s)))
-    setSelected(s => (s ? { ...s, status } : s))
-    const { error } = await supabase.from('shoots').update({ status }).eq('id', shoot.id)
-    if (error) {
-      setShoots(ss => ss.map(s => (s.id === shoot.id ? { ...s, status: shoot.status } : s)))
-      flash('НЕ УДАЛОСЬ СОХРАНИТЬ')
-      return
-    }
+  const need = useMemo(() => {
+    if (!base.near) return []
+    const clients = isAdmin ? base.clients : base.clients.filter(c => duties(c, emp).any)
+    return shootGaps({ clients, shoots: base.near, today }).filter(g => g.needs)
+  }, [base, isAdmin, emp, today])
+
+  // Логотипы: чаще всего уже пришли с главной, недостающие догружаем.
+  const faces = canEdit ? [...new Set([...all.map(s => s.client_id), ...need.map(g => g.client.id)])]
+    .filter(id => base.clients.find(c => c.id === id)?.instagram_account_id).sort().join() : ''
+  useEffect(() => {
+    if (!faces) return
+    let alive = true
+    fetchAvatars(faces.split(',')).then(x => { if (alive) setLogos(x) })
+    return () => { alive = false }
+  }, [faces])
+
+  async function setStatus(shoot, status) {
+    const put = v => setWeek(w => ({ ...w, rows: w.rows.map(s => (s.id === shoot.id ? { ...s, status: v } : s)) }))
+    put(status)
+    const { data, error } = await supabase.from('shoots').update({ status }).eq('id', shoot.id).select('id')
+    if (error || !data?.length) { put(shoot.status); flash('Не удалось сохранить'); return }
     await logAction(supabase, 'status_changed', 'shoot', shoot.client?.name || '', { status })
   }
 
-  async function removeShoot(shoot) {
-    if (!window.confirm(`Удалить съёмку${shoot.client?.name ? ' «' + shoot.client.name + '»' : ''}?`)) return
-    const { error } = await supabase.from('shoots').delete().eq('id', shoot.id)
-    if (error) { flash('НЕ УДАЛОСЬ УДАЛИТЬ'); return }
+  async function remove(shoot) {
+    const { data, error } = await supabase.from('shoots').delete().eq('id', shoot.id).select('id')
+    if (error || !data?.length) { flash('Не удалось удалить'); return }
+    close()
+    flash('Съёмка удалена')
     await logAction(supabase, 'deleted', 'shoot', shoot.client?.name || 'Съёмка')
-    setSelected(null)
-    setShoots(ss => ss.filter(s => s.id !== shoot.id))
-    flash('СЪЁМКА УДАЛЕНА')
+    reload()
   }
 
-  // Расписание для отправки в чат — обычным текстом, без разметки.
-  function scheduleText(scope) {
-    const dayText = date => {
-      const list = shoots
-        .filter(s => s.shoot_date === date)
-        .sort((a, b) => (a.time_start || '').localeCompare(b.time_start || ''))
-      if (list.length === 0) return null
-
-      return list.map(s => [
-        `${(s.time_start || '').slice(0, 5) || '—'} ${s.client?.name || 'Без клиента'}`,
-        `Оператор: ${s.operator?.name || 'не назначен'}`,
-        s.smm?.name ? `СММ: ${s.smm.name}` : null,
-        s.location ? `Локация: ${s.location}` : null,
-      ].filter(Boolean).join('\n')).join('\n\n')
-    }
-
-    const head = d => `${d.getDate()} ${MONTHS_GEN[d.getMonth()]} · ${DOW_FULL[d.getDay()]}`
-
-    if (scope === 'day') {
-      const body = dayText(pickedKey)
-      return `${head(picked)}\n\n${body || 'Съёмок нет'}`
-    }
-
-    const blocks = days
-      .map(day => ({ day, body: dayText(ymd(day.date)) }))
-      .filter(x => x.body)
-
-    if (blocks.length === 0) return 'На этой неделе съёмок нет'
-    return blocks.map(({ day, body }) => `${head(day.date)}\n\n${body}`).join('\n\n———\n\n')
+  async function save(shoot, form) {
+    const row = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim() || null]))
+    const { data, error } = shoot
+      ? await supabase.from('shoots').update(row).eq('id', shoot.id).select('id')
+      : await supabase.from('shoots').insert({ ...row, status: 'planned' }).select('id')
+    if (error || !data?.length) return error?.message || 'База не разрешила сохранить'
+    close()
+    flash(shoot ? 'Изменения сохранены' : 'Съёмка поставлена')
+    pick(row.shoot_date)
+    reload()
+    const name = base.clients.find(c => c.id === row.client_id)?.name || shoot?.client?.name || 'Съёмка'
+    logAction(supabase, shoot ? 'updated' : 'created', 'shoot', name, { date: row.shoot_date })
+    return null
   }
 
-  function copySchedule() {
-    navigator.clipboard?.writeText(scheduleText(exportScope)).then(
-      () => flash('СКОПИРОВАНО'),
-      () => flash('НЕ УДАЛОСЬ СКОПИРОВАТЬ'),
-    )
-  }
+  const thisWeek = from === mondayOf(today)
+  const weekName = thisWeek ? 'Эта неделя'
+    : from.slice(5, 7) === days[6].slice(5, 7) ? `${dayOf(from)}–${dayMonth(days[6])}` : `${dayMonth(from)} – ${dayMonth(days[6])}`
+  const dayName = picked === today ? 'Сегодня' : picked === addDaysIso(today, 1) ? 'Завтра' : DOW_FULL[dowOf(picked)]
+  // Ближайшая из сегодняшних: у неё обратный отсчёт.
+  const soon = picked === today ? list.find(s => s.status !== 'done' && minutesOf(s.time_start) > minutes) : null
+  const open = sheet?.type === 'shoot' ? all.find(s => s.id === sheet.id) : null
 
-  async function createShoot(e) {
-    e.preventDefault()
-    if (!form.client_id) return
-    setSaving(true)
-    const payload = {
-      client_id: form.client_id,
-      shoot_date: pickedKey,
-      time_start: form.time_start || null,
-      location: form.location || null,
-      status: 'planned',
-    }
-    if (form.operator_id) payload.operator_id = form.operator_id
-    if (form.smm_id) payload.smm_id = form.smm_id
-    const { error } = await supabase.from('shoots').insert(payload)
-    setSaving(false)
-    if (error) { flash('НЕ УДАЛОСЬ СОЗДАТЬ: ' + error.message.toUpperCase()); return }
-    await logAction(supabase, 'created', 'shoot', clients.find(c => c.id === form.client_id)?.name || 'Съёмка', { date: pickedKey })
-    setCreating(false)
-    setForm({ client_id: '', operator_id: '', smm_id: '', time_start: '', location: '' })
-    flash('СЪЁМКА ПОСТАВЛЕНА')
-    load()
+  // Смахнули неделю пальцем: вбок заметно сильнее, чем вниз.
+  const touch = useRef(null)
+  const onTouchStart = e => { touch.current = [e.touches[0].clientX, e.touches[0].clientY] }
+  const onTouchEnd = e => {
+    if (!touch.current) return
+    const dx = e.changedTouches[0].clientX - touch.current[0]
+    const dy = e.changedTouches[0].clientY - touch.current[1]
+    touch.current = null
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.8) pick(addDaysIso(picked, dx < 0 ? 7 : -7))
   }
-
-  const d = picked
 
   return (
-    <div style={{ paddingBottom: 24 }}>
-
-      <div className="g-topbar" style={{
-        position: 'sticky', top: 0, zIndex: 20,
-        padding: '8px 20px 12px',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-          <span style={{ font: `700 26px ${OSW}`, color: T.text }}>СЪЁМКИ</span>
-          <span style={{ color: T.muted, ...mono(500, 11, '.1em') }}>
-            {MONTHS[d.getMonth()]} {d.getFullYear()}
-          </span>
+    <div className="nh">
+      <header className="nh-top">
+        <div>
+          <h1>Съёмки</h1>
+          <p>{!ready ? 'Загружаем' : week.error ? `${MONTHS[Number(picked.slice(5, 7)) - 1]} ${picked.slice(0, 4)}`
+            : `${rows.length ? `${rows.length} за неделю` : 'На неделе съёмок нет'}${waiting ? `, ${waiting} не ${plural(waiting, 'подтверждена', 'подтверждены', 'подтверждены')}` : ''}`}</p>
         </div>
-      </div>
+        <button className="nh-look" aria-label="Отправить расписание" onClick={() => setSheet({ type: 'text' })}><Share size={19} strokeWidth={1.6} /></button>
+        {canEdit && <button className="nh-add" aria-label="Новая съёмка" onClick={() => setSheet({ type: 'form' })}><Plus size={23} strokeWidth={1.9} /></button>}
+      </header>
+      <InstallHint />
 
-      <div style={{ padding: '18px 20px 0', display: 'flex', flexDirection: 'column', gap: 18 }}>
-
-        {/* Листание недель: стрелки сдвигают выбранный день на ±7 дней. */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <WeekArrow label="‹" onClick={() => pick(addDays(picked, -7))} />
-          <span style={{ flex: 1, textAlign: 'center', color: T.muted, ...mono(500, 10, '.12em') }}>
-            {ymd(days[0].date) === ymd(weekDays()[0].date)
-              ? 'ЭТА НЕДЕЛЯ'
-              : `${days[0].num} ${MONTHS_GEN[days[0].date.getMonth()]} — ${days[6].num} ${MONTHS_GEN[days[6].date.getMonth()]}`}
-          </span>
-          <WeekArrow label="›" onClick={() => pick(addDays(picked, 7))} />
+      <section className="nh-card nh-cal" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+        <div className="go">
+          <button aria-label="Предыдущая неделя" onClick={() => pick(addDaysIso(picked, -7))}><ChevronLeft size={20} strokeWidth={1.8} /></button>
+          <button className="mid" onClick={() => pick(today)} disabled={picked === today}>{weekName}{!thisWeek && <small>к сегодня</small>}</button>
+          <button aria-label="Следующая неделя" onClick={() => pick(addDaysIso(picked, 7))}><ChevronRight size={20} strokeWidth={1.8} /></button>
         </div>
-
-        <WeekStrip days={strip} onPick={day => pick(day.date)} />
-
-        <div style={{ display: 'flex', gap: 8 }}>
-          <div style={{ flex: 1, background: T.surface, borderRadius: 14, padding: '12px 14px' }}>
-            <div style={{ font: `700 22px ${OSW}`, color: T.accentText }}>{dayShoots.length}</div>
-            <div style={{ marginTop: 2, color: T.muted, ...mono(500, 9.5, '.12em') }}>СЪЁМОК В ЭТОТ ДЕНЬ</div>
-          </div>
-          <div style={{ flex: 1, background: T.surface, borderRadius: 14, padding: '12px 14px' }}>
-            <div style={{ font: `700 22px ${OSW}`, color: T.text }}>{shoots.length}</div>
-            <div style={{ marginTop: 2, color: T.muted, ...mono(500, 9.5, '.12em') }}>ЗА НЕДЕЛЮ</div>
-          </div>
+        <div className="days">
+          {days.map(iso => {
+            const n = rows.filter(s => s.shoot_date === iso).length
+            return (
+              <button key={iso} className={iso === today ? 'now' : ''} aria-pressed={iso === picked}
+                aria-label={`${DOW_FULL[dowOf(iso)]}, ${dayMonth(iso)}, ${n ? nShoots(n) : 'съёмок нет'}`} onClick={() => pick(iso)}>
+                {DOW[dowOf(iso)]}<b>{dayOf(iso)}</b>
+                <span>{Array.from({ length: Math.min(n, 4) }, (_, i) => <i key={i} />)}</span>
+              </button>
+            )
+          })}
         </div>
+      </section>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <span style={{ color: T.muted, ...mono(600, 10.5, '.14em') }}>
-            {d.getDate()} {MONTHS_GEN[d.getMonth()]} · {DOW_FULL[d.getDay()]}
-          </span>
-          <button
-            onClick={() => { setExportScope('day'); setExportOpen(true) }}
-            style={{ background: 'none', border: 'none', color: T.accentText, padding: '4px 0', ...mono(500, 11, '.06em') }}
-          >
-            ЭКСПОРТ
-          </button>
+      {canEdit && !isAdmin && emp && (
+        <div className="nh-seg">
+          <button aria-pressed={!mine} onClick={() => setMine(false)}>Все съёмки</button>
+          <button aria-pressed={mine} onClick={() => setMine(true)}>Мои</button>
         </div>
+      )}
 
-        {loading ? (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}>
-            <div className="spinner" style={{ width: 26, height: 26 }} />
-          </div>
-        ) : dayShoots.length === 0 ? (
-          <EmptyState
-            title="День свободен"
-            hint="В этот день съёмок не назначено — хорошее место для новой."
-            action={isClient ? undefined : '+ ПОСТАВИТЬ СЪЁМКУ'}
-            onAction={isClient ? undefined : () => setCreating(true)}
-          />
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {dayShoots.map(s => {
-              const confirmed = s.status === 'confirmed' || s.status === 'done'
-              return (
-                <div key={s.id} style={{ display: 'flex', gap: 12 }}>
-                  <span style={{ width: 52, flex: 'none', paddingTop: 16, color: T.text, ...mono(600, 13, '.02em') }}>
-                    {(s.time_start || '').slice(0, 5) || '—'}
-                  </span>
-                  <div style={{ flex: 1, minWidth: 0, position: 'relative', borderLeft: `1px solid var(--g-line-2)`, paddingLeft: 14 }}>
-                    <span style={{
-                      position: 'absolute', left: -4.5, top: 22,
-                      width: 9, height: 9, borderRadius: '50%',
-                      background: s.client?.color || T.accent,
-                    }} />
-                    <button
-                      onClick={() => setSelected(s)}
-                      style={{
-                        width: '100%', textAlign: 'left', border: 'none', color: T.text,
-                        background: T.surface, borderRadius: 16, padding: 14,
-                        display: 'flex', flexDirection: 'column', gap: 9,
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <span style={{ flex: 1, minWidth: 0, font: `600 15px ${SANS}`, color: T.text }}>
-                          {s.client?.name || 'Без клиента'}
-                        </span>
-                        <span style={{
-                          flex: 'none', borderRadius: 7, padding: '4px 8px',
-                          background: confirmed ? T.accent : T.surface2,
-                          color: confirmed ? T.onAccent : T.text2,
-                          ...mono(600, 9.5, '.06em'),
-                        }}>
-                          {s.status === 'done' ? 'СНЯТО' : confirmed ? 'ПОДТВ.' : 'ПЛАН'}
-                        </span>
-                      </div>
-                      {s.location && (
-                        <span style={{ color: T.muted, ...mono(500, 10.5, '.1em') }}>{s.location.toUpperCase()}</span>
-                      )}
-                      {(s.operator?.name || s.smm?.name) && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                          {[s.operator?.name, s.smm?.name].filter(Boolean).map(n => (
-                            <span key={n} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <span style={{
-                                width: 26, height: 26, borderRadius: 9, background: T.avatar,
-                                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                color: T.text2, ...mono(600, 10, '.02em'),
-                              }}>
-                                {initials(n)}
-                              </span>
-                              <span style={{ color: T.muted, ...mono(500, 10, '.1em') }}>{n.toUpperCase()}</span>
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </button>
-                  </div>
-                </div>
-              )
-            })}
+      <section>
+        <div className="nh-head"><h2>{dayName}, {dayMonth(picked)}</h2><span>{list.length > 0 && nShoots(list.length)}</span></div>
+        {week.error && <div className="nh-card nh-note">Не удалось загрузить съёмки. <button className="nh-more" onClick={reload}>Повторить</button></div>}
+        {!ready && <div className="nh-wait" style={{ marginTop: 0 }} role="status" aria-label="Загружаем"><i /></div>}
+        {ready && !week.error && list.length === 0 && (
+          <div className="nh-card nh-free">
+            <strong>{mine ? 'У вас съёмок нет' : 'Съёмок нет'}</strong>
+            {picked < today ? 'В этот день ничего не снимали.' : 'День свободен.'}
+            {canEdit && picked >= today && <div><button onClick={() => setSheet({ type: 'form' })}>Поставить съёмку</button></div>}
           </div>
         )}
-      </div>
-
-      {!isClient && <Fab label="+ СЪЁМКА" onClick={() => setCreating(true)} />}
-
-      <Sheet open={exportOpen} title="Расписание" onClose={() => setExportOpen(false)}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', gap: 6 }}>
-            {[['day', 'ЭТОТ ДЕНЬ'], ['week', 'ВСЯ НЕДЕЛЯ']].map(([id, label]) => (
-              <button
-                key={id}
-                onClick={() => setExportScope(id)}
-                style={{
-                  flex: 1, minHeight: 40, borderRadius: 11, border: 'none',
-                  background: exportScope === id ? T.text : T.surface2,
-                  color: exportScope === id ? T.bg : T.text2,
-                  ...mono(600, 10.5, '.06em'),
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <pre style={{
-            margin: 0, padding: 14, borderRadius: 12, maxHeight: '42dvh', overflow: 'auto',
-            background: T.surface2, border: `1px solid ${T.hair}`, color: T.text,
-            font: `500 12px/1.6 ${MONO}`, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
-          }}>
-            {scheduleText(exportScope)}
-          </pre>
-
-          <button
-            onClick={copySchedule}
-            style={{
-              minHeight: 48, borderRadius: 13, border: 'none',
-              background: T.accent, color: T.onAccent, ...mono(700, 12, '.06em'),
-            }}
-          >
-            СКОПИРОВАТЬ
-          </button>
+        <div className="nh-plan">
+          {list.map(s => (
+            <Shoot key={s.id} s={s} logo={logos[s.client_id]} canEdit={canEdit}
+              left={s === soon ? minutesOf(s.time_start) - minutes : null}
+              // Час на саму съёмку: раньше спрашивать «сняли?» рано.
+              over={s.shoot_date < today || (s.shoot_date === today && s.time_start && minutesOf(s.time_start) + 60 <= minutes)}
+              onOpen={() => setSheet({ type: 'shoot', id: s.id })} onStatus={v => setStatus(s, v)} />
+          ))}
         </div>
-      </Sheet>
+      </section>
 
-      {/* Карточка съёмки: подтверждение, отметка «снято» и удаление —
-          съёмку легко поставить по ошибке, откатить это должно быть можно. */}
-      <Sheet open={!!selected} title="Съёмка" onClose={() => setSelected(null)}>
-        {selected && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div>
-              <div style={{ font: `700 22px ${OSW}`, color: T.text }}>
-                {selected.client?.name || 'Без клиента'}
-              </div>
-              <div style={{ marginTop: 6, color: T.muted, ...mono(500, 10.5, '.1em') }}>
-                {[
-                  `${d.getDate()} ${MONTHS_GEN[d.getMonth()]}`,
-                  (selected.time_start || '').slice(0, 5),
-                  (selected.location || '').toUpperCase(),
-                  selected.operator?.name?.toUpperCase(),
-                  selected.smm?.name?.toUpperCase(),
-                ].filter(Boolean).join(' · ')}
-              </div>
-            </div>
-
-            {!isClient && (
-              <div style={{ display: 'flex', gap: 6 }}>
-                {[['planned', 'ПЛАН'], ['confirmed', 'ПОДТВ.'], ['done', 'СНЯТО']].map(([id, label]) => (
-                  <button
-                    key={id}
-                    onClick={() => changeStatus(selected, id)}
-                    style={{
-                      flex: 1, minHeight: 44, borderRadius: 12, border: 'none',
-                      background: selected.status === id ? T.accent : T.surface2,
-                      color: selected.status === id ? T.onAccent : T.text2,
-                      ...mono(600, 10.5, '.06em'),
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {!isClient && (
-              <button
-                onClick={() => removeShoot(selected)}
-                style={{
-                  minHeight: 48, borderRadius: 13, background: 'none',
-                  border: T.hair, color: T.hot,
-                  ...mono(600, 12, '.08em'),
-                }}
-              >
-                УДАЛИТЬ СЪЁМКУ
+      {need.length > 0 && (
+        <section>
+          <div className="nh-head"><h2>Пора снимать</h2><span>{need.length}</span></div>
+          <RowList items={need} shown={NEED_SHOWN}>
+            {g => (
+              <button key={g.client.id} className="row" onClick={() => setSheet({ type: 'form', clientId: g.client.id })}>
+                <Avatar name={g.client.name} src={logos[g.client.id]} />
+                <span className="txt"><strong>{g.client.name}</strong><span>{g.gap === null ? `Больше ${SHOOT_LOOKBACK_DAYS} дней без съёмки` : `${nDays(g.gap)} без съёмки`}</span></span>
+                <span className="pill">Назначить</span>
               </button>
             )}
-          </div>
-        )}
-      </Sheet>
+          </RowList>
+        </section>
+      )}
 
-      <Sheet open={creating} title="Новая съёмка" onClose={() => setCreating(false)}>
-        <form onSubmit={createShoot} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ color: T.muted, ...mono(500, 10, '.1em') }}>
-            ДЕНЬ: {d.getDate()} {MONTHS_GEN[d.getMonth()]}
-          </div>
-          <Field label="КЛИЕНТ">
-            <select required value={form.client_id} onChange={e => setForm({ ...form, client_id: e.target.value })} style={inputStyle}>
-              <option value="">Выберите клиента</option>
-              {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </Field>
-          <Field label="ОПЕРАТОР">
-            <select value={form.operator_id} onChange={e => setForm({ ...form, operator_id: e.target.value })} style={inputStyle}>
-              <option value="">Не назначен</option>
-              {employees.filter(e => e.role === 'operator').map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-            </select>
-          </Field>
-          <Field label="СММ">
-            <select value={form.smm_id} onChange={e => setForm({ ...form, smm_id: e.target.value })} style={inputStyle}>
-              <option value="">Не назначен</option>
-              {employees.filter(e => e.role === 'smm').map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-            </select>
-          </Field>
-          <Field label="ВРЕМЯ">
-            <input type="time" value={form.time_start} onChange={e => setForm({ ...form, time_start: e.target.value })} style={inputStyle} />
-          </Field>
-          <Field label="МЕСТО">
-            <input value={form.location} onChange={e => setForm({ ...form, location: e.target.value })} placeholder="Студия, объект…" style={inputStyle} />
-          </Field>
-          <button
-            type="submit"
-            disabled={saving}
-            style={{
-              marginTop: 4, minHeight: 48, borderRadius: 13, border: 'none',
-              background: T.accent, color: T.onAccent, opacity: saving ? .6 : 1,
-              ...mono(700, 12, '.06em'),
-            }}
-          >
-            {saving ? 'СОХРАНЯЕМ…' : 'ПОСТАВИТЬ СЪЁМКУ'}
-          </button>
-        </form>
-      </Sheet>
-
-      <Toast text={toast} />
+      {open && <ShootSheet s={open} canEdit={canEdit} onClose={close} onStatus={v => setStatus(open, v)} onEdit={() => setSheet({ type: 'form', shoot: open })} onRemove={() => remove(open)} />}
+      {sheet?.type === 'form' && canEdit && <ShootForm shoot={sheet.shoot} clientId={sheet.clientId} day={picked < today ? today : picked} base={base} onClose={close} onSave={save} />}
+      {sheet?.type === 'text' && <Schedule day={picked} days={days} rows={all} onClose={close} flash={flash} />}
+      <Note text={note} />
     </div>
   )
 }
 
-const inputStyle = {
-  width: '100%', minHeight: 44, padding: '11px 13px', borderRadius: 12,
-  background: T.surface2, border: `1px solid ${T.soft}`, color: T.text,
-  font: `500 14px ${SANS}`, outline: 'none',
-}
+/* ─────────────────────────────── Карточка ───────────────────────────── */
 
-function WeekArrow({ label, onClick }) {
+function Shoot({ s, logo, canEdit, left, over, onOpen, onStatus }) {
+  const done = s.status === 'done'
+  const next = !canEdit || done ? null : over ? ['done', 'Сняли'] : s.status === 'planned' ? ['confirmed', 'Подтвердить'] : null
   return (
-    <button
-      onClick={onClick}
-      aria-label={label === '‹' ? 'Предыдущая неделя' : 'Следующая неделя'}
-      style={{
-        width: 44, height: 36, flex: 'none', borderRadius: 11,
-        background: T.surface2, border: `1px solid ${T.hair}`, color: T.text,
-        font: `600 16px ${OSW}`,
-      }}
-    >
-      {label}
-    </button>
+    <div className={`nh-card${done ? ' past' : ''}`}>
+      <button className="open" onClick={onOpen}>
+        <span className="when">
+          <b>{hm(s.time_start) || 'Без времени'}</b>
+          {left !== null && <span className="soon">через {span(left)}</span>}
+        </span>
+        <span className="who">
+          <Avatar name={s.client?.name} src={logo} />
+          <span className="txt"><strong>{s.client?.name || 'Без клиента'}</strong>{s.location && <span><MapPin size={13} strokeWidth={1.6} />{s.location}</span>}</span>
+        </span>
+      </button>
+      <div className="foot">
+        <p>
+          {s.operator?.name ? <span>Снимает {s.operator.name}</span> : <span className="miss">Оператор не назначен</span>}
+          {s.smm?.name && <span>СММ {s.smm.name}</span>}
+        </p>
+        {next ? <button className="do" onClick={() => onStatus(next[0])}>{next[1]}</button>
+          : <span className="st">{s.status !== 'planned' && <Check size={15} strokeWidth={2} />}{STATUS[s.status] || STATUS.planned}</span>}
+      </div>
+    </div>
   )
 }
 
-function Field({ label, children }) {
+/* ─────────────────────────────── Шторки ─────────────────────────────── */
+
+function ShootSheet({ s, canEdit, onClose, onStatus, onEdit, onRemove }) {
+  // Удаление в два нажатия: рядом с «Изменить» легко промахнуться.
+  const [sure, setSure] = useState(false)
+  const line = (name, value) => value && <div className="nh-line"><span>{name}</span><b>{value}</b></div>
   return (
-    <label style={{ display: 'block' }}>
-      <span style={{ display: 'block', marginBottom: 6, color: T.muted, ...mono(500, 9.5, '.12em') }}>{label}</span>
-      {children}
-    </label>
+    <HomeSheet title={s.client?.name || 'Без клиента'} onClose={onClose}>
+      {canEdit && (
+        <div className="nh-seg">
+          {Object.entries(STATUS).map(([key, name]) => <button key={key} aria-pressed={(s.status || 'planned') === key} onClick={() => { if (s.status !== key) onStatus(key) }}>{name}</button>)}
+        </div>
+      )}
+      {line('Когда', `${DOW_FULL[dowOf(s.shoot_date)]}, ${dayMonth(s.shoot_date)}${s.time_start ? `, ${hm(s.time_start)}` : ''}`)}
+      {line('Снимает', s.operator?.name || 'Не назначен')}
+      {line('СММ', s.smm?.name)}
+      {line('Место', s.location)}
+      {!canEdit && line('Статус', STATUS[s.status])}
+      {canEdit && (
+        <>
+          <button className="nh-cta" onClick={onEdit}>Изменить</button>
+          <button className="nh-kill" onClick={() => (sure ? onRemove() : setSure(true))}>{sure ? 'Точно удалить съёмку?' : 'Удалить'}</button>
+        </>
+      )}
+    </HomeSheet>
+  )
+}
+
+function ShootForm({ shoot, clientId, day, base, onClose, onSave }) {
+  const team = id => { const c = base.clients.find(x => x.id === id); return { operator_id: c?.operator_id || '', smm_id: c?.smm_id || '' } }
+  const [form, setForm] = useState(() => (shoot
+    ? { client_id: shoot.client_id || '', shoot_date: shoot.shoot_date, time_start: hm(shoot.time_start), operator_id: shoot.operator_id || '', smm_id: shoot.smm_id || '', location: shoot.location || '' }
+    : { client_id: clientId || '', shoot_date: day, time_start: '', location: '', ...team(clientId) }))
+  const [touched, setTouched] = useState(Boolean(shoot))
+  const [state, setState] = useState({ busy: false, error: null })
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+  // Выбрали клиента — подставляем его людей, пока их не меняли руками.
+  const setClient = id => setForm(f => ({ ...f, client_id: id, ...(touched ? {} : team(id)) }))
+  const setPerson = (k, v) => { setTouched(true); set(k, v) }
+
+  async function submit(e) {
+    e.preventDefault()
+    setState({ busy: true, error: null })
+    const error = await onSave(shoot, form)
+    if (error) setState({ busy: false, error })
+  }
+
+  const operators = base.employees.filter(p => p.role === 'operator')
+  const smms = base.employees.filter(p => p.role === 'smm')
+  const options = list => list.map(p => <option key={p.id} value={p.id}>{p.name}</option>)
+  // Уже назначенный человек мог сменить роль, архивный клиент не попадает в список.
+  const lost = id => id && ![...operators, ...smms].some(p => p.id === id) && <option value={id}>{base.employees.find(p => p.id === id)?.name || 'Сотрудник'}</option>
+  return (
+    <HomeSheet title={shoot ? 'Изменить съёмку' : 'Новая съёмка'} onClose={onClose}>
+      <form className="nh-form" onSubmit={submit}>
+        <label>Клиент
+          <select required value={form.client_id} onChange={e => setClient(e.target.value)}>
+            <option value="">Выберите клиента</option>
+            {shoot?.client_id && !base.clients.some(c => c.id === shoot.client_id) && <option value={shoot.client_id}>{shoot.client?.name || 'Клиент в архиве'}</option>}
+            {base.clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+        <label className="half">День<input type="date" required value={form.shoot_date} onChange={e => set('shoot_date', e.target.value)} /></label>
+        <label className="half">Время<input type="time" value={form.time_start} onChange={e => set('time_start', e.target.value)} /></label>
+        {/* Снимают и операторы, и СММ, как на компьютере. */}
+        <label className="half">Снимает
+          <select value={form.operator_id} onChange={e => setPerson('operator_id', e.target.value)}>
+            <option value="">Не назначен</option>{lost(form.operator_id)}
+            <optgroup label="Операторы">{options(operators)}</optgroup><optgroup label="СММ">{options(smms)}</optgroup>
+          </select>
+        </label>
+        <label className="half">СММ
+          <select value={form.smm_id} onChange={e => setPerson('smm_id', e.target.value)}>
+            <option value="">Не назначен</option>{lost(form.smm_id)}{options(smms)}
+          </select>
+        </label>
+        <label>Место<input value={form.location} onChange={e => set('location', e.target.value)} placeholder="Студия, адрес" /></label>
+        {state.error && <p className="nh-lead" style={{ gridColumn: '1 / -1', margin: 0, color: 'var(--h-bad)' }}>Не удалось сохранить: {state.error}</p>}
+        <button type="submit" className="nh-cta" disabled={state.busy}>{state.busy ? 'Сохраняем' : shoot ? 'Сохранить' : 'Поставить съёмку'}</button>
+      </form>
+    </HomeSheet>
+  )
+}
+
+// Расписание для чата, обычным текстом. Берём все съёмки, без отбора «Мои».
+function scheduleText(isoList, rows) {
+  const blocks = isoList.map(iso => {
+    const list = rows.filter(s => s.shoot_date === iso).sort(byTime)
+    if (!list.length) return null
+    return [`${dayMonth(iso)}, ${DOW_FULL[dowOf(iso)].toLowerCase()}`, ...list.map(s => [
+      `${hm(s.time_start) || 'Без времени'} ${s.client?.name || 'Без клиента'}`,
+      `Оператор: ${s.operator?.name || 'не назначен'}`,
+      s.smm?.name && `СММ: ${s.smm.name}`,
+      s.location && `Место: ${s.location}`,
+    ].filter(Boolean).join('\n'))].join('\n\n')
+  }).filter(Boolean)
+  return blocks.join('\n\n———\n\n') || (isoList.length > 1 ? 'На этой неделе съёмок нет' : `${dayMonth(isoList[0])}: съёмок нет`)
+}
+
+function Schedule({ day, days, rows, onClose, flash }) {
+  const [week, setWeek] = useState(false)
+  const text = scheduleText(week ? days : [day], rows)
+  const copy = () => {
+    if (!navigator.clipboard) { flash('Не удалось скопировать'); return }
+    navigator.clipboard.writeText(text).then(() => flash('Скопировано'), () => flash('Не удалось скопировать'))
+  }
+  // Отмена в системном окне — не ошибка.
+  const send = () => navigator.share({ text }).catch(e => { if (e.name !== 'AbortError') copy() })
+  return (
+    <HomeSheet title="Расписание" onClose={onClose}>
+      <div className="nh-seg">
+        <button aria-pressed={!week} onClick={() => setWeek(false)}>{dayMonth(day)}</button>
+        <button aria-pressed={week} onClick={() => setWeek(true)}>Вся неделя</button>
+      </div>
+      <pre className="nh-text">{text}</pre>
+      {navigator.share
+        ? <><button className="nh-cta" onClick={send}>Отправить</button><button className="close" onClick={copy}>Скопировать</button></>
+        : <button className="nh-cta" onClick={copy}>Скопировать</button>}
+    </HomeSheet>
   )
 }
