@@ -11,7 +11,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, Plus, Share, Check } from 'lucide-react'
+import { Plus, Share, Check } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useProfile } from '../lib/useProfile'
 import { logAction } from '../lib/auditLog'
@@ -21,18 +21,20 @@ import { shootGaps, addDaysIso, dowOf, SHOOT_LOOKBACK_DAYS } from '../lib/staffK
 import { today as todayIso } from '../lib/tz'
 import InstallHint from './InstallHint'
 import HomeSheet from './HomeSheet'
+import ShootForm from './ShootForm'
+import Week, { mondayOf } from './Week'
 import { useMinutes } from './homeData'
 import { useTopColor, Avatar, RowList, Note } from './Screen'
 import { useToast } from './ui'
-import { MONTHS, DOW, DOW_FULL, nShoots, nDays, hm, dayOf, dayMonth, span, plural, crew } from './words'
+import { MONTHS, DOW_FULL, nShoots, nDays, hm, dayOf, dayMonth, span, plural, crew } from './words'
 import './home.css'
 
 const STATUS = { planned: 'План', confirmed: 'Подтверждена', done: 'Снята' }
 const NEED_SHOWN = 4
 const minutesOf = t => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : null)
-// Понедельник недели, в которую попадает день.
-const mondayOf = iso => addDaysIso(iso, -((dowOf(iso) + 6) % 7))
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !Number.isNaN(Date.parse(s))
+// «28 дек»: полные названия двух месяцев на узком экране не помещаются.
+const short = iso => dayMonth(iso).replace(/(\S+ \S{3}).*/, '$1')
 const crewOf = s => crew(s.operator?.name, s.smm?.name)
 const byTime = (a, b) => (a.time_start || '99').localeCompare(b.time_start || '99')
 
@@ -87,7 +89,7 @@ export default function MobileShoots() {
     const [c, e, s] = await Promise.all([
       supabase.from('clients').select('id, name, package, smm_id, operator_id, instagram_account_id').eq('is_active', true).order('number'),
       supabase.from('employees').select('id, name, role').order('name'),
-      supabase.from('shoots').select('client_id, shoot_date, status')
+      supabase.from('shoots').select('id, client_id, shoot_date, time_start, location, operator_id, smm_id, status')
         .gte('shoot_date', addDaysIso(now, -SHOOT_LOOKBACK_DAYS)).lte('shoot_date', addDaysIso(now, 30)).neq('status', 'cancelled'),
     ])
     // Без съёмок «пора снимать» показало бы всех подряд: лучше промолчать.
@@ -117,8 +119,9 @@ export default function MobileShoots() {
     return shootGaps({ clients, shoots: base.near, today }).filter(g => g.needs)
   }, [base, isAdmin, emp, today])
 
-  // Логотипы: чаще всего уже пришли с главной, недостающие догружаем.
-  const faces = canEdit ? need.filter(g => g.client.instagram_account_id).map(g => g.client.id).sort().join() : ''
+  // Логотипы: чаще всего уже пришли с главной, недостающие догружаем. Все сразу
+  // нужны только форме, где выбирают клиента.
+  const faces = canEdit ? (sheet?.type === 'form' ? base.clients : need.map(g => g.client)).filter(c => c.instagram_account_id).map(c => c.id).sort().join() : ''
   useEffect(() => {
     if (!faces) return
     let alive = true
@@ -160,7 +163,7 @@ export default function MobileShoots() {
 
   const thisWeek = from === mondayOf(today)
   const weekName = thisWeek ? 'Эта неделя'
-    : from.slice(5, 7) === days[6].slice(5, 7) ? `${dayOf(from)}–${dayMonth(days[6])}` : `${dayMonth(from)} – ${dayMonth(days[6])}`
+    : from.slice(5, 7) === days[6].slice(5, 7) ? `${dayOf(from)}–${dayMonth(days[6])}` : `${short(from)} – ${short(days[6])}`
   const dayName = picked === today ? 'Сегодня' : picked === addDaysIso(today, 1) ? 'Завтра' : DOW_FULL[dowOf(picked)]
   // Ближайшая из сегодняшних: у неё обратный отсчёт.
   const soon = picked === today ? list.find(s => s.status !== 'done' && minutesOf(s.time_start) > minutes) : null
@@ -190,23 +193,8 @@ export default function MobileShoots() {
       <InstallHint />
 
       <section className="nh-card nh-cal" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-        <div className="go">
-          <button aria-label="Предыдущая неделя" onClick={() => pick(addDaysIso(picked, -7))}><ChevronLeft size={20} strokeWidth={1.8} /></button>
-          <button className="mid" onClick={() => pick(today)} disabled={picked === today}>{weekName}{!thisWeek && <small>к сегодня</small>}</button>
-          <button aria-label="Следующая неделя" onClick={() => pick(addDaysIso(picked, 7))}><ChevronRight size={20} strokeWidth={1.8} /></button>
-        </div>
-        <div className="days">
-          {days.map(iso => {
-            const n = rows.filter(s => s.shoot_date === iso).length
-            return (
-              <button key={iso} className={iso === today ? 'now' : ''} aria-pressed={iso === picked}
-                aria-label={`${DOW_FULL[dowOf(iso)]}, ${dayMonth(iso)}, ${n ? nShoots(n) : 'съёмок нет'}`} onClick={() => pick(iso)}>
-                {DOW[dowOf(iso)]}<b>{dayOf(iso)}</b>
-                {n > 0 && <i>{n}</i>}
-              </button>
-            )
-          })}
-        </div>
+        <Week picked={picked} today={today} onPick={pick} countOf={iso => rows.filter(s => s.shoot_date === iso).length}
+          title={<>{weekName}{!thisWeek && <small>к сегодня</small>}</>} onTitle={() => pick(today)} />
       </section>
 
       {canEdit && !isAdmin && emp && (
@@ -250,7 +238,7 @@ export default function MobileShoots() {
       )}
 
       {open && <ShootSheet s={open} canEdit={canEdit} onClose={close} onStatus={v => setStatus(open, v)} onEdit={() => setSheet({ type: 'form', shoot: open })} onRemove={() => remove(open)} />}
-      {sheet?.type === 'form' && canEdit && <ShootForm shoot={sheet.shoot} clientId={sheet.clientId} day={picked < today ? today : picked} base={base} onClose={close} onSave={save} />}
+      {sheet?.type === 'form' && canEdit && <ShootForm shoot={sheet.shoot} clientId={sheet.clientId} day={picked < today ? today : picked} base={base} emp={isAdmin ? null : emp} logos={logos} onClose={close} onSave={save} />}
       {sheet?.type === 'text' && <Schedule day={picked} days={days} rows={all} onClose={close} flash={flash} />}
       <Note text={note} />
     </div>
@@ -302,62 +290,6 @@ function ShootSheet({ s, canEdit, onClose, onStatus, onEdit, onRemove }) {
           <button className="nh-kill" onClick={() => (sure ? onRemove() : setSure(true))}>{sure ? 'Точно удалить съёмку?' : 'Удалить'}</button>
         </>
       )}
-    </HomeSheet>
-  )
-}
-
-function ShootForm({ shoot, clientId, day, base, onClose, onSave }) {
-  const team = id => { const c = base.clients.find(x => x.id === id); return { operator_id: c?.operator_id || '', smm_id: c?.smm_id || '' } }
-  const [form, setForm] = useState(() => (shoot
-    ? { client_id: shoot.client_id || '', shoot_date: shoot.shoot_date, time_start: hm(shoot.time_start), operator_id: shoot.operator_id || '', smm_id: shoot.smm_id || '', location: shoot.location || '' }
-    : { client_id: clientId || '', shoot_date: day, time_start: '', location: '', ...team(clientId) }))
-  const [touched, setTouched] = useState(Boolean(shoot))
-  const [state, setState] = useState({ busy: false, error: null })
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
-  // Выбрали клиента — подставляем его людей, пока их не меняли руками.
-  const setClient = id => setForm(f => ({ ...f, client_id: id, ...(touched ? {} : team(id)) }))
-  const setPerson = (k, v) => { setTouched(true); set(k, v) }
-
-  async function submit(e) {
-    e.preventDefault()
-    setState({ busy: true, error: null })
-    const error = await onSave(shoot, form)
-    if (error) setState({ busy: false, error })
-  }
-
-  const operators = base.employees.filter(p => p.role === 'operator')
-  const smms = base.employees.filter(p => p.role === 'smm')
-  const options = list => list.map(p => <option key={p.id} value={p.id}>{p.name}</option>)
-  // Уже назначенный человек мог сменить роль, архивный клиент не попадает в список.
-  const lost = id => id && ![...operators, ...smms].some(p => p.id === id) && <option value={id}>{base.employees.find(p => p.id === id)?.name || 'Сотрудник'}</option>
-  return (
-    <HomeSheet title={shoot ? 'Изменить съёмку' : 'Новая съёмка'} onClose={onClose}>
-      <form className="nh-form" onSubmit={submit}>
-        <label>Клиент
-          <select required value={form.client_id} onChange={e => setClient(e.target.value)}>
-            <option value="">Выберите клиента</option>
-            {shoot?.client_id && !base.clients.some(c => c.id === shoot.client_id) && <option value={shoot.client_id}>{shoot.client?.name || 'Клиент в архиве'}</option>}
-            {base.clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
-        <label className="half">День<input type="date" required value={form.shoot_date} onChange={e => set('shoot_date', e.target.value)} /></label>
-        <label className="half">Время<input type="time" value={form.time_start} onChange={e => set('time_start', e.target.value)} /></label>
-        <label className="half">СММ
-          <select value={form.smm_id} onChange={e => setPerson('smm_id', e.target.value)}>
-            <option value="">Не назначен</option>{lost(form.smm_id)}{options(smms)}
-          </select>
-        </label>
-        {/* Пусто при выбранном СММ — не ошибка: снимает СММ. В списке и СММ, как на компьютере. */}
-        <label className="half">Оператор
-          <select value={form.operator_id} onChange={e => setPerson('operator_id', e.target.value)}>
-            <option value="">{form.smm_id ? 'Снимает СММ' : 'Не назначен'}</option>{lost(form.operator_id)}
-            <optgroup label="Операторы">{options(operators)}</optgroup><optgroup label="СММ">{options(smms)}</optgroup>
-          </select>
-        </label>
-        <label>Место<input value={form.location} onChange={e => set('location', e.target.value)} placeholder="Студия, адрес" /></label>
-        {state.error && <p className="nh-lead" style={{ gridColumn: '1 / -1', margin: 0, color: 'var(--h-bad)' }}>Не удалось сохранить: {state.error}</p>}
-        <button type="submit" className="nh-cta" disabled={state.busy}>{state.busy ? 'Сохраняем' : shoot ? 'Сохранить' : 'Поставить съёмку'}</button>
-      </form>
     </HomeSheet>
   )
 }
