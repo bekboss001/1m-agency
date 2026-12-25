@@ -15,7 +15,7 @@ import { daysBetween } from '../lib/staffKpi'
 import { today as todayIso } from '../lib/tz'
 import ClientForm from './ClientForm'
 import ClientPicker from './ClientPicker'
-import { useTopColor, Avatar, Note } from './Screen'
+import { Avatar, Note } from './Screen'
 import { useToast } from './ui'
 import { nClients, nDays, dayMonth, cap } from './words'
 import './home.css'
@@ -34,7 +34,6 @@ function news(c, today) {
 }
 
 export default function MobileClients() {
-  useTopColor()
   const navigate = useNavigate()
   const { profile } = useProfile()
   const [note, flash] = useToast()

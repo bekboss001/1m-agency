@@ -13,7 +13,7 @@ import { ChevronDown, ChevronLeft, RefreshCw, Copy } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { SYNC_ISSUE as ISSUE } from '../lib/syncIssues'
 import { fetchSyncPreview, runSync, fetchAvatars, knownAvatars } from '../lib/instagram'
-import { useTopColor, goBack, Avatar, Note as Toast } from './Screen'
+import { goBack, Avatar, Note as Toast } from './Screen'
 import { useToast } from './ui'
 import './home.css'
 
@@ -60,7 +60,6 @@ function warnings(report) {
 }
 
 export default function SyncCheck() {
-  useTopColor()
   const navigate = useNavigate()
   const [toast, flash] = useToast()
   const [clients, setClients] = useState([])

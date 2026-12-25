@@ -18,7 +18,7 @@ import InstallHint from './InstallHint'
 import HomeSheet from './HomeSheet'
 import { useHomeData, useMinutes } from './homeData'
 import HomeThemes from './HomeThemes'
-import { useTopColor, Avatar, Img, Num, RowList } from './Screen'
+import { Avatar, Img, Num, RowList } from './Screen'
 import { DOW, DOW_FULL, DOW_ACC, nPosts, nShoots, hm, dayOf, dayMonth, span, crew } from './words'
 import './home.css'
 
@@ -38,7 +38,6 @@ export default function MobileHome() {
   const [sheet, setSheet] = useState(null) // id клиента, 'week' или 'themes'
   const close = useCallback(() => setSheet(null), [])
 
-  useTopColor()
 
   const today = d?.today || todayIso()
   const first = (profile?.full_name || '').trim().split(/\s+/)[0]

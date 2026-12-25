@@ -11,14 +11,13 @@ import { supabase } from '../lib/supabase'
 import { logAction } from '../lib/auditLog'
 import BotSettings from './BotSettings'
 import HomeSheet from './HomeSheet'
-import { useTopColor, Avatar, Note } from './Screen'
+import { Avatar, Note } from './Screen'
 import { useToast } from './ui'
 import './home.css'
 
 const ROLE = { admin: 'Владелец', smm: 'СММ', operator: 'Оператор', client: 'Клиент', pending: 'Ожидает' }
 
 export default function MobileSettings() {
-  useTopColor()
   const navigate = useNavigate()
   const [note, flash] = useToast()
   const [tab, setTab] = useState(null) // null — ещё не выбрали: заявки, если они есть

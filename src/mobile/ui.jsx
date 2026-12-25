@@ -1,56 +1,7 @@
-// Примитивы мобильного редизайна.
-//
-// Экраны собраны на inline-стилях, а CSS-переменные в них работают — поэтому
-// вся тема держится на подмене значений здесь: ни один из одиннадцати экранов
-// не пришлось править, чтобы он поехал в светлую тему.
-//
-// Единственное, чего так нельзя, — считать значение для вычислений вроде
-// «цвет статуса + альфа 55». Такие места переведены на готовые токены линий.
+// Общее для экранов телефона: короткое сообщение и вывод шторок поверх страницы.
 
 import { useState, useRef, useCallback, useEffect } from "react"
 import { createPortal } from "react-dom"
-
-export const T = {
-  bg: "var(--g-bg)",
-
-  surface: "var(--g-glass-2)",   // карточка без стекла
-  surface2: "var(--g-glass-3)",  // вложенная строка, поле ввода
-  chip: "var(--g-chip)",
-  avatar: "var(--g-chip)",
-
-  glass: "var(--g-glass)",       // фон стеклянной панели
-  line: "var(--g-line)",         // блик по краю стеклянной панели
-  hair: "var(--g-line-2)",
-  soft: "var(--g-edge)",         // рамка кнопки и поля: блик здесь не виден
-
-  text: "var(--g-ink)",
-  text2: "var(--g-ink-2)",
-  muted: "var(--g-ink-3)",
-  faint: "var(--g-ink-4)",
-
-  accent: "var(--g-accent)",           // заливка кнопок — лимон в обеих темах
-  accentText: "var(--g-accent-text)",  // акцент КАК ТЕКСТ: на светлом лимон нечитаем
-  accentDim: "var(--g-accent-dim)",
-  onAccent: "var(--g-accent-ink)",
-
-  hot: "var(--g-alert)",          // alert как текст
-  hotDot: "var(--g-alert-dot)",   // alert как точка или полоса
-  warn: "var(--g-warn)",
-  warnDot: "var(--g-warn-dot)",
-
-  track: "var(--g-track)",
-  shadow: "var(--g-shadow)",
-  shadowS: "var(--g-shadow-s)",
-}
-
-// Классы стекла — в styles/glass.css. Здесь только имена, чтобы экраны не
-// знали про CSS-файл. Стекло вешаем на карточки-листья: backdrop-filter
-// делает элемент containing block для position: fixed внутри него.
-export const GLASS = "g-glass"
-export const GLASS_SM = "g-glass-sm"
-
-// Шрифт один на всё приложение, задан в index.css
-export const FONT = 'var(--font)'
 
 /* ---------------------------------------------------------------- Тост */
 

@@ -6,8 +6,8 @@
  * Оформлений три: светлая — персик и чёрные кнопки, тёмная — медь и белые кнопки,
  * бургунди — вино и слоновая кость. Выбор лежит в html[data-skin] (HomeThemes.jsx,
  * lib/ThemeContext.jsx), здесь только токены --h-*. Волн, свечения по краям и
- * градиентов на тексте нет намеренно. Стиль один на все экраны телефона, на прежнем
- * стекле остался только кабинет клиента.
+ * градиентов на тексте нет намеренно. Стиль один на все экраны телефона, на вход
+ * и кабинет клиента.
  * Шрифт один на всё приложение: --font в index.css. */
 
 :root[data-skin] {
@@ -439,7 +439,7 @@
 .st.review { font-weight: 500; color: var(--h-acc); }
 .nh-post em, .txt em { font-style: normal; }
 .nh-post em { color: var(--h-mut); }
-.txt.two strong, .nh-post .txt strong { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+.txt.two strong, .nh-post .txt strong { text-wrap: pretty; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
 .txt.two > span { white-space: normal; line-height: 1.35; }
 .nh-post .nh-ava svg, .nh-list .row > .nh-ava svg, .nh-chosen .nh-ava svg { color: var(--h-ink); }
 .nh .nh-month header .back { width: auto; padding: 0 6px; font-size: 13px; color: var(--h-acc); }
@@ -583,3 +583,64 @@ textarea.nh-in { display: block; height: auto; min-height: 108px; padding: 13px 
   .nh-bar .tab { width: 48px; }
   .nh-bar .tab.on { padding: 0 15px 0 13px; }
 }
+
+/* ── Логотип и загрузка ──
+ * Форма логотипа — маска, цвет — слой под ней: бледный целиком, яркий поднимается
+ * снизу, стоит и уходит вверх. Движется только слой, поэтому телефон не греется.
+ * Те же классы рисует index.html до запуска приложения. */
+.nh-logo {
+  position: relative; display: block; width: 80px; aspect-ratio: 419 / 625; overflow: hidden; background: var(--h-ink);
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 419 625'%3E%3Cpath d='M0 15 43 0h73v625H28L30 75 1 85zM140 0h115l22 447h5L304 0h115v625h-79l13-437h-5l-36 437h-65L209 187h-5l15 438h-79z'/%3E%3C/svg%3E");
+  -webkit-mask: var(--mark) center / contain no-repeat; mask: var(--mark) center / contain no-repeat;
+}
+.nh-logo.run { background: color-mix(in srgb, var(--h-ink) 17%, transparent); }
+.nh-logo.run::after { content: ''; position: absolute; inset: 0; background: var(--h-ink); animation: nh-fill 2s cubic-bezier(.6,0,.3,1) var(--at, 0s) infinite; }
+@keyframes nh-fill { 0% { transform: translateY(101%); opacity: 1; } 62%, 80% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
+.nh-load { min-height: 60vh; display: grid; place-items: center; animation: nh-in .3s ease .2s backwards; }
+.nh-load .nh-logo { width: 54px; }
+.nh-load.full { position: fixed; inset: 0; z-index: 10; min-height: 0; animation: none; background: var(--h-bg) var(--h-pic) 50% 0 / cover; }
+.nh-load.full .nh-logo { width: 80px; }
+:root[data-skin] { --h-pic: url(./bg-dark.webp); }
+:root[data-skin="burgundy"] { --h-pic: url(./bg-burgundy.webp); }
+:root[data-skin="light"] { --h-pic: url(./bg-light.webp); }
+/* На компьютере приложение чёрное в любой теме, загрузка тоже. */
+@media (min-width: 769px) {
+  .nh-load { --h-ink: #fff; }
+  .nh-load.full { background: #070707; }
+  .nh-desk .nh-load { --h-ink: inherit; }
+}
+
+/* ── Вход, приглашение, заявка ── */
+.nh.nh-welcome { max-width: 452px; margin: 0 auto; padding-bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; z-index: 1; }
+.nh-welcome .mark { flex: 1; min-height: 190px; display: grid; place-items: center; }
+.nh-welcome .mark .nh-logo { width: 96px; }
+.nh.nh-welcome section { margin: 0; padding: 20px 18px 10px; }
+.nh-welcome h1 { margin: 0; font-size: 23px; line-height: 1.25; font-weight: 600; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.nh-welcome section > p { margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: var(--h-mut); overflow-wrap: anywhere; }
+.nh-welcome p b { font-weight: 500; color: var(--h-ink); }
+.nh-field { position: relative; display: block; margin-top: 14px; }
+.nh-field > span { display: block; margin-bottom: 7px; font-size: 13px; color: var(--h-mut); }
+.nh .nh-field button { position: absolute; right: 3px; bottom: 3px; width: 44px; height: 44px; display: grid; place-items: center; color: var(--h-mut); }
+.nh-field:has(button) .nh-in { padding-right: 50px; }
+.nh-field .nh-in:-webkit-autofill { -webkit-text-fill-color: var(--h-ink); transition: background-color 9999s; }
+.nh-welcome .say { margin: 14px 0 0; font-size: 14px; line-height: 1.45; }
+.nh-welcome section > .say.bad, .nh-welcome .say.bad { color: var(--h-bad); }
+.nh-welcome .nh-seg { margin-top: 16px; }
+.nh .turn { width: 100%; min-height: 52px; margin-top: 4px; text-align: center; font-size: 14px; color: var(--h-mut); }
+.turn b { font-weight: 500; color: var(--h-ink); }
+.nh-welcome section > .nh-cta:last-child { margin-bottom: 10px; }
+@media (min-width: 769px) { .nh.nh-welcome { justify-content: center; } .nh-welcome .mark { flex: none; min-height: 0; padding-bottom: 44px; } }
+
+/* ── Кабинет клиента ── */
+.nh.nh-cabinet { max-width: 672px; margin-left: auto; margin-right: auto; }
+.nh-cabinet .nh-top h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nh-day dl { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--h-line); display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; font-size: 14px; }
+.nh-day dt { color: var(--h-mut); }
+.nh-day dd { margin: 0; font-weight: 500; text-align: right; }
+.nh .nh-day p + p { margin-top: 4px; }
+.nh-list .day { flex: none; width: 48px; text-align: center; }
+.nh-list .day b { display: block; font-size: 19px; line-height: 1.15; font-weight: 600; letter-spacing: -.03em; }
+.nh-list .day small { display: block; margin-top: 1px; font-size: 11.5px; letter-spacing: -.02em; color: var(--h-mut); }
+.nh-list .day.now :is(b, small) { color: var(--h-acc); }
+@media (min-width: 769px) { .nh.nh-cabinet { padding-top: 28px; } }
+@media (prefers-reduced-motion: reduce) { .nh-logo.run::after { animation: nh-pulse 2s ease-in-out infinite; } }

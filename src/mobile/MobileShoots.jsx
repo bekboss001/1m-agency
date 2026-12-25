@@ -26,7 +26,7 @@ import HomeSheet from './HomeSheet'
 import ShootForm from './ShootForm'
 import Week, { mondayOf } from './Week'
 import { useMinutes } from './homeData'
-import { useTopColor, Avatar, RowList, Note } from './Screen'
+import { Avatar, RowList, Note } from './Screen'
 import { useToast } from './ui'
 import { MONTHS, DOW_FULL, nShoots, nDays, hm, dayOf, dayMonth, span, plural, crew } from './words'
 import './home.css'
@@ -41,7 +41,6 @@ const crewOf = s => crew(s.operator?.name, s.smm?.name)
 const byTime = (a, b) => (a.time_start || '99').localeCompare(b.time_start || '99')
 
 export default function MobileShoots() {
-  useTopColor()
   const { profile } = useProfile()
   const [params, setParams] = useSearchParams()
   const [note, flash] = useToast()

@@ -22,7 +22,7 @@ import InstallHint from './InstallHint'
 import HomeSheet from './HomeSheet'
 import ClientPicker from './ClientPicker'
 import Outgoing from './Outgoing'
-import { useTopColor, Avatar, RowList, Note } from './Screen'
+import { Avatar, RowList, Note } from './Screen'
 import { useToast } from './ui'
 import { dayMonth } from './words'
 import './home.css'
@@ -88,7 +88,6 @@ const mainGoal = goals => goals.reduce((a, b) => (b.m.spend > a.m.spend ? b : a)
 /* ─────────────────────────────── Экран ──────────────────────────────── */
 
 export default function MobileTarget() {
-  useTopColor()
   const [note, flash] = useToast()
   const [clients, setClients] = useState(null) // null — ещё не знаем, у кого есть кабинет
   const [failed, setFailed] = useState(false)

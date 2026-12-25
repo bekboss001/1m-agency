@@ -20,13 +20,12 @@ import { canSee } from '../lib/packages'
 import HomeSheet from './HomeSheet'
 import ScriptBrief from './ScriptBrief'
 import ScriptView from './ScriptView'
-import { useTopColor, Avatar, Note } from './Screen'
+import { Avatar, Note } from './Screen'
 import { useToast } from './ui'
 import { dayMonth, cap } from './words'
 import './home.css'
 
 export default function MobileScript() {
-  useTopColor()
   const { profile } = useProfile()
   const [toast, flash] = useToast()
 

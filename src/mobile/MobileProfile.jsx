@@ -30,7 +30,7 @@ import HomeThemes, { SKINS } from './HomeThemes'
 import ClientPicker from './ClientPicker'
 import Notifications from './Notifications'
 import Outgoing from './Outgoing'
-import { useTopColor, Avatar, Num, RowList, Note } from './Screen'
+import { Avatar, Num, RowList, Note } from './Screen'
 import { useToast } from './ui'
 import { MONTHS, DOW_ACC, plural, nPosts, nDays, hm, dayMonth } from './words'
 import './home.css'
@@ -55,7 +55,6 @@ function shootNote(g, ahead) {
 }
 
 export default function MobileProfile() {
-  useTopColor()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const { profile, can } = useProfile()

@@ -25,7 +25,7 @@ import ClientPicker from './ClientPicker'
 import PostForm from './PostForm'
 import PostRow from './PostRow'
 import PostSheet, { saveStatus } from './PostSheet'
-import { useTopColor, Avatar, RowList, Note } from './Screen'
+import { Avatar, RowList, Note } from './Screen'
 import { useToast } from './ui'
 import { MONTHS, DOW, DOW_FULL, FLOW, STATUS, nPosts, nClients, dayOf, dayMonth, dayMon, hm } from './words'
 import './home.css'
@@ -39,7 +39,6 @@ const periodName = w => (w.anchor === 1
   : `${dayMon(w.startsOn)} – ${dayMon(lastDayOf(w))}`)
 
 export default function MobileContent() {
-  useTopColor()
   const navigate = useNavigate()
   const { profile } = useProfile()
   const [note, flash] = useToast()

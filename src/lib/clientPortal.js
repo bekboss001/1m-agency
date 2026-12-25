@@ -48,9 +48,7 @@ export async function fetchPeriod(period) {
       .gte('day', period.startsOn).lt('day', period.endsOn),
   ])
   return {
-    posts: p.data || [],
-    shoots: s.data || [],
-    stories: st.data || [],
+    data: { posts: p.data || [], shoots: s.data || [], stories: st.data || [] },
     error: p.error?.message || s.error?.message || null,
   }
 }
@@ -66,11 +64,11 @@ export async function fetchShoots(from, to) {
 
 /** Ближайшая съёмка от сегодняшнего дня, вне зависимости от периода. */
 export async function fetchNextShoot(today) {
-  const { data } = await supabase.from('shoots')
+  const { data, error } = await supabase.from('shoots')
     .select('id, shoot_date, time_start, location, status')
     .gte('shoot_date', today).neq('status', 'cancelled')
     .order('shoot_date').order('time_start').limit(1)
-  return data?.[0] || null
+  return { data: data?.[0] || null, error: error?.message || null }
 }
 
 /** Реклама клиента: кабинет сервер берёт из его карточки сам. */
@@ -86,8 +84,8 @@ export async function fetchMyAds(datePreset) {
     const data = await r.json().catch(() => ({}))
     if (!r.ok) return { error: data.error || `Ошибка ${r.status}` }
     return { data }
-  } catch (e) {
-    return { error: 'Сеть недоступна: ' + e.message }
+  } catch {
+    return { error: 'Нет связи. Проверьте интернет и повторите.' }
   }
 }
 

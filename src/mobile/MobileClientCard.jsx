@@ -21,13 +21,12 @@ import HomeSheet from './HomeSheet'
 import PostForm from './PostForm'
 import PostRow from './PostRow'
 import PostSheet, { saveStatus } from './PostSheet'
-import { useTopColor, goBack, Avatar, Num, RowList, Note } from './Screen'
+import { goBack, Avatar, Num, RowList, Note } from './Screen'
 import { useToast } from './ui'
 import { STATUS, DOW_ACC, crew, dayMonth, dayMon, hm } from './words'
 import './home.css'
 
 export default function MobileClientCard() {
-  useTopColor()
   const { id } = useParams()
   const navigate = useNavigate()
   const { profile, can } = useProfile()

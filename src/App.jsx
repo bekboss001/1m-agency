@@ -6,6 +6,7 @@ import { useProfile } from './lib/useProfile'
 import LoginPage from './pages/LoginPage'
 import DashboardLayout from './components/DashboardLayout'
 import AccessGate from './components/AccessGate'
+import { Loading } from './components/Logo'
 import InvitePage from './pages/InvitePage'
 import { useMediaQuery } from './lib/useMediaQuery'
 import MobileHome from './mobile/MobileHome'
@@ -37,11 +38,7 @@ const ToTable = () => <Navigate to="/" replace />
 
 function GuardedRoute({ adminOnly, perm, children }) {
   const { profile, loading, can } = useProfile()
-  if (loading) return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '60vh' }}>
-      <div className="spinner" style={{ width: 28, height: 28 }} />
-    </div>
-  )
+  if (loading) return <Loading />
   if (adminOnly && profile?.role !== 'admin') return <Navigate to="/" replace />
   if (perm && !can(perm)) return <Navigate to="/" replace />
   return children
@@ -62,11 +59,7 @@ export default function App() {
     return () => subscription.unsubscribe()
   }, [])
 
-  if (loading) return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: 'var(--bg)' }}>
-      <div className="spinner" style={{ width: 32, height: 32 }} />
-    </div>
-  )
+  if (loading) return <Loading full />
 
   return (
     <ThemeProvider>

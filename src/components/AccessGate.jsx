@@ -15,6 +15,8 @@ import { supabase } from '../lib/supabase'
 import { forgetPushDevice } from '../lib/usePush'
 import { pendingInvite, acceptInvite, forgetInvite } from '../lib/clientPortal'
 import ClientPortal from '../client/ClientPortal'
+import { Loading } from './Logo'
+import Welcome from './Welcome'
 
 export default function AccessGate({ children }) {
   const { profile, loading } = useProfile()
@@ -35,47 +37,19 @@ export default function AccessGate({ children }) {
   }, [loading, profile, approved])
 
   if (loading || accepting) {
-    return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: 'var(--bg)' }}>
-        <div className="spinner" style={{ width: 32, height: 32 }} />
-      </div>
-    )
+    return <Loading full />
   }
 
   if (approved && profile.role === 'client') return <ClientPortal />
   if (approved && profile.role !== 'pending') return children
 
   return (
-    <Notice
-      title="Заявка на рассмотрении"
-      text="Аккаунт создан. Доступ к приложению откроется, как только администратор агентства подтвердит заявку. Если вы клиент агентства — откройте ссылку-приглашение, которую вам прислали."
-    />
-  )
-}
-
-function Notice({ title, text }) {
-  return (
-    <div style={{
-      minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
-      padding: 16, background: 'var(--black, #08090B)', color: 'var(--text, #fff)',
-    }}>
-      <div style={{
-        width: '100%', maxWidth: 400, padding: '36px 28px', borderRadius: 20, textAlign: 'center',
-        background: 'var(--surface, #121316)', border: '1px solid var(--border, #24262b)',
-      }}>
-        <div style={{ fontSize: 56, lineHeight: 1, color: 'var(--accent, #c8ff3d)', fontWeight: 700, letterSpacing: '-0.04em' }}>1M</div>
-        <div style={{ marginTop: 20, fontSize: 18, fontWeight: 700 }}>{title}</div>
-        <div style={{ marginTop: 10, fontSize: 14, lineHeight: 1.55, color: 'var(--text2, #a8abb2)' }}>{text}</div>
-        <button
-          onClick={async () => { await forgetPushDevice(); await supabase.auth.signOut() }}
-          style={{
-            marginTop: 26, minHeight: 44, padding: '0 22px', borderRadius: 12, cursor: 'pointer',
-            background: 'transparent', border: '1px solid var(--border, #24262b)', color: 'var(--text, #fff)', fontSize: 14,
-          }}
-        >
-          Выйти
-        </button>
-      </div>
-    </div>
+    <Welcome title="Заявка на рассмотрении"
+      lead="Аккаунт создан. Приложение откроется, когда агентство подтвердит заявку. Если вы клиент агентства, откройте ссылку-приглашение, которую вам прислали.">
+      <button className="nh-cta" onClick={() => window.location.reload()}>Проверить ещё раз</button>
+      <button className="turn" onClick={async () => { await forgetPushDevice(); await supabase.auth.signOut() }}>
+        Это не мой аккаунт, <b>выйти</b>
+      </button>
+    </Welcome>
   )
 }

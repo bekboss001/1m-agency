@@ -139,58 +139,6 @@
   :root[data-theme="dark"]  .g-glass-sm { background: rgba(24,26,30,.92); }
 }
 
-/* ── Живой фон ───────────────────────────────────────────────────────────
- *
- * Почему не режет глаз: анимируется только transform (композитный слой, без
- * перерисовки), яркость и цвет не анимируются вовсе, а сдвиг в 60–100px при
- * блюре 72–84px меняет лишь градиент — резких границ в кадре не появляется.
- */
-.g-blobs {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-  contain: strict;
-}
-.g-blob {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(var(--blob-blur));
-  opacity: var(--blob-opacity);
-  will-change: transform;
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
-}
-.g-blob-1 { width: 320px; height: 320px; left: -70px;  top: -40px;    background: var(--blob-1); animation-name: gDrift1; animation-duration: 22s; }
-.g-blob-2 { width: 300px; height: 300px; right: -90px; top: 190px;    background: var(--blob-2); animation-name: gDrift2; animation-duration: 28s; }
-.g-blob-3 { width: 280px; height: 280px; left: -40px;  bottom: -60px; background: var(--blob-3); animation-name: gDrift3; animation-duration: 19s; }
-
-/* Траектория из трёх точек, а не «туда-обратно»: маятник глаз читает как
-   дёрганье, замкнутый путь — как дыхание. */
-@keyframes gDrift1 {
-  0%,100% { transform: translate3d(0,0,0) scale(1); }
-  33%     { transform: translate3d( 64px, 46px,0) scale(1.14); }
-  66%     { transform: translate3d( 22px, 86px,0) scale(1.04); }
-}
-@keyframes gDrift2 {
-  0%,100% { transform: translate3d(0,0,0) scale(1.08); }
-  33%     { transform: translate3d(-78px,-40px,0) scale(1.00); }
-  66%     { transform: translate3d(-30px, 58px,0) scale(1.12); }
-}
-@keyframes gDrift3 {
-  0%,100% { transform: translate3d(0,0,0) scale(1); }
-  33%     { transform: translate3d( 70px,-52px,0) scale(1.10); }
-  66%     { transform: translate3d(104px, 10px,0) scale(1.02); }
-}
-
-/* Экран не виден — анимацию останавливаем: в фоне она жгла бы батарею зря. */
-.g-blobs[data-paused="1"] .g-blob { animation-play-state: paused; }
-
-@media (prefers-reduced-motion: reduce) {
-  .g-blob { animation: none !important; }
-}
-
 /* ── Кросс-фейд при смене темы ───────────────────────────────────────────
  *
  * Класс висит только те 240 мс, пока идёт переключение. Держать transition
@@ -209,9 +157,6 @@
  * env(safe-area-inset-*) везде возвращает ноль.
  */
 html {
-  /* Область, которую видно при перетягивании скролла. Без явного фона она
-     белая, и на тёмной теме сверху и снизу вспыхивают белые полосы. */
-  background: var(--g-bg);
   /* Резинку у краёв гасим: в приложении она читается как поломка, а не
      как жест. Внутренние прокручиваемые блоки это не затрагивает. */
   overscroll-behavior-y: none;

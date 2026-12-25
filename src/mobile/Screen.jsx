@@ -1,24 +1,10 @@
-// Общие части экранов в новом стиле (главная, съёмки): цвет полосы с часами,
-// аватар клиента, цифра с полоской, список с кнопкой «Остальные», короткое сообщение внизу.
+// Общие части экранов в новом стиле (главная, съёмки): аватар клиента, цифра с полоской, список с кнопкой «Остальные», короткое сообщение внизу.
 // Сам фон рисует DashboardLayout: он один на все новые экраны и при переходе
 // между ними не перезапускается.
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
-import { useTheme } from '../lib/ThemeContext'
-import { SKINS } from './HomeThemes'
 import { toBody } from './ui'
-
-/** Полоса с часами продолжает экран, на прежних экранах цвет прежний. */
-export function useTopColor() {
-  const { theme, skin } = useTheme()
-  useEffect(() => {
-    const meta = document.querySelector('meta[name="theme-color"]')
-    if (!meta) return
-    const id = setTimeout(() => { meta.content = SKINS[skin].top }, 0)
-    return () => { clearTimeout(id); meta.content = theme === 'light' ? '#EEF0F4' : '#08090B' }
-  }, [theme, skin])
-}
 
 /** Назад, а если экран открыли первым (ссылкой), то на запасной адрес. */
 export const goBack = (navigate, spare) => (window.history.state?.idx > 0 ? navigate(-1) : navigate(spare))
