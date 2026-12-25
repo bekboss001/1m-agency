@@ -98,7 +98,7 @@ export default function DashboardLayout({ session }) {
     )
   }
 
-  const hidden = SECTIONS.filter(x => !inBar(x.to, isAdmin) && (x.adminOnly ? isAdmin : !x.page || can(x.page)))
+  const hidden = SECTIONS.filter(x => !inBar(x.to, isAdmin, can) && (x.adminOnly ? isAdmin : !x.page || can(x.page)))
   const counts = { '/content': review, '/settings': isAdmin ? pending : 0 }
 
   // Высота у .g-app задана классом, а не инлайном: там нужны две записи

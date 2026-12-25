@@ -1,8 +1,8 @@
 // Нижняя панель телефона: плавающая, с подписью только у открытого раздела.
 //
-// У владельца четвёртым стоит «Таргет», у остальных «Профиль»: владелец в профиль
-// заходит с главной и из меню. Остальные разделы в меню; когда открыт один из них,
-// его название стоит на кнопке меню.
+// У владельца четвёртым стоит «Таргет», у остальных «Сценарист» (кому контент закрыт,
+// тому «Профиль»). В профиль ведёт аватар сверху. Остальные разделы в меню; когда
+// открыт один из них, его название стоит на кнопке меню.
 //
 // «+» знает, где его нажали: в съёмках ставит съёмку, в контенте добавляет пост,
 // у владельца в клиентах заводит клиента, в карточке клиента подставляет клиента.
@@ -13,7 +13,9 @@ import { Home, Camera, User, Users, LayoutGrid, Target, Plus, FileText, Sparkles
 import HomeSheet from './HomeSheet'
 import TabBar from './TabBar'
 
-export const inBar = (to, admin) => ['/', '/shoots', admin ? '/target' : '/profile'].includes(to)
+const fourth = (admin, can) => (admin ? '/target' : can('content') ? '/chat' : '/profile')
+export const inBar = (to, admin, can) => ['/', '/shoots', fourth(admin, can)].includes(to)
+const FOURTH = { '/target': [Target, 'Таргет'], '/chat': [Sparkles, 'Сценарист'], '/profile': [User, 'Профиль'] }
 
 export default function HomeTabBar({ can, admin, here, onMenu, menuOpen, dot }) {
   const navigate = useNavigate()
@@ -51,7 +53,7 @@ export default function HomeTabBar({ can, admin, here, onMenu, menuOpen, dot }) 
     tab('/', Home, 'Главная'),
     can('shoots') && tab('/shoots', Camera, 'Съёмки'),
     actions.length > 0 && { key: 'add', icon: Plus, size: 23, name: direct || 'Добавить', onClick: add },
-    admin ? tab('/target', Target, 'Таргет') : tab('/profile', User, 'Профиль'),
+    tab(fourth(admin, can), ...FOURTH[fourth(admin, can)]),
     { key: 'menu', icon: LayoutGrid, label: last.current, on: !!here, name: dot ? 'Меню, есть новое' : 'Меню', dot, expanded: menuOpen, onClick: onMenu },
   ].filter(Boolean)
 
