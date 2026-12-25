@@ -1,25 +1,22 @@
-// ИИ приложения: Сценарист, разбор таргета, разбор KPI.
+// ИИ приложения: разбор таргета и разбор KPI. Помощник для сотрудников живёт
+// отдельно, в api/assistant.js.
 //
 // Ключ Anthropic живёт здесь и только здесь — в браузерный бандл он не попадает
 // ни при каких условиях. Это тот же урок, что с токеном Meta: любая переменная
 // с префиксом VITE_ оказывается в исходниках страницы.
 //
-// Ответ отдаётся потоком (SSE). Сценарий пишется секунд десять, и без потока
+// Ответ отдаётся потоком (SSE). Разбор пишется секунд десять, и без потока
 // человек всё это время смотрит на пустой экран, а запрос рискует упереться
 // в таймаут функции.
 
 import Anthropic from '@anthropic-ai/sdk'
-import { renderBrief } from '../server/briefFields.js'
 import { isStaff, isAdmin } from '../server/authz.js'
+import { clip } from '../server/text.js'
 import { TARGET_SYSTEM, renderTargetData } from '../server/targetPrompt.js'
 import { KPI_SYSTEM, KPI_SCHEMA, renderKpiData } from '../server/kpiPrompt.js'
-import {
-  buildScriptTool, buildScriptSystem, parseBlocks, validScript,
-  FORMAT_LABEL, GOAL_LABEL, DEFAULT_BLOCKS,
-} from '../server/scriptTool.js'
+import { STYLE_DEFAULT, DEFAULT_BLOCKS } from '../server/scriptTool.js'
 
 const MODEL = 'claude-opus-5'
-const GRAPH = 'https://graph.facebook.com/v19.0'
 
 // Тарифы Claude Opus 5, $ за миллион токенов. Нужны, чтобы писать в журнал
 // расхода живые деньги, а не абстрактные токены.
@@ -28,30 +25,6 @@ const PRICE = { input: 5, output: 25, cacheRead: 0.5 }
 // Потолок реплик в час на человека. Не про экономию — про защиту от цикла,
 // в котором интерфейс шлёт запрос сам себе.
 const HOURLY_LIMIT = 80
-
-// Правила письма, которые правит владелец в Настройках.
-//
-// Раньше здесь лежал ещё и формат сценария. Теперь форму ответа задаёт схема
-// инструмента, и держать её вторым экземпляром в тексте значило бы иметь два
-// источника правды, которые рано или поздно разойдутся. Осталось то, что
-// схемой не выразить: язык, тон и запреты.
-const SYSTEM_STYLE_DEFAULT = `ЯЗЫК И ТОН
-Никогда не ставь длинное тире и среднее тире. Только запятая, двоеточие, скобки или точка. Это правило важнее красоты фразы: если без тире фраза не строится, перепиши фразу.
-Никакой разметки: без звёздочек, решёток, подчёркиваний, таблиц. Текст копируют в Telegram как есть, и любой служебный символ там останется мусором.
-Без пустых заходов вроде «В современном мире» и «В наше время». Первая фраза сразу по делу.
-Без канцелярита: не «осуществляем доставку», а «привозим».
-Обращение на вы, без панибратства и без восклицательных знаков подряд.
-
-ЧЕГО НЕ ДЕЛАТЬ
-Не выдумывай цифры, цены, сроки и условия. Чего нет в брифе клиента, то ставь меткой в двойных квадратных скобках прямо в текст, например [[срок ответа?]].
-Не обещай того, чего в брифе нет.
-Не сравнивай с конкурентами по названиям.
-
-ЧТО УЧИТЫВАТЬ
-Опирайся на то, что у клиента уже заходило, если эти данные есть в контексте.
-Пиши на языке, на котором сформулирована тема ролика. Для казахоязычной аудитории можно на казахском.`
-
-/* ───────────────────────────── Контекст клиента ───────────────────────── */
 
 async function sbGet(url, headers) {
   const res = await fetch(url, { headers })
@@ -107,82 +80,6 @@ function describeError(e) {
   return detail || 'Не удалось получить ответ'
 }
 
-// Слепок Instagram: сколько подписчиков и что у клиента реально заходит.
-// Собирается редко и складывается в строку чата — на каждой реплике ходить
-// в Graph API значило бы добавлять секунды к каждому ответу.
-async function fetchIgContext(igId, metaToken) {
-  if (!igId || !metaToken) return null
-  try {
-    const profile = await (await fetch(
-      `${GRAPH}/${igId}?fields=username,followers_count&access_token=${metaToken}`,
-    )).json()
-    if (profile.error) return null
-
-    const media = await (await fetch(
-      `${GRAPH}/${igId}/media?fields=timestamp,media_type,like_count,comments_count,caption&limit=25&access_token=${metaToken}`,
-    )).json()
-    if (media.error) return null
-
-    const posts = media.data || []
-    const byType = {}
-    for (const p of posts) {
-      const b = byType[p.media_type] || (byType[p.media_type] = { count: 0, eng: 0 })
-      b.count++
-      b.eng += (p.like_count || 0) + (p.comments_count || 0)
-    }
-    for (const b of Object.values(byType)) b.avg = Math.round(b.eng / b.count)
-
-    const top = [...posts]
-      .sort((a, b) => ((b.like_count || 0) + (b.comments_count || 0)) - ((a.like_count || 0) + (a.comments_count || 0)))
-      .slice(0, 5)
-      .map(p => ({
-        type: p.media_type,
-        eng: (p.like_count || 0) + (p.comments_count || 0),
-        caption: (p.caption || '').slice(0, 200),
-      }))
-
-    return { username: profile.username, followers: profile.followers_count ?? null, byType, top }
-  } catch {
-    return null
-  }
-}
-
-const TYPE_RU = { IMAGE: 'фото', VIDEO: 'reels', CAROUSEL_ALBUM: 'карусель' }
-
-function renderContext(client, posts, ig) {
-  const lines = [`Клиент: ${client.name}.`]
-
-  const brief = renderBrief(client.brief_data, client.brief)
-  if (brief) lines.push('\nБриф:\n' + brief)
-  else lines.push('\nБрифа нет. Если для сценария нужны детали о продукте или аудитории, спроси.')
-
-  if (client.total_posts) {
-    lines.push(`\nПлан: ${client.total_posts} постов в месяц, выпущено ${client.published_posts || 0}.`)
-  }
-
-  if (ig) {
-    lines.push(`\nInstagram @${ig.username}${ig.followers ? `, ${ig.followers} подписчиков` : ''}.`)
-    const types = Object.entries(ig.byType || {})
-    if (types.length) {
-      lines.push('Средние реакции по форматам за последние публикации: ' +
-        types.map(([t, b]) => `${TYPE_RU[t] || t}: ${b.avg} (${b.count} шт.)`).join(', ') + '.')
-    }
-    if (ig.top?.length) {
-      lines.push('\nЧто зашло лучше всего:')
-      for (const p of ig.top) {
-        lines.push(`${TYPE_RU[p.type] || p.type}, ${p.eng} реакций: ${p.caption.replace(/\s+/g, ' ') || 'без подписи'}`)
-      }
-    }
-  }
-
-  if (posts?.length) {
-    lines.push('\nЧто уже стоит в контент-плане (чтобы не повторяться):')
-    for (const p of posts.slice(0, 15)) lines.push(`${p.publish_date}: ${p.title}`)
-  }
-
-  return lines.join('\n')
-}
-
 /* ──────────────────────────────── Обработчик ──────────────────────────── */
 
 export default async function handler(req, res) {
@@ -192,7 +89,6 @@ export default async function handler(req, res) {
   const apiKey = (process.env.ANTHROPIC_API_KEY || '').trim()
   const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
   const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY
-  const metaToken = (process.env.META_ACCESS_TOKEN || '').trim().replace(/^["']|["']$/g, '')
 
   if (!apiKey) {
     return res.status(500).json({ error: 'Сервер не сконфигурирован: нет ANTHROPIC_API_KEY в настройках Vercel' })
@@ -221,7 +117,7 @@ export default async function handler(req, res) {
 
   if (req.body?.action === 'prompt') {
     return res.status(200).json({
-      default: SYSTEM_STYLE_DEFAULT,
+      default: STYLE_DEFAULT,
       defaultBlocks: DEFAULT_BLOCKS.join('\n'),
     })
   }
@@ -266,7 +162,7 @@ export default async function handler(req, res) {
       return res.status(200).json({
         review: String(out.review || ''),
         suggestions: (Array.isArray(out.suggestions) ? out.suggestions : [])
-          .map(s => ({ miss: String(s.miss || ''), reason: String(s.reason || '').slice(0, 300) }))
+          .map(s => ({ miss: String(s.miss || ''), reason: clip(s.reason, 300) }))
           .filter(s => s.miss && s.reason),
       })
     } catch (e) {
@@ -316,135 +212,6 @@ export default async function handler(req, res) {
     return
   }
 
-  /* ──────────────────────────── Сценарий ─────────────────────────────── */
-
-  if (req.body?.action === 'script') {
-    const { clientId: scriptClient, format, goal, durationSec, topic, previous, instruction } = req.body || {}
-
-    if (!FORMAT_LABEL[format] || !GOAL_LABEL[goal]) {
-      return res.status(400).json({ error: 'Формат или цель не распознаны' })
-    }
-    const seconds = Math.round(Number(durationSec) || 0)
-    if (seconds < 5 || seconds > 600) {
-      return res.status(400).json({ error: 'Хронометраж вне допустимого' })
-    }
-    if (typeof topic !== 'string' || !topic.trim()) {
-      return res.status(400).json({ error: 'Не сказано, о чём ролик' })
-    }
-
-    // Контекст клиента тот же, что у остальных действий: бриф и то, что у
-    // него заходит. Собирается здесь, а не приходит из браузера, чтобы
-    // сотрудник не мог подсунуть чужого клиента.
-    let context = ''
-    if (scriptClient) {
-      const rows = await sbGet(
-        `${supabaseUrl}/rest/v1/clients?select=id,name,brief,brief_data,total_posts,published_posts,instagram_account_id&id=eq.${encodeURIComponent(scriptClient)}`,
-        sb,
-      )
-      const client = rows?.[0]
-      if (client) {
-        const ig = client.instagram_account_id
-          ? await fetchIgContext(client.instagram_account_id, metaToken)
-          : null
-        context = renderContext(client, null, ig)
-      }
-    }
-
-    // Правила письма владельца. Структуру они не задают, её держит схема
-    // инструмента, поэтому приписка про это обязательна: в сохранённом тексте
-    // может лежать старое описание формата, и без оговорки модель начнёт
-    // выбирать между ним и схемой.
-    const settingRows = await sbGet(
-      `${supabaseUrl}/rest/v1/app_settings?select=key,value&key=in.(ai_script_prompt,ai_script_blocks)`,
-      sb,
-    )
-    const settings = Object.fromEntries((settingRows || []).map(r => [r.key, r.value]))
-    const blocks = parseBlocks(settings.ai_script_blocks)
-    const customStyle = typeof settings.ai_script_prompt === 'string' ? settings.ai_script_prompt.trim() : ''
-    const style = customStyle
-      ? 'Ниже правила письма от владельца агентства. Они касаются только языка, тона и запретов. ' +
-        'Форму ответа они не меняют: отвечать всё равно вызовом инструмента script, ролями hook, core, ' +
-        'argument, cta. Всё, что в этих правилах похоже на описание формата или разметки сценария, ' +
-        'игнорируй.\n\n' + customStyle
-      : SYSTEM_STYLE_DEFAULT
-
-    const brief = [
-      `Формат: ${FORMAT_LABEL[format]}.`,
-      `Цель ролика: ${GOAL_LABEL[goal]}.`,
-      `Хронометраж: ${seconds} секунд.`,
-      `О чём ролик: ${topic.trim().slice(0, 2000)}`,
-    ].join('\n')
-
-    // Правка это не новый сценарий с нуля: модель получает предыдущую версию
-    // целиком и меняет в ней только то, о чём просят. Иначе каждая правка
-    // переписывала бы удачные реплики заодно с неудачными.
-    const task = instruction
-      ? [
-          brief, '',
-          'Текущая версия сценария:',
-          JSON.stringify(previous, null, 1).slice(0, 8000), '',
-          `Что поправить: ${String(instruction).slice(0, 500)}`,
-          'Верни сценарий целиком. Реплики, которых правка не касается, оставь дословно как есть.',
-        ].join('\n')
-      : brief
-
-    startStream(res)
-    const send = obj => res.write(`data: ${JSON.stringify(obj)}\n\n`)
-
-    try {
-      const anthropic = new Anthropic({ apiKey })
-      const stream = anthropic.messages.stream({
-        model: MODEL,
-        max_tokens: 16000,
-        output_config: { effort: 'medium' },
-        // Инструмент единственный, и отвечать модель обязана только им:
-        // без принуждения она иногда пишет сценарий текстом рядом.
-        tools: [buildScriptTool(blocks)],
-        tool_choice: { type: 'tool', name: 'script' },
-        system: [
-          { type: 'text', text: buildScriptSystem(blocks) + '\n\n' + style },
-          ...(context ? [{ type: 'text', text: context, cache_control: { type: 'ephemeral' } }] : []),
-        ],
-        messages: [{ role: 'user', content: task }],
-      })
-
-      const final = await stream.finalMessage()
-
-      const block = (final.content || []).find(b => b.type === 'tool_use' && b.name === 'script')
-      const script = block ? validScript(block.input, blocks) : null
-
-      const cost = logUsage({
-        supabaseUrl, sb, user, kind: 'script',
-        clientId: scriptClient || null, usage: final.usage,
-      })
-
-      if (!script) {
-        console.error('ai script: пустой разбор', {
-          stop: final.stop_reason,
-          types: (final.content || []).map(b => b.type),
-        })
-        send({
-          error: final.stop_reason === 'max_tokens'
-            ? 'Ответ модели не поместился в лимит и оборвался на середине. Попробуйте ещё раз или упростите правку.'
-            : final.stop_reason === 'refusal'
-              ? 'Модель отказалась отвечать на этот запрос.'
-              : `Модель вернула сценарий не в том виде (stop_reason: ${final.stop_reason}). Попробуйте ещё раз.`,
-        })
-        res.end()
-        return
-      }
-
-      send({ script, blocks, cost, done: true })
-      res.end()
-    } catch (e) {
-      console.error('ai script:', e)
-      send({ error: describeError(e) })
-      res.end()
-    }
-    return
-  }
-
-  // Первая версия Сценариста (свободный чат) убрана 02.12.2026: её место
-  // занял сценарий по форме (action: 'script').
+  // Сценарии и тексты теперь пишет помощник: api/assistant.js.
   return res.status(400).json({ error: 'Неизвестное действие' })
 }

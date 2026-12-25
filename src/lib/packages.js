@@ -98,3 +98,9 @@ export function dutyLabel(d) {
   if (d.posts) return 'ПОСТЫ'
   return ''
 }
+
+/**
+ * Виден ли клиент этому человеку: владельцу все, сотруднику только те, где он
+ * СММ или оператор. Сотрудник без привязки к карточке не видит никого.
+ */
+export const canSee = (row, profile) => profile?.role === 'admin' || duties(row, profile?.employee_id).any

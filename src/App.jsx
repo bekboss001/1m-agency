@@ -6,6 +6,7 @@ import { useProfile } from './lib/useProfile'
 import LoginPage from './pages/LoginPage'
 import DashboardLayout from './components/DashboardLayout'
 import AccessGate from './components/AccessGate'
+import { Loading } from './components/Logo'
 import InvitePage from './pages/InvitePage'
 import { useMediaQuery } from './lib/useMediaQuery'
 import MobileHome from './mobile/MobileHome'
@@ -16,8 +17,9 @@ import MobileProfile from './mobile/MobileProfile'
 import MobileClients from './mobile/MobileClients'
 import MobileSettings from './mobile/MobileSettings'
 import MobileClientCard from './mobile/MobileClientCard'
-import MobileScript from './mobile/MobileScript'
+import Assistant from './mobile/Assistant'
 import SyncCheck from './mobile/SyncCheck'
+import MobileOffice from './mobile/MobileOffice'
 import ScreenTable from './desktop/ScreenTable'
 import ScreenPlan from './desktop/ScreenPlan'
 import ScreenShoots from './desktop/ScreenShoots'
@@ -37,11 +39,7 @@ const ToTable = () => <Navigate to="/" replace />
 
 function GuardedRoute({ adminOnly, perm, children }) {
   const { profile, loading, can } = useProfile()
-  if (loading) return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '60vh' }}>
-      <div className="spinner" style={{ width: 28, height: 28 }} />
-    </div>
-  )
+  if (loading) return <Loading />
   if (adminOnly && profile?.role !== 'admin') return <Navigate to="/" replace />
   if (perm && !can(perm)) return <Navigate to="/" replace />
   return children
@@ -62,11 +60,7 @@ export default function App() {
     return () => subscription.unsubscribe()
   }, [])
 
-  if (loading) return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: 'var(--bg)' }}>
-      <div className="spinner" style={{ width: 32, height: 32 }} />
-    </div>
-  )
+  if (loading) return <Loading full />
 
   return (
     <ThemeProvider>
@@ -82,7 +76,7 @@ export default function App() {
           <Route path="content"  element={<GuardedRoute perm="content"><Responsive mobile={MobileContent} desktop={ScreenPlan} /></GuardedRoute>} />
           <Route path="shoots"   element={<GuardedRoute perm="shoots"><Responsive mobile={MobileShoots} desktop={ScreenShoots} /></GuardedRoute>} />
           <Route path="target"   element={<GuardedRoute adminOnly><Responsive mobile={MobileTarget} desktop={ScreenTarget} /></GuardedRoute>} />
-          <Route path="chat"     element={<GuardedRoute perm="content"><MobileScript /></GuardedRoute>} />
+          <Route path="chat/:id?" element={<GuardedRoute perm="content"><Assistant /></GuardedRoute>} />
           {/* Календарь и Задачи убраны 02.12.2026: календарь дублировал
               контент-план, задачами не пользовались. Старые закладки не
               должны вести в пустоту. */}
@@ -90,6 +84,7 @@ export default function App() {
           <Route path="tasks"    element={<Navigate to="/" replace />} />
           <Route path="settings" element={<GuardedRoute adminOnly><Responsive mobile={MobileSettings} desktop={ScreenSettings} /></GuardedRoute>} />
           <Route path="sync-check" element={<GuardedRoute adminOnly><SyncCheck /></GuardedRoute>} />
+          <Route path="office" element={<GuardedRoute adminOnly><MobileOffice /></GuardedRoute>} />
           <Route path="profile"  element={<Responsive mobile={MobileProfile} desktop={ScreenProfile} />} />
         </Route>
       </Routes>

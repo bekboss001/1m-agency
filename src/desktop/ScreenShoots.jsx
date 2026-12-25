@@ -10,7 +10,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { today, parseYmd, nowAstana } from '../lib/tz'
-import { D, ARCHIVO, GROTESK, NUM, SHOOT_STATUS } from './tokens'
+import { D, FONT, NUM, SHOOT_STATUS } from './tokens'
 import { Icon, LimeButton } from './ui'
 import {
   fetchClients, fetchEmployees, fetchShoots, patchShoot, patchShoots, createShoot, deleteShoot,
@@ -19,9 +19,9 @@ import ShootsExport from './ShootsExport'
 
 const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь']
 const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
-const DOW = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс']
+const DOW = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
 const DOW_FULL = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота']
-const DOW_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
+const DOW_SHORT = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб']
 
 // Шкала дня по умолчанию с 9 до 20. Если в этот день есть съёмка раньше
 // или позже, шкала раздвигается до неё (dayHours).
@@ -32,7 +32,7 @@ const LANE_W = 160
 // Сколько дней вперёд смотрим очередь «Ждут подтверждения».
 const WAIT_DAYS = 60
 
-const LABEL = { fontFamily: GROTESK, fontSize: 10.5, fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: D.quiet }
+const LABEL = { fontFamily: FONT, fontSize: 12, fontWeight: 600, color: D.quiet }
 
 const ymdOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const addDays = (iso, n) => { const d = parseYmd(iso); return ymdOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)) }
@@ -254,16 +254,16 @@ export default function ScreenShoots() {
         <div style={{ flex: 'none', display: 'flex', alignItems: 'flex-end', gap: 20, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <h1 style={{ margin: 0, fontFamily: ARCHIVO, fontSize: 32, fontWeight: 900, letterSpacing: '-0.02em', color: D.t1 }}>Съёмки</h1>
+              <h1 style={{ margin: 0, fontFamily: FONT, fontSize: 32, fontWeight: 700, letterSpacing: '-0.02em', color: D.t1 }}>Съёмки</h1>
               <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 <NavBtn dir={-1} onClick={() => shiftMonth(-1)} label="Предыдущий месяц" />
-                <span style={{ fontFamily: GROTESK, fontWeight: 700, fontSize: 15, padding: '0 8px', color: D.t2 }}>{MONTHS[month]} {year}</span>
+                <span style={{ fontFamily: FONT, fontWeight: 700, fontSize: 15, padding: '0 8px', color: D.t2 }}>{MONTHS[month]} {year}</span>
                 <NavBtn dir={1} onClick={() => shiftMonth(1)} label="Следующий месяц" />
               </div>
               {(year !== n.getFullYear() || month !== n.getMonth() || !isToday) && (
                 <button
                   onClick={() => pickDay(todayIso)}
-                  style={{ height: 30, padding: '0 11px', borderRadius: 8, border: 'none', background: D.limeBg, color: D.lime, fontFamily: GROTESK, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                  style={{ height: 30, padding: '0 11px', borderRadius: 8, border: 'none', background: D.limeBg, color: D.lime, fontFamily: FONT, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
                 >
                   Сегодня
                 </button>
@@ -273,7 +273,7 @@ export default function ScreenShoots() {
           <div style={{ flex: 1 }} />
           <button
             onClick={() => setExporting(true)}
-            style={{ alignSelf: 'center', height: 40, padding: '0 16px', borderRadius: 12, border: 'none', background: '#141414', color: D.t1, cursor: 'pointer', fontFamily: GROTESK, fontSize: 13, fontWeight: 600 }}
+            style={{ alignSelf: 'center', height: 40, padding: '0 16px', borderRadius: 12, border: 'none', background: '#141414', color: D.t1, cursor: 'pointer', fontFamily: FONT, fontSize: 13, fontWeight: 600 }}
           >
             Экспорт
           </button>
@@ -287,11 +287,11 @@ export default function ScreenShoots() {
         {msg && (
           <div style={{
             flex: 'none', display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 10,
-            background: msg.bad ? D.errBg : D.okBg, color: msg.bad ? D.err : D.ok, fontFamily: GROTESK, fontSize: 13,
+            background: msg.bad ? D.errBg : D.okBg, color: msg.bad ? D.err : D.ok, fontFamily: FONT, fontSize: 13,
           }}>
             <span style={{ flex: 1 }}>{msg.text}</span>
             {msg.undo && (
-              <button onClick={msg.undo} style={{ border: 'none', background: 'none', color: D.lime, fontFamily: GROTESK, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+              <button onClick={msg.undo} style={{ border: 'none', background: 'none', color: D.lime, fontFamily: FONT, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
                 Вернуть
               </button>
             )}
@@ -304,16 +304,16 @@ export default function ScreenShoots() {
             <NavBtn dir={-1} onClick={() => pickDay(addDays(selected, -1))} label="Предыдущий день" />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ fontFamily: ARCHIVO, fontSize: 19, fontWeight: 800, color: D.t1 }}>
+                <span style={{ fontFamily: FONT, fontSize: 19, fontWeight: 700, color: D.t1 }}>
                   {DOW_FULL[sel.getDay()]}, {sel.getDate()} {MONTHS_GEN[sel.getMonth()]}
                 </span>
                 {isToday && (
-                  <span style={{ fontFamily: GROTESK, fontSize: 10, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', padding: '3px 7px', borderRadius: 5, background: D.lime, color: D.onLime }}>
-                    сегодня
+                  <span style={{ fontFamily: FONT, fontSize: 12, fontWeight: 700, padding: '3px 7px', borderRadius: 5, background: D.lime, color: D.onLime }}>
+                    Сегодня
                   </span>
                 )}
               </div>
-              <span style={{ fontFamily: GROTESK, fontSize: 12.5, color: D.quiet }}>
+              <span style={{ fontFamily: FONT, fontSize: 12.5, color: D.quiet }}>
                 {dayShoots.length
                   ? `${dayShoots.length} ${plural(dayShoots.length, 'съёмка', 'съёмки', 'съёмок')} · заняты ${busyLanes} из ${team.length} ${plural(team.length, 'сотрудника', 'сотрудников', 'сотрудников')}`
                   : 'съёмок нет'}
@@ -321,7 +321,7 @@ export default function ScreenShoots() {
             </div>
             <NavBtn dir={1} onClick={() => pickDay(addDays(selected, 1))} label="Следующий день" />
             <div style={{ flex: 1 }} />
-            <div style={{ display: 'flex', gap: 10, fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, flex: 'none' }}>
+            <div style={{ display: 'flex', gap: 10, fontFamily: FONT, fontSize: 11.5, color: D.mut2, flex: 'none' }}>
               {Object.entries(SHOOT_STATUS).map(([k, s]) => (
                 <span key={k} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span style={{ width: 8, height: 8, borderRadius: 3, background: s.color }} />{s.label}
@@ -334,7 +334,7 @@ export default function ScreenShoots() {
             <span />
             <div style={{ display: 'flex' }}>
               {Array.from({ length: H_SPAN }, (_, i) => (
-                <span key={i} style={{ flex: 1, fontFamily: GROTESK, fontSize: 10.5, fontWeight: 500, color: D.quiet2, paddingBottom: 6, ...NUM }}>
+                <span key={i} style={{ flex: 1, fontFamily: FONT, fontSize: 10.5, fontWeight: 500, color: D.quiet2, paddingBottom: 6, ...NUM }}>
                   {String(H_FROM + i).padStart(2, '0')}:00
                 </span>
               ))}
@@ -347,19 +347,19 @@ export default function ScreenShoots() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                   <div style={{
                     width: 28, height: 28, borderRadius: 8, background: D.active, flex: 'none',
-                    display: 'grid', placeItems: 'center', fontFamily: GROTESK, fontSize: 11, fontWeight: 800,
+                    display: 'grid', placeItems: 'center', fontFamily: FONT, fontSize: 11, fontWeight: 700,
                     color: lane.alert ? D.alert : lane.items.length ? D.lime : D.mut,
                   }}>
                     {lane.ini}
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.25, minWidth: 0 }}>
                     <span style={{
-                      fontFamily: GROTESK, fontSize: 13, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                      fontFamily: FONT, fontSize: 13, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                       color: lane.alert ? D.alert : lane.items.length ? D.t1 : D.mut,
                     }}>
                       {lane.name}
                     </span>
-                    <span style={{ fontFamily: GROTESK, fontSize: 11, color: D.quiet2 }}>
+                    <span style={{ fontFamily: FONT, fontSize: 11, color: D.quiet2 }}>
                       {[lane.role, lane.items.length ? `${lane.items.length} ${plural(lane.items.length, 'съёмка', 'съёмки', 'съёмок')}` : 'нет съёмок'].filter(Boolean).join(' · ')}
                     </span>
                   </div>
@@ -384,7 +384,7 @@ export default function ScreenShoots() {
               }}>
                 <span style={{
                   position: 'absolute', top: -24, left: -22, padding: '3px 6px', borderRadius: 5,
-                  background: D.lime, color: D.onLime, fontFamily: GROTESK, fontSize: 10, fontWeight: 700, ...NUM,
+                  background: D.lime, color: D.onLime, fontFamily: FONT, fontSize: 10, fontWeight: 700, ...NUM,
                 }}>
                   {String(n.getHours()).padStart(2, '0')}:{String(n.getMinutes()).padStart(2, '0')}
                 </span>
@@ -397,11 +397,11 @@ export default function ScreenShoots() {
         <section style={{ flex: 'none', background: '#101010', border: `1px solid ${D.b5}`, borderRadius: 18, padding: '16px 20px 20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
             <span style={LABEL}>Месяц · нажмите на день</span>
-            <span style={{ fontFamily: GROTESK, fontSize: 12, color: D.quiet2 }}>свободные будни: {freeWeekdays}</span>
+            <span style={{ fontFamily: FONT, fontSize: 12, color: D.quiet2 }}>свободные будни: {freeWeekdays}</span>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0,1fr))', gap: 6 }}>
             {DOW.map((w, i) => (
-              <span key={w} style={{ ...LABEL, fontSize: 10, letterSpacing: '0.1em', color: i >= 5 ? D.weekend : D.quiet2, padding: '0 4px 4px' }}>{w}</span>
+              <span key={w} style={{ ...LABEL, fontSize: 12, color: i >= 5 ? D.weekend : D.quiet2, padding: '0 4px 4px' }}>{w}</span>
             ))}
             {cells.map(c => (
               <DayCell
@@ -434,7 +434,7 @@ export default function ScreenShoots() {
           ) : (
             <div style={{
               flex: 'none', borderRadius: 18, border: `1px dashed ${D.b6}`, padding: '28px 18px', textAlign: 'center',
-              fontFamily: GROTESK, fontSize: 13, color: D.quiet, lineHeight: 1.5,
+              fontFamily: FONT, fontSize: 13, color: D.quiet, lineHeight: 1.5,
             }}>
               {dm(selected)} съёмок нет.<br />Добавьте внизу.
             </div>
@@ -450,7 +450,7 @@ export default function ScreenShoots() {
                     height: 28, padding: '0 10px', borderRadius: 999, cursor: 'pointer',
                     border: `1px solid ${current?.id === s.id ? D.lime : D.b6}`,
                     background: current?.id === s.id ? D.limeBg : 'transparent',
-                    color: current?.id === s.id ? D.lime : D.t4, fontFamily: GROTESK, fontSize: 12, fontWeight: 600,
+                    color: current?.id === s.id ? D.lime : D.t4, fontFamily: FONT, fontSize: 12, fontWeight: 600,
                   }}
                 >
                   {hm(s.time_start) || '—'} {s.client?.name || ''}
@@ -464,30 +464,30 @@ export default function ScreenShoots() {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 10 }}>
               <span style={LABEL}>Ждут подтверждения · {waiting.length}</span>
               {waiting.length > 0 && (
-                <button onClick={confirmAll} style={{ border: 'none', background: 'none', color: D.lime, fontFamily: GROTESK, fontSize: 12, fontWeight: 700, cursor: 'pointer', padding: 0 }}>
+                <button onClick={confirmAll} style={{ border: 'none', background: 'none', color: D.lime, fontFamily: FONT, fontSize: 12, fontWeight: 700, cursor: 'pointer', padding: 0 }}>
                   Подтвердить все
                 </button>
               )}
             </div>
             {waiting.length === 0 && (
-              <div style={{ fontFamily: GROTESK, fontSize: 12.5, color: D.quiet, padding: '6px 0' }}>Все съёмки подтверждены.</div>
+              <div style={{ fontFamily: FONT, fontSize: 12.5, color: D.quiet, padding: '6px 0' }}>Все съёмки подтверждены.</div>
             )}
             {waiting.slice(0, 30).map(w => {
               const d = parseYmd(w.shoot_date)
-              const wd = w.shoot_date === todayIso ? 'сег' : w.shoot_date === addDays(todayIso, 1) ? 'зав' : DOW_SHORT[d.getDay()]
+              const wd = w.shoot_date === todayIso ? 'Сегодня' : w.shoot_date === addDays(todayIso, 1) ? 'Завтра' : DOW_SHORT[d.getDay()]
               return (
-                <div key={w.id} style={{ display: 'grid', gridTemplateColumns: '52px 1fr auto', alignItems: 'center', gap: 10, padding: '10px 0', borderTop: `1px solid ${D.b4}` }}>
+                <div key={w.id} style={{ display: 'grid', gridTemplateColumns: '62px 1fr auto', alignItems: 'center', gap: 10, padding: '10px 0', borderTop: `1px solid ${D.b4}` }}>
                   <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.15 }}>
-                    <span style={{ fontFamily: GROTESK, fontSize: 10, fontWeight: 600, textTransform: 'uppercase', color: w.shoot_date === todayIso ? D.lime : D.quiet }}>{wd}</span>
-                    <span style={{ fontFamily: ARCHIVO, fontWeight: 800, fontSize: 13, color: D.t2, ...NUM }}>{dm(w.shoot_date)}</span>
+                    <span style={{ fontFamily: FONT, fontSize: 10, fontWeight: 600, color: w.shoot_date === todayIso ? D.lime : D.quiet }}>{wd}</span>
+                    <span style={{ fontFamily: FONT, fontWeight: 700, fontSize: 13, color: D.t2, ...NUM }}>{dm(w.shoot_date)}</span>
                   </div>
                   <button
                     onClick={() => pickDay(w.shoot_date, w.id)}
                     style={{ border: 'none', background: 'none', textAlign: 'left', padding: 0, cursor: 'pointer', minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.25 }}
                   >
-                    <span style={{ fontFamily: GROTESK, fontSize: 13, fontWeight: 700, color: D.t2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{w.client?.name || 'Без клиента'}</span>
-                    <span style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.quiet }}>
-                      {[hm(w.time_start) || 'без времени', opName(w.operator_id) || 'без оператора'].join(' · ')}
+                    <span style={{ fontFamily: FONT, fontSize: 13, fontWeight: 700, color: D.t2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{w.client?.name || 'Без клиента'}</span>
+                    <span style={{ fontFamily: FONT, fontSize: 11.5, color: D.quiet }}>
+                      {[hm(w.time_start) || 'без времени', opName(w.operator_id || w.smm_id) || 'никто не назначен'].join(' · ')}
                     </span>
                   </button>
                   <ConfirmBtn onClick={() => apply(w.id, { status: 'confirmed' })} />
@@ -495,7 +495,7 @@ export default function ScreenShoots() {
               )
             })}
             {waiting.length > 30 && (
-              <div style={{ fontFamily: GROTESK, fontSize: 12, color: D.quiet, paddingTop: 8 }}>и ещё {waiting.length - 30}</div>
+              <div style={{ fontFamily: FONT, fontSize: 12, color: D.quiet, paddingTop: 8 }}>и ещё {waiting.length - 30}</div>
             )}
           </div>
         </div>
@@ -532,7 +532,7 @@ export default function ScreenShoots() {
 
 const field = {
   height: 40, borderRadius: 10, border: `1px solid ${D.b6}`, outline: 'none', padding: '0 12px',
-  background: '#151515', color: D.t2, fontFamily: GROTESK, fontSize: 13.5, minWidth: 0,
+  background: '#151515', color: D.t2, fontFamily: FONT, fontSize: 13.5, minWidth: 0,
 }
 
 function NavBtn({ dir, onClick, label }) {
@@ -556,8 +556,8 @@ function Tile({ value, label, color = D.t1, warm = false }) {
       padding: '10px 16px', borderRadius: 12, minWidth: warm ? 130 : 110,
       background: warm ? '#17150c' : '#111', border: `1px solid ${warm ? '#3a3414' : D.b6}`,
     }}>
-      <div style={{ fontFamily: ARCHIVO, fontSize: 24, fontWeight: 900, lineHeight: 1, color, ...NUM }}>{value}</div>
-      <div style={{ fontFamily: GROTESK, fontSize: 11.5, color: warm ? '#a89c5c' : D.quiet, marginTop: 4 }}>{label}</div>
+      <div style={{ fontFamily: FONT, fontSize: 24, fontWeight: 700, lineHeight: 1, color, ...NUM }}>{value}</div>
+      <div style={{ fontFamily: FONT, fontSize: 11.5, color: warm ? '#a89c5c' : D.quiet, marginTop: 4 }}>{label}</div>
     </div>
   )
 }
@@ -590,12 +590,12 @@ function Block({ shoot, hFrom: H_FROM, hSpan: H_SPAN, selected, onPick }) {
       }}
     >
       <span style={{
-        fontFamily: GROTESK, fontSize: 12.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+        fontFamily: FONT, fontSize: 12.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
         textDecoration: cancelled ? 'line-through' : 'none', opacity: cancelled ? 0.6 : 1,
       }}>
         {shoot.client?.name || 'Без клиента'}
       </span>
-      <span style={{ fontFamily: GROTESK, fontSize: 10.5, fontWeight: 500, color: D.mut2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', ...NUM }}>
+      <span style={{ fontFamily: FONT, fontSize: 10.5, fontWeight: 500, color: D.mut2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', ...NUM }}>
         {range}
       </span>
     </button>
@@ -621,23 +621,23 @@ function DayCell({ cell, selected, isToday, past, shoots, onPick }) {
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 4 }}>
         <span style={{
-          fontFamily: ARCHIVO, fontSize: 13, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0,
+          fontFamily: FONT, fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0,
           color: isToday ? D.lime : weekend ? D.weekendNum : D.t2, ...NUM,
         }}>
           {cell.date.getDate()}{isToday ? ' · сегодня' : ''}
         </span>
-        {shoots.length > 0 && <span style={{ fontFamily: GROTESK, fontSize: 10, fontWeight: 600, color: D.mut2, ...NUM }}>{shoots.length}</span>}
+        {shoots.length > 0 && <span style={{ fontFamily: FONT, fontSize: 10, fontWeight: 600, color: D.mut2, ...NUM }}>{shoots.length}</span>}
       </div>
       {shoots.slice(0, 2).map(s => (
         <span key={s.id} style={{
-          fontFamily: GROTESK, fontSize: 10.5, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', width: '100%',
+          fontFamily: FONT, fontSize: 10.5, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', width: '100%',
           paddingLeft: 6, borderLeft: `2px solid ${st(s.status).color}`, color: '#c8c8c2',
           textDecoration: s.status === 'cancelled' ? 'line-through' : 'none',
         }}>
           {hm(s.time_start) || '—'} {s.client?.name || ''}
         </span>
       ))}
-      {shoots.length > 2 && <span style={{ fontFamily: GROTESK, fontSize: 10, color: D.quiet }}>+{shoots.length - 2} ещё</span>}
+      {shoots.length > 2 && <span style={{ fontFamily: FONT, fontSize: 10, color: D.quiet }}>+{shoots.length - 2} ещё</span>}
     </button>
   )
 }
@@ -653,7 +653,7 @@ function ConfirmBtn({ onClick }) {
       style={{
         height: 30, padding: '0 12px', borderRadius: 8, cursor: 'pointer',
         border: `1px solid ${h ? D.lime : '#2a3a1a'}`, background: h ? D.lime : '#141c0c', color: h ? D.onLime : D.lime,
-        fontFamily: GROTESK, fontSize: 12, fontWeight: 700, transition: 'background 150ms ease, color 150ms ease',
+        fontFamily: FONT, fontSize: 12, fontWeight: 700, transition: 'background 150ms ease, color 150ms ease',
       }}
     >
       ✓
@@ -668,7 +668,7 @@ function Chip({ active, onClick, children }) {
       style={{
         height: 32, padding: '0 12px', borderRadius: 999, cursor: 'pointer',
         border: `1px solid ${active ? D.t1 : D.b6}`, background: active ? D.t1 : 'transparent',
-        color: active ? D.onLime : D.t4, fontFamily: GROTESK, fontSize: 12.5, fontWeight: 600,
+        color: active ? D.onLime : D.t4, fontFamily: FONT, fontSize: 12.5, fontWeight: 600,
         transition: 'background 150ms ease, border-color 150ms ease',
       }}
     >
@@ -694,8 +694,8 @@ function ShootPanel({ shoot, operators, smms, onPatch, onMove, onDelete }) {
       <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span style={LABEL}>{DOW_FULL[d.getDay()]}, {dm(shoot.shoot_date)}</span>
-          <span style={{ fontFamily: ARCHIVO, fontSize: 24, fontWeight: 900, letterSpacing: '-0.01em', color: D.t1 }}>{shoot.client?.name || 'Без клиента'}</span>
-          <span style={{ fontFamily: GROTESK, fontSize: 13, color: D.t4 }}>{sub}</span>
+          <span style={{ fontFamily: FONT, fontSize: 24, fontWeight: 700, letterSpacing: '-0.01em', color: D.t1 }}>{shoot.client?.name || 'Без клиента'}</span>
+          <span style={{ fontFamily: FONT, fontSize: 13, color: D.t4 }}>{sub}</span>
         </div>
 
         <Group label="Статус">
@@ -709,7 +709,7 @@ function ShootPanel({ shoot, operators, smms, onPatch, onMove, onDelete }) {
                   style={{
                     height: 36, borderRadius: 10, cursor: 'pointer',
                     border: `1px solid ${on ? o.color : D.b6}`, background: on ? o.bg : 'transparent',
-                    color: on ? o.color : D.mut2, fontFamily: GROTESK, fontSize: 12.5, fontWeight: 700,
+                    color: on ? o.color : D.mut2, fontFamily: FONT, fontSize: 12.5, fontWeight: 700,
                   }}
                 >
                   {o.label}
@@ -754,13 +754,13 @@ function ShootPanel({ shoot, operators, smms, onPatch, onMove, onDelete }) {
         <div style={{ display: 'flex', gap: 8, paddingTop: 4 }}>
           <button
             onClick={() => setEditing(v => !v)}
-            style={{ flex: 1, height: 38, borderRadius: 10, border: 'none', background: editing ? D.limeBg : D.active, color: editing ? D.lime : D.t1, fontFamily: GROTESK, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+            style={{ flex: 1, height: 38, borderRadius: 10, border: 'none', background: editing ? D.limeBg : D.active, color: editing ? D.lime : D.t1, fontFamily: FONT, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
           >
             {editing ? 'Готово' : 'Перенести'}
           </button>
           <button
             onClick={onDelete}
-            style={{ height: 38, padding: '0 14px', borderRadius: 10, border: 'none', background: D.active, color: D.err, fontFamily: GROTESK, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+            style={{ height: 38, padding: '0 14px', borderRadius: 10, border: 'none', background: D.active, color: D.err, fontFamily: FONT, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
           >
             Удалить
           </button>
@@ -773,7 +773,7 @@ function ShootPanel({ shoot, operators, smms, onPatch, onMove, onDelete }) {
 function Group({ label, children }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <span style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.quiet }}>{label}</span>
+      <span style={{ fontFamily: FONT, fontSize: 11.5, color: D.quiet }}>{label}</span>
       {children}
     </div>
   )
@@ -782,7 +782,7 @@ function Group({ label, children }) {
 function Labeled({ label, children }) {
   return (
     <label style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-      <span style={{ fontFamily: GROTESK, fontSize: 11, color: D.quiet }}>{label}</span>
+      <span style={{ fontFamily: FONT, fontSize: 11, color: D.quiet }}>{label}</span>
       {children}
     </label>
   )

@@ -10,12 +10,16 @@
 import { supabase } from '../lib/supabase'
 import { logAction } from '../lib/auditLog'
 import { nextAdjust, debtToCarry } from '../lib/postPlan'
-import { DEFAULT_PACKAGE } from '../lib/packages'
+import { DEFAULT_PACKAGE, canSee } from '../lib/packages'
+import { knownProfile } from '../lib/useProfile'
 import { today } from '../lib/tz'
 
 /* ─────────────────────────────── Клиенты ─────────────────────────────── */
 
 // { id, name, color, total, done, out, end, smmId, operatorId, number }
+// Чужих клиентов сотруднику не отдаёт сама база (db/staff_own_clients.sql). Одно
+// исключение: клиент, у которого он снимает на подмене. Карточка видна ради
+// названия у съёмки, но в списки такой клиент не идёт.
 export async function fetchClients() {
   const { data, error } = await supabase
     .from('clients')
@@ -25,7 +29,7 @@ export async function fetchClients() {
 
   if (error) return { data: [], error }
   return {
-    data: (data || []).map(c => ({
+    data: (data || []).filter(c => canSee(c, knownProfile())).map(c => ({
       id: c.id,
       number: c.number,
       name: c.name,
@@ -472,6 +476,10 @@ export async function createShoot(payload) {
 }
 
 export async function deleteShoot(id) {
-  const { error } = await supabase.from('shoots').delete().eq('id', id)
-  return { error }
+  // .select() отличает удаление от запрета: при отказе база отвечает успехом с
+  // нулём строк.
+  const { data, error } = await supabase.from('shoots').delete().eq('id', id).select('id')
+  if (error) return { error }
+  if (!data || data.length === 0) return { error: { message: 'База не разрешила удаление' } }
+  return { error: null }
 }

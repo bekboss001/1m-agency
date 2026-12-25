@@ -1,325 +1,310 @@
-// Главная (вариант 1a): «что мне делать сегодня» за две секунды.
-// Вместо витрины цифр — список дел, полоса недели и три отстающих клиента.
+// Главная телефона: «Мой день» (24.12.2026).
+//
+// Отвечает на один вопрос: что сделать сейчас и по какому клиенту. Сверху одна
+// панель с тремя цифрами сегодняшнего дня. Дальше сторис до 12:00 — кольцо вокруг
+// клиента разбито на столько частей, сколько сторис в норме, — выкладка постов на
+// сегодня и съёмки. Статистики за неделю и месяц здесь нет: она в профиле.
+//
+// Сотрудник видит своих клиентов, владелец всех. Кто сторис не ведёт, у того
+// только посты и съёмки. Счёт в homeData.js.
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
+import { ChevronRight, Camera, Play, Check, Calendar } from 'lucide-react'
 import { useProfile } from '../lib/useProfile'
-import { ymd } from '../lib/tz'
-import { planStateRow, PLAN_COLUMNS } from '../lib/postPlan'
-import { useTheme } from '../lib/ThemeContext'
-import { T, MONO, SANS, OSW, mono, useToast, Toast, SectionTitle, WeekStrip, GLASS, GLASS_SM } from './ui'
-import { loadTodayTasks, toggleTask, todayLabel, todayDayMonth, weekDays } from './todayTasks'
+import { addDaysIso, dowOf } from '../lib/staffKpi'
+import { today as todayIso } from '../lib/tz'
+import InstallHint from './InstallHint'
+import HomeSheet from './HomeSheet'
+import { useHomeData, useMinutes } from './homeData'
+import HomeThemes from './HomeThemes'
+import HomeBell from './HomeBell'
+import { OfficeCard } from './OfficeCheck'
+import { Avatar, Img, Num, RowList } from './Screen'
+import { DOW, DOW_FULL, DOW_ACC, nPosts, nShoots, hm, dayOf, dayMonth, span, crew } from './words'
+import './home.css'
+
+const NOON = 12 * 60
+const START = 9 * 60
+// Сколько клиентов видно в выкладке сразу, остальные под кнопкой.
+const ROWS_SHOWN = 4
+
+const clock = ms => new Date(ms + 5 * 3600e3).toISOString().slice(11, 16)
 
 export default function MobileHome() {
   const navigate = useNavigate()
-  const { profile, loading: profileLoading } = useProfile()
-  const { theme, toggle } = useTheme()
-  const [toast, flash] = useToast()
-
-  const [userId, setUserId] = useState(null)
-  const [tasks, setTasks] = useState([])
-  const [clients, setClients] = useState([])
-  const [monthPosts, setMonthPosts] = useState([])
-  const [weekShoots, setWeekShoots] = useState([])
-  const [reviewCount, setReviewCount] = useState(0)
-  const [loading, setLoading] = useState(true)
-
-  const days = weekDays()
-
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => setUserId(data?.user?.id || null))
-  }, [])
-
-  const load = useCallback(async () => {
-    if (profileLoading) return
-    setLoading(true)
-
-    const { data: userData } = await supabase.auth.getUser()
-    const uid = userData?.user?.id || null
-    setUserId(uid)
-
-    const first = ymd(new Date(days[0].date.getFullYear(), days[0].date.getMonth(), 1))
-    const last = ymd(new Date(days[0].date.getFullYear(), days[0].date.getMonth() + 1, 0))
-    const weekFrom = ymd(days[0].date)
-    const weekTo = ymd(days[6].date)
-
-    const [tasksRes, clientsRes, postsRes, shootsRes] = await Promise.all([
-      loadTodayTasks(supabase, profile, uid),
-      supabase.from('clients').select(`id, name, color, ${PLAN_COLUMNS}, smm_id, operator_id`).eq('is_active', true).order('number'),
-      supabase.from('posts').select('id, client_id, status, publish_date').gte('publish_date', first).lte('publish_date', last),
-      supabase.from('shoots').select('id, shoot_date').gte('shoot_date', weekFrom).lte('shoot_date', weekTo).neq('status', 'cancelled'),
-    ])
-
-    setTasks(tasksRes)
-    setClients(clientsRes.data || [])
-    setMonthPosts(postsRes.data || [])
-    setWeekShoots(shootsRes.data || [])
-    setReviewCount((postsRes.data || []).filter(p => p.status === 'review').length)
-    setLoading(false)
-  }, [profile, profileLoading])
-
-  useEffect(() => { load() }, [load])
-
-  async function onToggle(task) {
-    const next = !task.done
-    // Оптимистично: отметка дела — самое частое действие на экране,
-    // ждать ответ сервера здесь нельзя.
-    setTasks(ts => ts.map(t => (t.id === task.id ? { ...t, done: next } : t)))
-    try {
-      await toggleTask(supabase, task, userId)
-      if (next) flash('ГОТОВО: ' + task.title.toUpperCase())
-    } catch {
-      setTasks(ts => ts.map(t => (t.id === task.id ? { ...t, done: task.done } : t)))
-      flash('НЕ УДАЛОСЬ СОХРАНИТЬ')
-    }
-  }
-
-  const left = tasks.filter(t => !t.done).length
-
-  // Полоса недели: точки постов и съёмок по дням.
-  const strip = days.map(d => {
-    const key = ymd(d.date)
-    const posts = monthPosts.filter(p => p.publish_date === key).length
-    const shoots = weekShoots.filter(s => s.shoot_date === key).length
-    return {
-      key: d.key,
-      dow: d.dow,
-      num: d.num,
-      date: d.date,
-      active: d.isToday,
-      dots: [
-        ...Array(Math.min(posts, 4)).fill(T.accent),
-        ...Array(Math.min(shoots, 2)).fill(T.hotDot),
-      ],
-    }
-  })
-
-  // Сотрудник видит только своих клиентов — те, где он СММ или оператор.
-  // Админ видит всех, клиент — свою компанию. Смысл блока в том, чтобы человек
-  // видел, где горит лично у него, а не общий список из пятнадцати.
+  const { profile, can } = useProfile()
+  const { data: d, error, live, reload } = useHomeData(profile)
+  const minutes = useMinutes()
   const isAdmin = profile?.role === 'admin'
-  const isClientRole = profile?.role === 'client'
-  const myClients = isAdmin
-    ? clients
-    : isClientRole
-      ? clients.filter(c => c.id === profile?.client_id)
-      : profile?.employee_id
-        ? clients.filter(c => c.smm_id === profile.employee_id || c.operator_id === profile.employee_id)
-        : []
+  const [sheet, setSheet] = useState(null) // id клиента, 'week' или 'themes'
+  const close = useCallback(() => setSheet(null), [])
 
-  // «Требуют внимания» — три клиента с худшей готовностью плана.
-  //
-  // Выпущенное берём из clients.published_posts, а не из записей в posts:
-  // это число ведут вручную во вкладке «Клиенты» и синхронизируют с рабочей
-  // таблицей, тогда как контент-план заполняется не для всех клиентов. Считать
-  // по posts значило бы показывать 0% там, где на деле план закрыт.
-  const risk = myClients
-    .map(c => {
-      // К выполнению с учётом долга: клиент с долгом не должен выглядеть лучше, чем есть.
-      const { due: total, done } = planStateRow(c)
-      return { ...c, total, done, pct: total ? Math.min(Math.round((done / total) * 100), 100) : 0 }
-    })
-    .filter(c => c.total > 0)
-    .sort((a, b) => a.pct - b.pct)
-    .slice(0, 3)
-
-  const initial = (profile?.name || profile?.email || '1').trim().charAt(0).toUpperCase()
+  const today = d?.today || todayIso()
+  const first = (profile?.full_name || '').trim().split(/\s+/)[0]
+  const props = { d, live, minutes, reload, navigate, can }
 
   return (
-    <div className="g-safe-top" style={{ display: 'flex', flexDirection: 'column', gap: 22, padding: '8px 20px 24px' }}>
-
-      {/* Хедер */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <span style={{ font: `700 15px ${OSW}`, letterSpacing: '.06em', color: T.text }}>
-          1M<span style={{ color: T.accentText }}>.</span>AGENCY
-        </span>
-        <div style={{ display: 'flex', gap: 8 }}>
-          {/* Тумблер темы: мгновенный свет↔ночь. Полный выбор, включая «как в
-              системе», живёт в Профиль → Настройки — здесь нужна скорость. */}
-          <button
-            onClick={toggle}
-            aria-label={theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему'}
-            className={GLASS_SM}
-            style={{
-              minHeight: 36, padding: '0 11px', borderRadius: 12, color: T.text,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              ...mono(700, 10, '.1em'),
-            }}
-          >
-            {theme === 'dark' ? 'НОЧЬ' : 'СВЕТ'}
-          </button>
-          <button
-            onClick={() => navigate('/content')}
-            className={GLASS_SM}
-            style={{
-              position: 'relative', width: 36, height: 36, borderRadius: 12, color: T.text,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              font: `500 11px ${MONO}`,
-            }}
-          >
-            {reviewCount}
-            {reviewCount > 0 && (
-              <span style={{ position: 'absolute', top: 6, right: 6, width: 5, height: 5, borderRadius: '50%', background: T.hotDot }} />
-            )}
-          </button>
-          <button
-            onClick={() => navigate('/profile')}
-            style={{
-              width: 36, height: 36, borderRadius: 12, border: 'none',
-              background: T.accent, color: T.onAccent,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              font: `700 14px ${OSW}`,
-            }}
-          >
-            {initial}
-          </button>
+    <div className="nh">
+      <header className="nh-top">
+        <div>
+          <h1>{first ? `Привет, ${first}!` : 'Привет!'}</h1>
+          <p>{DOW_FULL[dowOf(today)]}, {dayMonth(today)}</p>
         </div>
-      </div>
+        <HomeBell profile={profile} can={can} d={d} minutes={minutes} act={{ themes: () => setSheet('themes'), week: () => setSheet('week') }} />
+      </header>
+      <InstallHint />
+      <OfficeCard profile={profile} minutes={minutes} />
 
-      {/* Подпись дня */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: -12 }}>
-        <span style={{ color: T.muted, ...mono(600, 11, '.14em') }}>{todayLabel()}</span>
-        <span style={{ color: T.accentText, ...mono(600, 11, '.14em') }}>
-          {loading ? '…' : left > 0 ? `ОСТАЛОСЬ ${left}` : 'ВСЁ ЗАКРЫТО'}
-        </span>
-      </div>
-
-      {/* Дела на сегодня — главная стеклянная панель экрана */}
-      <div className={GLASS} style={{ padding: 18 }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-          <span style={{ font: `700 34px/.92 ${OSW}`, color: T.text }}>ЗАДАЧИ<br />НА {todayDayMonth()}</span>
-          <span style={{ font: `700 52px/.8 ${OSW}`, color: T.accentText }}>{loading ? '·' : left}</span>
+      {error && <div className="nh-card nh-note">Не удалось загрузить данные. <button className="nh-more" onClick={reload}>Повторить</button></div>}
+      {!d && !error && <div className="nh-wait" role="status" aria-label="Загружаем"><i /><i /><i /></div>}
+      {d && d.clients.length === 0 && (
+        <div className="nh-card nh-note">
+          {isAdmin ? 'Активных клиентов пока нет.' : 'За вами пока не закреплён ни один клиент. Это делает владелец в карточке клиента.'}
         </div>
+      )}
+      {d && d.clients.length > 0 && (
+        <>
+          <Day {...props} openWeek={() => setSheet('week')} />
+          {d.stories.length > 0 && !d.dayOff && <Stories {...props} open={setSheet} />}
+          <Posts {...props} open={setSheet} openWeek={() => setSheet('week')} />
+          <Shoots {...props} />
+        </>
+      )}
 
-        <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 9 }}>
-          {loading ? (
-            <div style={{ padding: '4px 0', color: T.muted, ...mono(500, 11, '.1em') }}>ЗАГРУЗКА…</div>
-          ) : tasks.length === 0 ? (
-            <div style={{ background: T.surface, border: `1px solid ${T.hair}`, borderRadius: 16, padding: '12px 13px' }}>
-              <div style={{ font: `600 13.5px ${SANS}`, color: T.text }}>На сегодня задач нет</div>
-              <div style={{ marginTop: 3, color: T.muted, ...mono(500, 10, '.1em') }}>
-                СЪЁМОК НЕ НАЗНАЧЕНО
-              </div>
-            </div>
-          ) : tasks.map(t => (
-            // Строка внутри стекла — плотный фон без своего backdrop-filter:
-            // второй слой размытия дал бы грязь и просадку кадров.
-            <button
-              key={t.id}
-              onClick={() => onToggle(t)}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 11, width: '100%',
-                minHeight: 44, padding: '11px 12px', textAlign: 'left',
-                background: T.surface, border: `1px solid ${T.hair}`, borderRadius: 16,
-                color: T.text,
-              }}
-            >
-              <span style={{
-                width: 20, height: 20, flex: 'none', borderRadius: 7,
-                border: `1.5px solid ${t.done ? 'transparent' : T.muted}`,
-                background: t.done ? T.accent : 'transparent',
-                color: T.onAccent, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                font: `700 11px ${MONO}`,
-              }}>
-                {t.done ? '✓' : ''}
-              </span>
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{
-                  display: 'block', font: `600 13.5px/1.2 ${SANS}`,
-                  color: t.done ? T.muted : T.text,
-                  textDecoration: t.done ? 'line-through' : 'none',
-                }}>
-                  {t.title}
-                </span>
-                <span style={{ display: 'block', marginTop: 3, color: T.muted, ...mono(500, 10, '.1em') }}>
-                  {t.meta}
-                </span>
-              </span>
-              <span style={{
-                width: 8, height: 8, borderRadius: '50%', flex: 'none',
-                background: t.dot, opacity: t.done ? 0.3 : 1,
-              }} />
+      {sheet === 'themes' && <HomeThemes onClose={close} />}
+      {sheet === 'week' && d && <Week d={d} onClose={close} open={setSheet} />}
+      {sheet && d?.clientOf.get(sheet) && <ClientDay {...props} client={d.clientOf.get(sheet)} onClose={close} />}
+    </div>
+  )
+}
+
+/* ────────────────────────────── Сегодня ─────────────────────────────── */
+
+function Day({ d, live, navigate, can, openWeek }) {
+  // Пока Instagram не ответил, «вышло 0» было бы неправдой.
+  const blind = !live.data && (live.loading || live.error)
+  return (
+    <section className="nh-card nh-day">
+      <h2>{d.dayOff ? 'Сегодня выходной' : 'Сегодня'}</h2>
+      <div>
+        {d.stories.length > 0 && !d.dayOff && (
+          <Num label="Сторис" value={d.storiesKnown ? d.storiesDone : '–'} of={d.storiesPlan} part={d.storiesDone / d.storiesPlan} />
+        )}
+        {d.dayOff
+          ? <Num label="Посты завтра" value={d.totals[1]} onClick={openWeek} />
+          : <Num label="Посты" value={blind ? '–' : d.postsDone} of={d.postsDue} part={blind ? 0 : d.postsDone / d.postsDue} onClick={openWeek} />}
+        <Num label="Съёмки" value={d.shootsToday} part={d.shootsDone / d.shootsToday} onClick={can('shoots') ? () => navigate('/shoots') : undefined} />
+      </div>
+    </section>
+  )
+}
+
+/* ─────────────────────────────── Сторис ─────────────────────────────── */
+
+function storiesLine(d, live, minutes) {
+  if (!d.storiesKnown) return live.loading ? 'Считаем' : null
+  if (!d.storiesLeft) return <>Норма закрыта<i className="nh-ok"><Check size={12} strokeWidth={3} /></i></>
+  if (minutes < START) return 'Считаем с 9:00'
+  return minutes < NOON ? `Ещё ${d.storiesLeft}, осталось ${span(NOON - minutes)}` : `Не хватает ${d.storiesLeft}`
+}
+
+function Stories({ d, live, minutes, reload, open }) {
+  const line = storiesLine(d, live, minutes)
+  return (
+    <section>
+      <div className="nh-head">
+        <h2>Сторис</h2>
+        {line ? <span>{line}</span> : <button className="nh-more" onClick={reload}>Instagram не ответил, повторить</button>}
+      </div>
+      <div className="nh-rings">
+        {d.stories.map(s => (
+          <button key={s.client.id} onClick={() => open(s.client.id)}>
+            <Ring total={s.plan} done={s.done || 0} pending={s.done === null && live.loading && s.linked}>
+              <Avatar name={s.client.name} src={d.ig[s.client.id]?.avatar} />
+            </Ring>
+            <b>{s.client.name}</b>
+            <span>{!s.linked ? 'Не подключён' : s.done === null ? (live.loading ? 'Считаем' : 'Нет ответа') : s.done >= s.plan ? 'Готово' : `${s.done} из ${s.plan}`}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+// Кольцо из частей: сколько частей закрашено, столько сторис вышло.
+function Ring({ total, done, pending, children }) {
+  const R = 31
+  const L = 2 * Math.PI * R
+  const gap = total > 1 ? 7 : 0
+  const len = L / total - gap
+  return (
+    <span className={`nh-ring${pending ? ' wait' : ''}`}>
+      <svg viewBox="0 0 68 68" aria-hidden="true">
+        {Array.from({ length: total }, (_, i) => (
+          <circle key={i} cx="34" cy="34" r={R} className={i < done ? 'on' : ''} strokeDasharray={`${len} ${L - len}`}
+            transform={`rotate(${-90 + (360 / total) * i + (gap ? 6.5 : 0)} 34 34)`} />
+        ))}
+      </svg>
+      {children}
+    </span>
+  )
+}
+
+/* ─────────────────────────── Посты сегодня ──────────────────────────── */
+
+// Сколько постов до конца периода. Дата — та же, что «Договор до» в карточке.
+const periodEnd = p => `${p.plan.endsOn.slice(8)}.${p.plan.endsOn.slice(5, 7)}`
+function why(p) {
+  if (p.silent && p.rest) return 'Instagram не ответил'
+  return p.togo ? `Ещё ${nPosts(p.togo)} до ${periodEnd(p)}` : 'План периода закрыт'
+}
+
+function nextPosts(d) {
+  const i = d.totals.findIndex((n, k) => k > 0 && n > 0)
+  if (i < 0) return 'На неделю вперёд постов нет'
+  return `${i === 1 ? 'Завтра' : DOW_ACC[dowOf(d.week[i])]} ${nPosts(d.totals[i])}`
+}
+
+// Первыми идут те, у кого обязательных дней уже не хватает (порядок в homeData).
+// Видны четверо, остальные под кнопкой. Счёт справа открывает неделю.
+function Posts({ d, live, reload, open, openWeek }) {
+  // Пока Instagram не ответил, «вышло 0» было бы неправдой.
+  const blind = !live.data && (live.loading || live.error)
+  const count = !d.postsDue ? 'Неделя' : blind && live.loading ? 'Считаем' : d.postsLeft ? `Ещё ${nPosts(d.postsLeft)}` : 'Все вышли'
+  return (
+    <section>
+      <div className="nh-head"><h2>Выкладка сегодня</h2><button className="nh-side" onClick={openWeek} aria-label={`${count}, посты на неделю`}>{count}</button></div>
+      {blind && live.error && (
+        <p className="nh-lead">Instagram не ответил, вышедшие сегодня посты могут быть не видны. <button className="nh-more" onClick={reload}>Повторить</button></p>
+      )}
+      {d.posts.length === 0 && <div className="nh-card nh-note">{d.dayOff ? 'В среду посты не выкладываем.' : 'Сегодня выкладывать нечего.'} {nextPosts(d)}.</div>}
+      {d.posts.length > 0 && (
+        <RowList items={d.posts} shown={ROWS_SHOWN}>
+          {p => <PostRow key={p.client.id} p={p} d={d} onClick={() => open(p.client.id)} />}
+        </RowList>
+      )}
+    </section>
+  )
+}
+
+function PostRow({ p, d, onClick }) {
+  return (
+    <button className="row" onClick={onClick}>
+      <Avatar name={p.client.name} src={d.ig[p.client.id]?.avatar} />
+      <span className="txt"><strong>{p.client.name}</strong><span><Calendar size={13} strokeWidth={1.6} />{why(p)}</span></span>
+      {p.rest > 0
+        ? <span className="pill">{nPosts(p.rest)}</span>
+        : <span className="out"><Check size={15} strokeWidth={2} />{p.done > 1 ? 'Вышли' : 'Вышел'}</span>}
+      <ChevronRight className="go" size={18} strokeWidth={1.7} />
+    </button>
+  )
+}
+
+/* ─────────────────────────────── Съёмки ─────────────────────────────── */
+
+function Shoots({ d, navigate, can }) {
+  const now = d.shoots.filter(s => s.shoot_date === d.today)
+  // Сегодня съёмок нет — показываем ближайшую, чтобы она не стала сюрпризом.
+  const [first, ...others] = now.length ? now : d.shoots.slice(0, 1)
+  const when = iso => (iso === d.today ? 'Сегодня' : iso === addDaysIso(d.today, 1) ? 'Завтра' : `${DOW_FULL[dowOf(iso)]}, ${dayMonth(iso)}`)
+  const need = d.needShoot
+  if (!first && !need.length) return null
+  const go = s => { if (can('shoots')) navigate(`/shoots?date=${s.shoot_date}`) }
+  const name = s => d.clientOf.get(s.client_id)?.name || 'Клиент в архиве'
+  const who = s => crew(d.people.get(s.operator_id), d.people.get(s.smm_id)).join(', ') || 'Никто не назначен'
+  const place = s => [who(s), s.location].filter(Boolean).join(', ')
+  return (
+    <section>
+      <div className="nh-head"><h2>Съёмки</h2><span>{d.shoots.length ? `${nShoots(d.shoots.length)} за неделю` : ''}</span></div>
+      <div className="nh-shoots">
+        {first && (
+          <button className="nh-card nh-next" onClick={() => go(first)}>
+            <span className="when">
+              <small>{when(first.shoot_date)}</small>
+              <b>{hm(first.time_start) || 'Без времени'}</b>
+            </span>
+            <span className="txt"><strong>{name(first)}</strong><span>{who(first)}</span>{first.location && <span>{first.location}</span>}</span>
+          </button>
+        )}
+        {others.map(s => (
+          <button key={s.id} className="nh-card nh-shoot" onClick={() => go(s)}>
+            <span className="t">{hm(s.time_start) || '—'}</span>
+            <span className="txt"><strong>{name(s)}</strong><span>{place(s)}</span></span>
+            <ChevronRight size={18} strokeWidth={1.7} />
+          </button>
+        ))}
+        {need.length > 0 && (
+          <button className="nh-card nh-shoot dash" onClick={() => { if (can('shoots')) navigate('/shoots?new=1') }}>
+            <Camera size={22} strokeWidth={1.5} />
+            <span className="txt"><strong>Пора снимать: {need.length}</strong><span>{need.map(c => c.name).join(', ')}</span></span>
+            {can('shoots') && <ChevronRight size={18} strokeWidth={1.7} />}
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}
+
+/* ─────────────────────────────── Шторки ─────────────────────────────── */
+
+// День одного клиента: что вышло сегодня и чего не хватает.
+function ClientDay({ d, live, minutes, client, onClose, navigate }) {
+  const s = d.stories.find(x => x.client.id === client.id)
+  const p = d.posts.find(x => x.client.id === client.id)
+  const rest = !s || s.done === null ? null : Math.max(0, s.plan - s.done)
+  const items = d.ig[client.id]?.posts || []
+  return (
+    <HomeSheet title={client.name} onClose={onClose}>
+      {s && !d.dayOff && (
+        <>
+          <div className="nh-line"><span>Сторис</span><b>{!s.linked ? 'Instagram не подключён' : rest === null ? (live.loading ? 'Считаем' : 'Instagram не ответил')
+            : rest === 0 ? `${s.done} из ${s.plan}, норма закрыта` : `${s.done} из ${s.plan}, ${minutes < NOON ? 'нужно ещё' : 'не хватает'} ${rest}`}</b></div>
+          <Reel items={s.items} />
+        </>
+      )}
+      <div className="nh-line"><span>Посты</span><b className={p?.plan.tight && p.rest ? 'hot' : ''}>{!p ? 'Сегодня не нужны' : p.rest ? `Сегодня ещё ${p.rest}` : p.done > 1 ? 'Вышли' : 'Вышел'}</b></div>
+      {p && <div className="nh-line"><span>До конца периода, {periodEnd(p)}</span><b>{p.togo ? nPosts(p.togo) : 'План закрыт'}</b></div>}
+      <Reel items={items} />
+      <button className="nh-cta" onClick={() => navigate(`/client/${client.id}`)}>Карточка клиента</button>
+    </HomeSheet>
+  )
+}
+
+function Reel({ items }) {
+  if (!items.length) return null
+  return (
+    <div className="nh-reel">
+      {items.map(m => (
+        <a key={m.id} href={m.permalink || undefined} target="_blank" rel="noreferrer" aria-label={`Вышло в ${clock(m.ms)}, открыть в Instagram`}>
+          <Play size={16} strokeWidth={1.6} /><Img src={m.image} /><span>{clock(m.ms)}</span>
+        </a>
+      ))}
+    </div>
+  )
+}
+
+function Week({ d, onClose, open }) {
+  return (
+    <HomeSheet title="Посты на неделю" onClose={onClose}>
+      <div className="nh-week">
+        <div className="r h"><span />{d.week.map((iso, i) => <span key={iso} className={i ? '' : 'now'}>{DOW[dowOf(iso)]}<b>{dayOf(iso)}</b></span>)}</div>
+        <div className="rows">
+          {d.weekRows.map(p => (
+            <button className="r" key={p.client.id} onClick={() => open(p.client.id)}>
+              <strong>{p.client.name}</strong>
+              {d.week.map((iso, i) => {
+                const day = p.plan.days[iso]
+                const out = i === 0 && p.done > 0 && !p.rest
+                return <span key={iso}>{out ? <i className="out"><Check size={14} strokeWidth={2.4} /></i> : day ? <i className={day.extra ? 'x' : ''}>{i ? day.n : p.rest}</i> : null}</span>
+              })}
             </button>
           ))}
+          {d.weekRows.length === 0 && <p className="nh-lead">На неделю вперёд постов нет.</p>}
         </div>
+        <div className="r f"><span>Всего</span>{d.totals.map((n, i) => <span key={i}>{n || ''}</span>)}</div>
       </div>
-
-      {/* Эта неделя */}
-      <div>
-        <SectionTitle>ЭТА НЕДЕЛЯ</SectionTitle>
-        {/* Тап по дню открывает съёмки этого дня — там же виден весь его состав. */}
-        <WeekStrip days={strip} onPick={day => navigate(`/shoots?date=${ymd(day.date)}`)} />
-        <div style={{ display: 'flex', gap: 16, marginTop: 10 }}>
-          {[['ПОСТЫ', T.accent], ['СЪЁМКИ', T.hotDot]].map(([label, color]) => (
-            <span key={label} style={{ display: 'flex', alignItems: 'center', gap: 6, color: T.muted, ...mono(500, 10, '.1em') }}>
-              <span style={{ width: 5, height: 5, borderRadius: '50%', background: color }} />
-              {label}
-            </span>
-          ))}
-        </div>
-      </div>
-
-      {/* Требуют внимания */}
-      <div>
-        <SectionTitle action={`ВСЕ ${myClients.length} →`} onAction={() => navigate('/clients')}>
-          {isAdmin ? 'ТРЕБУЮТ ВНИМАНИЯ' : 'МОИ КЛИЕНТЫ · ТРЕБУЮТ ВНИМАНИЯ'}
-        </SectionTitle>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {risk.map(c => {
-            const hot = c.pct < 40
-            return (
-              <button
-                key={c.id}
-                onClick={() => navigate(`/client/${c.id}`)}
-                style={{
-                  display: 'flex', flexDirection: 'column', gap: 10, width: '100%', textAlign: 'left',
-                  background: T.surface, border: `1px solid ${T.hair}`, borderRadius: 16,
-                  padding: '14px 16px', color: T.text, boxShadow: T.shadowS,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  {/* Метке нужен собственный контур: светлые цвета клиентов
-                      (NEW COLOR, ВИВА) на светлом стекле иначе исчезают. */}
-                  <span style={{
-                    width: 10, height: 10, borderRadius: 3, flex: 'none',
-                    background: c.color || T.muted, boxShadow: 'inset 0 0 0 1px rgba(16,19,24,.22)',
-                  }} />
-                  <span style={{ flex: 1, minWidth: 0, font: `600 14px ${SANS}`, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {c.name}
-                  </span>
-                  <span style={{
-                    flex: 'none', borderRadius: 7, padding: '4px 7px',
-                    color: hot ? T.hot : T.warn,
-                    border: `1px solid ${T.hair}`,
-                    ...mono(600, 9.5, '.08em'),
-                  }}>
-                    {hot ? 'ГОРИТ' : 'ОТСТАЁТ'}
-                  </span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ flex: 1, height: 6, borderRadius: 3, background: T.track, overflow: 'hidden' }}>
-                    <span style={{ display: 'block', width: `${c.pct}%`, height: '100%', borderRadius: 3, background: hot ? T.hotDot : (c.color || T.accent) }} />
-                  </span>
-                  <span style={{ flex: 'none', ...mono(600, 12, '.04em') }}>{c.pct}%</span>
-                </div>
-                <span style={{ color: T.faint, ...mono(500, 10.5, '.1em') }}>
-                  {c.done} ИЗ {c.total} ПОСТОВ
-                </span>
-              </button>
-            )
-          })}
-          {!loading && risk.length === 0 && (
-            <div style={{ color: T.muted, font: `400 12px ${SANS}` }}>
-              {myClients.length === 0
-                ? 'За вами пока не закреплён ни один клиент.'
-                : 'У клиентов не задан план постов — укажите его во вкладке «Клиенты».'}
-            </div>
-          )}
-        </div>
-      </div>
-
-      <Toast text={toast} />
-    </div>
+      <p className="nh-key"><span><i />по графику</span><span><i className="x" />добавлено, чтобы закрыть период</span></p>
+    </HomeSheet>
   )
 }

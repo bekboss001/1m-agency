@@ -8,7 +8,7 @@
 // ключа нет, сводка уходит без выводов: цифры важнее, чем текст про них.
 
 import Anthropic from '@anthropic-ai/sdk'
-import { staffKpi, staffView, monthBounds } from '../src/lib/staffKpi.js'
+import { staffKpi, staffView, monthBounds, teamSince } from '../src/lib/staffKpi.js'
 import { duties } from '../src/lib/packages.js'
 import { esc } from './telegram.js'
 
@@ -25,13 +25,17 @@ export function previousMonth(dateIso) {
 
 // Всё, из чего считается KPI месяца, сразу по всему агентству.
 async function loadMonth(rest, month) {
-  const [clients, employees, media, planPosts, stories, adjustments] = await Promise.all([
+  const [clients, employees, media, planPosts, stories, adjustments, rules, marks, shoots] = await Promise.all([
     rest('GET', `clients?select=${enc('id,name,color,package,smm_id,operator_id,instagram_account_id,total_posts')}&is_active=is.true`),
-    rest('GET', 'employees?select=id,name,role'),
+    rest('GET', 'employees?select=id,name,role,created_at'),
     rest('GET', `instagram_media?select=client_id,published_on&published_on=gte.${month.from}&published_on=lte.${month.to}&limit=5000`),
     rest('GET', `posts?select=client_id,publish_date,post_type&status=eq.published&publish_date=gte.${month.from}&publish_date=lte.${month.to}&limit=5000`),
     rest('GET', `stories_daily?select=client_id,day,plan,done,package,smm_id,operator_id&day=gte.${month.from}&day=lte.${month.to}&limit=5000`).catch(() => []),
     rest('GET', `kpi_adjustments?select=id,employee_id,kind,metric,client_id,day,month,amount,reason&month=eq.${month.from}`),
+    // До миграции db/office.sql таблиц нет: метрики прихода просто не будет.
+    rest('GET', 'office_rules?select=starts_on,start_time,grace_min,days,closed').catch(() => []),
+    rest('GET', `office_marks?select=employee_id,day,arrived_at,place&day=gte.${month.from}&day=lte.${month.to}&limit=5000`).catch(() => []),
+    rest('GET', `shoots?select=shoot_date,time_start,status,operator_id,smm_id&status=neq.cancelled&time_start=lte.11:00:00&shoot_date=gte.${month.from}&shoot_date=lte.${month.to}&limit=5000`),
   ])
 
   // Первая публикация клиента: до неё «Выкладка в срок» не считается.
@@ -45,6 +49,7 @@ async function loadMonth(rest, month) {
     employees: employees || [],
     clients: clients || [], month, media: media || [], firstMedia, planPosts: planPosts || [],
     stories: stories || [], adjustments: adjustments || [],
+    office: { rules: rules?.[0] || null, marks: marks || [], shoots: shoots || [], since: teamSince(employees || []) },
   }
 }
 

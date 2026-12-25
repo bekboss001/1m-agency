@@ -8,14 +8,14 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { today, parseYmd } from '../lib/tz'
 import { planState } from '../lib/postPlan'
 import { planWindow, windowTitle } from '../lib/planWindow'
-import { D, ARCHIVO, GROTESK, NUM, POST_STATUS, POST_TYPES } from './tokens'
+import { D, FONT, NUM, POST_STATUS, POST_TYPES } from './tokens'
 import { Icon, LimeButton } from './ui'
 import {
   fetchClients, fetchEmployees, fetchPosts, fetchPostCounts,
   patchPost, createPost, deletePost, unlinkPostFromInstagram,
 } from './data'
 
-const COLS = '34px minmax(0,1fr) 148px 150px 152px 132px 36px'
+const COLS = '34px minmax(0,1fr) 118px 188px 152px 132px 36px'
 const dayDiff = iso => (iso ? Math.round((parseYmd(iso) - parseYmd(today())) / 86400000) : null)
 
 // Периоды плана считает общий модуль lib/planWindow.js: то же определение
@@ -164,10 +164,9 @@ export default function ScreenPlan() {
         display: 'flex', flexDirection: 'column', minHeight: 0,
       }}>
         <div style={{
-          padding: '18px 14px 10px', fontFamily: GROTESK, fontSize: 9.5,
-          letterSpacing: '0.2em', color: D.mut2,
+          padding: '18px 14px 10px', fontFamily: FONT, fontSize: 11.5, color: D.mut2,
         }}>
-          КЛИЕНТЫ
+          Клиенты
         </div>
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 8px 12px' }}>
           {clients.map(c => {
@@ -181,7 +180,7 @@ export default function ScreenPlan() {
                   padding: '8px 10px', borderRadius: 9, border: 'none', textAlign: 'left',
                   background: on ? D.active : 'transparent',
                   color: on ? D.white : D.t4,
-                  fontFamily: GROTESK, fontSize: 13, fontWeight: on ? 700 : 500,
+                  fontFamily: FONT, fontSize: 13, fontWeight: on ? 700 : 500,
                   transition: 'background 120ms ease',
                 }}
               >
@@ -189,7 +188,7 @@ export default function ScreenPlan() {
                 <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {c.name}
                 </span>
-                <span style={{ fontFamily: GROTESK, fontSize: 11, color: D.mut2, flex: 'none', ...NUM }}>
+                <span style={{ fontFamily: FONT, fontSize: 11, color: D.mut2, flex: 'none', ...NUM }}>
                   {counts[c.id] || 0}
                 </span>
               </button>
@@ -202,11 +201,11 @@ export default function ScreenPlan() {
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         <div style={{ padding: '22px 26px 0', display: 'flex', alignItems: 'flex-start', gap: 20 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <h1 style={{ margin: 0, fontFamily: ARCHIVO, fontWeight: 800, fontSize: 24, letterSpacing: '-0.02em', color: D.t1 }}>
+            <h1 style={{ margin: 0, fontFamily: FONT, fontWeight: 700, fontSize: 24, letterSpacing: '-0.02em', color: D.t1 }}>
               {loading ? '…' : active?.name || 'Нет клиентов'}
             </h1>
             {active && (
-              <div style={{ fontFamily: GROTESK, fontSize: 12, color: D.mut2, marginTop: 5 }}>
+              <div style={{ fontFamily: FONT, fontSize: 12, color: D.mut2, marginTop: 5 }}>
                 Выпущено {planState(active).planDone} из {planState(active).plan}{planState(active).debt > 0 ? ` · долг ${planState(active).debtDone}/${planState(active).debt}` : ''} · СММ {empName(active.smmId)} · оператор {empName(active.operatorId)}
               </div>
             )}
@@ -224,7 +223,7 @@ export default function ScreenPlan() {
         {err && (
           <div style={{
             margin: '14px 26px 0', padding: '10px 14px', borderRadius: 9,
-            background: D.errBg, color: D.err, fontFamily: GROTESK, fontSize: 12.5,
+            background: D.errBg, color: D.err, fontFamily: FONT, fontSize: 12.5,
           }}>
             {err}
           </div>
@@ -234,14 +233,14 @@ export default function ScreenPlan() {
         <div style={{
           display: 'grid', gridTemplateColumns: COLS, gap: 8, alignItems: 'center',
           padding: '18px 32px 8px',
-          fontFamily: GROTESK, fontSize: 9.5, letterSpacing: '0.16em', color: D.mut2,
+          fontFamily: FONT, fontSize: 11.5, color: D.mut2,
         }}>
           <span style={{ textAlign: 'center' }}>№</span>
-          <span>ТЕМА</span>
-          <span>ТИП</span>
-          <span>ДАТА ПУБЛИКАЦИИ</span>
-          <span>СТАТУС</span>
-          <span>INSTAGRAM</span>
+          <span>Тема</span>
+          <span>Тип</span>
+          <span>Дата публикации</span>
+          <span>Статус</span>
+          <span>Instagram</span>
           <span />
         </div>
 
@@ -322,7 +321,7 @@ function PeriodHeader({ label, count, published, plan, current, open, onToggle, 
         </span>
 
         <span style={{
-          fontFamily: ARCHIVO, fontWeight: 800, fontSize: 13.5,
+          fontFamily: FONT, fontWeight: 700, fontSize: 13.5,
           color: current ? D.t1 : D.t4, letterSpacing: '-0.01em',
         }}>
           {label}
@@ -330,19 +329,19 @@ function PeriodHeader({ label, count, published, plan, current, open, onToggle, 
 
         {current && (
           <span style={{
-            fontFamily: GROTESK, fontSize: 9, fontWeight: 700, letterSpacing: '0.1em',
+            fontFamily: FONT, fontSize: 11.5, fontWeight: 700,
             padding: '3px 7px', borderRadius: 5, background: D.limeBg, color: D.lime, flex: 'none',
           }}>
-            ТЕКУЩИЙ
+            Текущий
           </span>
         )}
 
         <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'baseline', gap: 6, flex: 'none' }}>
-          <span style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, ...NUM }}>
+          <span style={{ fontFamily: FONT, fontSize: 11.5, color: D.mut2, ...NUM }}>
             {published} опубл. из {count}
           </span>
           {plan ? (
-            <span style={{ fontFamily: GROTESK, fontSize: 11.5, color: count < plan ? D.warn : D.mut2, ...NUM }}>
+            <span style={{ fontFamily: FONT, fontSize: 11.5, color: count < plan ? D.warn : D.mut2, ...NUM }}>
               · план {plan}
             </span>
           ) : null}
@@ -360,7 +359,7 @@ function PeriodHeader({ label, count, published, plan, current, open, onToggle, 
             flex: 'none', height: 38, padding: '0 12px', borderRadius: 9,
             border: `1px solid ${D.b6}`, background: h ? D.ctrl : 'transparent',
             color: exporting ? D.mut2 : D.t4,
-            fontFamily: GROTESK, fontSize: 10.5, fontWeight: 700, letterSpacing: '0.1em',
+            fontFamily: FONT, fontSize: 12, fontWeight: 700,
             transition: 'background 120ms ease, color 120ms ease',
           }}
         >
@@ -374,8 +373,8 @@ function PeriodHeader({ label, count, published, plan, current, open, onToggle, 
 function PlanMetric({ value, label, color = D.white }) {
   return (
     <div style={{ textAlign: 'left' }}>
-      <div style={{ fontFamily: ARCHIVO, fontWeight: 800, fontSize: 18, color, lineHeight: 1.1, ...NUM }}>{value}</div>
-      <div style={{ fontFamily: GROTESK, fontSize: 10.5, color: D.mut2, marginTop: 2 }}>{label}</div>
+      <div style={{ fontFamily: FONT, fontWeight: 700, fontSize: 18, color, lineHeight: 1.1, ...NUM }}>{value}</div>
+      <div style={{ fontFamily: FONT, fontSize: 10.5, color: D.mut2, marginTop: 2 }}>{label}</div>
     </div>
   )
 }
@@ -404,7 +403,7 @@ function PostRow({ n, post, missing, onPatch, onUnlink, onDelete }) {
         transition: 'background 120ms ease',
       }}
     >
-      <span style={{ textAlign: 'center', fontFamily: GROTESK, fontSize: 11.5, color: D.quiet, ...NUM }}>{n}</span>
+      <span style={{ textAlign: 'center', fontFamily: FONT, fontSize: 11.5, color: D.quiet, ...NUM }}>{n}</span>
 
       <ThemeInput value={post.title || ''} onCommit={v => onPatch(post.id, { title: v })} />
 
@@ -413,7 +412,7 @@ function PostRow({ n, post, missing, onPatch, onUnlink, onDelete }) {
         onChange={e => onPatch(post.id, { post_type: e.target.value })}
         style={{
           height: 30, borderRadius: 8, border: 'none', outline: 'none', padding: '0 8px',
-          background: D.input3, color: D.t3, fontFamily: GROTESK, fontSize: 12.5, cursor: 'pointer',
+          background: D.input3, color: D.t3, fontFamily: FONT, fontSize: 12.5, cursor: 'pointer',
         }}
       >
         {Object.entries(POST_TYPES).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
@@ -427,11 +426,11 @@ function PostRow({ n, post, missing, onPatch, onUnlink, onDelete }) {
           style={{
             width: 108, flex: 'none', height: 30, borderRadius: 8, border: 'none', outline: 'none',
             padding: '0 8px', background: D.input3, color: D.t3,
-            fontFamily: GROTESK, fontSize: 12.5, colorScheme: 'dark',
+            fontFamily: FONT, fontSize: 12.5, colorScheme: 'dark',
           }}
         />
         {deadline && (
-          <span style={{ fontFamily: GROTESK, fontSize: 10.5, color: deadline.color, whiteSpace: 'nowrap' }}>
+          <span style={{ fontFamily: FONT, fontSize: 10.5, color: deadline.color, whiteSpace: 'nowrap' }}>
             {deadline.text}
           </span>
         )}
@@ -442,7 +441,7 @@ function PostRow({ n, post, missing, onPatch, onUnlink, onDelete }) {
         onChange={e => onPatch(post.id, { status: e.target.value })}
         style={{
           height: 30, borderRadius: 8, border: 'none', outline: 'none', padding: '0 8px',
-          background: st.bg, color: st.color, fontFamily: GROTESK, fontSize: 12.5,
+          background: st.bg, color: st.color, fontFamily: FONT, fontSize: 12.5,
           fontWeight: 700, cursor: 'pointer',
         }}
       >
@@ -466,16 +465,16 @@ function InstagramCell({ post, missing, onUnlink }) {
           target="_blank"
           rel="noreferrer"
           title="Открыть публикацию"
-          style={{ fontFamily: GROTESK, fontSize: 12, fontWeight: 700, color: D.lime, textDecoration: 'none', whiteSpace: 'nowrap' }}
+          style={{ fontFamily: FONT, fontSize: 12, fontWeight: 700, color: D.lime, textDecoration: 'none', whiteSpace: 'nowrap' }}
         >
           пост ↗
         </a>
         {post.off_plan && (
           <span
             title="Публикация вышла, а в контент-плане её не было: пост создан сверкой"
-            style={{ fontFamily: GROTESK, fontSize: 10, fontWeight: 700, letterSpacing: '0.04em', color: D.warn, whiteSpace: 'nowrap' }}
+            style={{ fontFamily: FONT, fontSize: 12, fontWeight: 700, color: D.warn, whiteSpace: 'nowrap' }}
           >
-            ВНЕ ПЛАНА
+            Вне плана
           </span>
         )}
         <button
@@ -492,7 +491,7 @@ function InstagramCell({ post, missing, onUnlink }) {
     return (
       <span
         title="Пост отмечен опубликованным, но в ленте Instagram сверка его не нашла"
-        style={{ fontFamily: GROTESK, fontSize: 11, fontWeight: 700, color: D.err, whiteSpace: 'nowrap' }}
+        style={{ fontFamily: FONT, fontSize: 11, fontWeight: 700, color: D.err, whiteSpace: 'nowrap' }}
       >
         нет в Instagram
       </span>
@@ -545,7 +544,7 @@ function ThemeInput({ value, onCommit }) {
       placeholder="Тема публикации"
       style={{
         width: '100%', height: 34, borderRadius: 8, border: 'none', outline: 'none',
-        padding: '0 10px', fontFamily: GROTESK, fontSize: 13.5, fontWeight: 500, color: D.t2,
+        padding: '0 10px', fontFamily: FONT, fontSize: 13.5, fontWeight: 500, color: D.t2,
         background: focus || hover ? '#191919' : 'transparent',
         boxShadow: focus ? `inset 0 0 0 1px ${D.lime}` : 'none',
         transition: 'background 120ms ease',
@@ -584,11 +583,11 @@ function NewRowButton({ onClick, disabled }) {
       onMouseEnter={() => setH(true)}
       onMouseLeave={() => setH(false)}
       style={{
-        height: 44, borderRadius: 11, border: 'none', textAlign: 'left', paddingLeft: 44,
+        height: 44, borderRadius: 11, border: 'none', padding: '0 18px', whiteSpace: 'nowrap',
         background: h && !disabled ? D.ctrl : '#0c0c0c',
         boxShadow: `inset 0 0 0 1px ${D.b2}`,
         color: h && !disabled ? D.lime : D.mut2,
-        fontFamily: GROTESK, fontSize: 13,
+        fontFamily: FONT, fontSize: 13,
         opacity: disabled ? 0.5 : 1,
         transition: 'background 120ms ease, color 120ms ease',
       }}

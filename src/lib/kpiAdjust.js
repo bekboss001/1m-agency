@@ -14,8 +14,8 @@ function result({ error }) {
   return { error: error.message }
 }
 
-/** Зачесть пропущенный день: metric 'stories' или 'onTime'. */
-export async function excuseDay({ emp, metric, clientId, day, reason }) {
+/** Зачесть пропущенный день: metric 'stories', 'onTime' или 'office' (там без клиента). */
+export async function excuseDay({ emp, metric, clientId = null, day, reason }) {
   return result(await supabase.from('kpi_adjustments').insert({
     employee_id: emp, kind: 'excuse', metric, client_id: clientId,
     day, month: firstOfMonth(day), reason: reason.trim(),

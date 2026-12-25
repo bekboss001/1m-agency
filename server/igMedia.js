@@ -6,6 +6,7 @@
 // Сторис живут отдельным краем Graph API (fetchStories) и в /media не приходят.
 
 import { astanaDate, parseIgTime } from './contractPeriod.js'
+import { clip } from './text.js'
 import { mediaKind } from './matchPosts.js'
 
 export const GRAPH = 'https://graph.facebook.com/v19.0'
@@ -90,11 +91,56 @@ export async function fetchFeed(accountId, since, token) {
       date: astanaDate(m.timestamp),
       kind: mediaKind(m),
       permalink: m.permalink || null,
-      caption: String(m.caption || '').split('\n')[0].trim().slice(0, 90),
+      caption: clip(String(m.caption || '').split('\n')[0].trim(), 90),
     }))
     .filter(m => m.kind)
     // Порядок считаем сами: закреплённые посты лента отдаёт вне хронологии.
     .sort((a, b) => a.ms - b.ms)
 
   return { media, error: null }
+}
+
+// Картинка публикации. У видео это обложка: сам файл Meta не отдаёт, если в
+// ролике музыка из библиотеки Instagram, а обложка есть почти всегда.
+const imageOf = m => m.thumbnail_url || (m.media_type === 'VIDEO' ? null : m.media_url) || null
+
+// Экран ждёт ответа, поэтому один зависший аккаунт не должен держать остальных.
+async function quick(url) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) })
+    return await res.json()
+  } catch {
+    return { error: { message: 'Instagram не ответил вовремя' } }
+  }
+}
+
+/**
+ * Сегодняшний день аккаунта для главной: аватарка, сторис с начала выкладки и
+ * вышедшие сегодня посты, с картинками.
+ *
+ * Ссылки на картинки временные, хранить их нельзя: каждый раз берём свежие.
+ *
+ * @param from   момент UTC, с которого считаются сторис (09:00 по Астане)
+ * @param today  день по Астане
+ * @returns { avatar, stories, posts, error } — stories или posts равны null,
+ *   если именно их Meta не отдала
+ */
+export async function fetchDay(accountId, { from, today }, token) {
+  const [st, acc] = await Promise.all([
+    quick(`${GRAPH}/${accountId}/stories?fields=id,timestamp,media_type,media_url,thumbnail_url,permalink&limit=100&access_token=${token}`),
+    quick(`${GRAPH}/${accountId}?fields=profile_picture_url,media.limit(15)%7Bid,timestamp,media_type,media_product_type,media_url,thumbnail_url,permalink%7D&access_token=${token}`),
+  ])
+  const error = st.error || acc.error
+  return {
+    avatar: acc.profile_picture_url || null,
+    stories: st.error ? null : (st.data || [])
+      .filter(m => m.timestamp && parseIgTime(m.timestamp) >= from)
+      .map(m => ({ id: m.id, ms: parseIgTime(m.timestamp), video: m.media_type === 'VIDEO', image: imageOf(m), permalink: m.permalink || null }))
+      .sort((a, b) => a.ms - b.ms),
+    posts: acc.error ? null : (acc.media?.data || [])
+      .filter(m => m.timestamp && mediaKind(m) && astanaDate(m.timestamp) === today)
+      .map(m => ({ id: m.id, ms: parseIgTime(m.timestamp), kind: mediaKind(m), image: imageOf(m), permalink: m.permalink || null }))
+      .sort((a, b) => a.ms - b.ms),
+    error: error ? graphError(error) : null,
+  }
 }

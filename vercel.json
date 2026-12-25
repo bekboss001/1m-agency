@@ -59,12 +59,19 @@
   "functions": {
     "api/telegram.js": {
       "maxDuration": 60
+    },
+    "api/assistant.js": {
+      "maxDuration": 300
     }
   },
   "crons": [
     {
       "path": "/api/sync",
       "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/assistant",
+      "schedule": "0 1 * * 1"
     }
   ]
 }

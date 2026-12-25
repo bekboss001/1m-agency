@@ -1,673 +1,438 @@
-// Таргет (вариант 1a): собственный селектор клиента, независимый от
-// контент-плана, и строки, раскрывающиеся в четыре метрики.
+// Таргет на телефоне, только для владельца: сколько потрачено, что это дало
+// и у кого результат подорожал.
 //
-// Данные идут через /api/meta-insights — токен Meta на сервере, в браузер
-// он не попадает.
+// Клиент выбирается сверху или нажатием в списке и живёт в адресе (?client=):
+// жест «назад» возвращает ко всем. Кампании всех кабинетов загружены сразу,
+// поэтому выбор ничего не догружает. Прошлый период догружается после основного: без него цена результата ни о чём не говорит.
+//
+// Данные идут через /api/meta-insights: токен Meta остаётся на сервере.
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { RefreshCw, Share, Sparkles, ChevronRight, ChevronDown, Users, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { ymd } from '../lib/tz'
-import { todayDate, addDays } from './todayTasks'
+import { today as todayIso } from '../lib/tz'
+import { addDaysIso } from '../lib/staffKpi'
 import { streamAi } from '../lib/streamAi'
 import { targetReportText } from '../lib/targetReport'
-import { GOALS, mergeSummaries, goalMetrics, goalLine, goalResult, fmtNum, fmtMoney, fmtCompact } from '../lib/adGoals'
-import { loadAccounts, analysisPayload } from '../lib/targetAnalysis'
-import { sendToTelegram, chatsFor } from '../lib/telegramBot'
-import {
-  T, SANS, OSW, MONO, mono, useToast, Toast, Sheet, SheetRow, ClientSelector, SectionTitle,
-} from './ui'
+import { GOALS, accountAds, mergeSummaries, goalMetrics, goalResult, plural, fmtNum, fmtMoney, fmtCompact } from '../lib/adGoals'
+import { loadAccounts, fetchAccount, analysisPayload, periodDates, previousPeriod } from '../lib/targetAnalysis'
+import { fetchAvatars, knownAvatars } from '../lib/instagram'
+import InstallHint from './InstallHint'
+import HomeSheet from './HomeSheet'
+import ClientPicker from './ClientPicker'
+import Outgoing from './Outgoing'
+import { Avatar, RowList, Note } from './Screen'
+import { useToast } from './ui'
+import { dayMonth } from './words'
+import './home.css'
 
+const dm = iso => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`
+const span = (since, until) => ({ body: { since, until }, label: `${dm(since)} – ${dm(until)}` })
+// label идёт в отчёт, say — в подпись «Потрачено …».
 const PERIODS = [
-  ['yesterday', 'ВЧЕРА'],
-  ['today', 'СЕГОДНЯ'],
-  ['last_7d', '7 ДНЕЙ'],
-  ['last_30d', '30 ДНЕЙ'],
-  ['this_month', 'ЭТОТ МЕСЯЦ'],
+  { body: { datePreset: 'today' }, label: 'Сегодня', say: 'сегодня' },
+  { body: { datePreset: 'yesterday' }, label: 'Вчера', say: 'вчера' },
+  { body: { datePreset: 'last_7d' }, label: '7 дней' },
+  { body: { datePreset: 'last_30d' }, label: '30 дней' },
 ]
-
-// Готовые диапазоны для шторки: закрывают почти все реальные запросы,
-// чтобы не выставлять две даты вручную ради «прошлого месяца».
-const QUICK_RANGES = [
-  ['14 ДНЕЙ', () => ({ since: ymd(addDays(todayDate(), -13)), until: ymd(todayDate()) })],
-  ['ПРОШЛЫЙ МЕСЯЦ', () => {
-    const t = todayDate()
-    return {
-      since: ymd(new Date(t.getFullYear(), t.getMonth() - 1, 1)),
-      until: ymd(new Date(t.getFullYear(), t.getMonth(), 0)),
-    }
-  }],
-  ['КВАРТАЛ', () => ({ since: ymd(addDays(todayDate(), -89)), until: ymd(todayDate()) })],
+const MORE = [
+  () => ({ body: { datePreset: 'this_month' }, label: 'Этот месяц', say: 'за этот месяц' }),
+  () => {
+    const until = addDaysIso(todayIso().slice(0, 8) + '01', -1)
+    return { ...span(until.slice(0, 8) + '01', until), label: 'Прошлый месяц', say: 'за прошлый месяц' }
+  },
+  () => ({ ...span(addDaysIso(todayIso(), -13), todayIso()), label: '14 дней' }),
+  () => ({ ...span(addDaysIso(todayIso(), -89), todayIso()), label: '90 дней' }),
 ]
+const CLIENTS_SHOWN = 5
+const GOALS_SHOWN = 3
+const CAMPS_SHOWN = 5
+const PICKER_SHOWN = 6
 
-const money = fmtMoney
+// Уже загруженные периоды: переключение туда и обратно не ходит в Meta заново.
+const FRESH_MS = 5 * 60e3
+const seen = new Map()
+
+/* ─────────────────────────────── Слова ──────────────────────────────── */
+
+const compact = n => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : fmtCompact(n))
+const big = (goal, m) => {
+  const { value } = goalResult(goal, m)
+  return goal === 'other' ? fmtMoney(m.spend) : goal === 'reach' ? compact(value) : fmtNum(value)
+}
+const price = (goal, m) => {
+  const { cost } = goalResult(goal, m)
+  if (goal === 'other') return ''
+  return !cost ? 'результата нет' : goal === 'reach' ? `CPM ${fmtMoney(cost)}` : `по ${fmtMoney(cost)}`
+}
+const short = (goal, m) => {
+  if (goal === 'other') return GOALS.other.label
+  const { value } = goalResult(goal, m)
+  return goal === 'reach' ? `Охват ${big(goal, m)}, ${price(goal, m)}` : `${big(goal, m)} ${plural(value || 0, GOALS[goal].unit)} ${price(goal, m)}`
+}
+
+/** Как изменилась цена результата. Мелкие колебания и единичные результаты молчат. */
+function priceShift(goal, now, before) {
+  if (goal === 'other' || !now || !before) return null
+  const a = goalResult(goal, now)
+  const b = goalResult(goal, before)
+  if (!a.cost || !b.cost || a.value < 3 || b.value < 3) return null
+  const k = a.cost / b.cost
+  if (Math.abs(k - 1) < 0.1) return null
+  return { up: k > 1, text: k >= 2 ? `дороже в ${k.toFixed(1).replace('.', ',')} раза` : `${k > 1 ? 'дороже' : 'дешевле'} на ${Math.round(Math.abs(k - 1) * 100)}%` }
+}
+const goalOf = (goals, goal) => goals?.find(g => g.goal === goal)?.m
+const mainGoal = goals => goals.reduce((a, b) => (b.m.spend > a.m.spend ? b : a), goals[0])
+
+/* ─────────────────────────────── Экран ──────────────────────────────── */
 
 export default function MobileTarget() {
-  const [toast, flash] = useToast()
+  const [note, flash] = useToast()
+  const [clients, setClients] = useState(null) // null — ещё не знаем, у кого есть кабинет
+  const [failed, setFailed] = useState(false)
+  const [win, setWin] = useState(PERIODS[2])
+  const [data, setData] = useState(null) // { key, rows, prev, at, error }
+  const [busy, setBusy] = useState(true)
+  const [logos, setLogos] = useState(knownAvatars)
+  const [params, setParams] = useSearchParams()
+  // { type: 'clients' | 'period' | 'report' | 'ai' }
+  const [sheet, setSheet] = useState(null)
+  const close = useCallback(() => setSheet(null), [])
 
-  const [clients, setClients] = useState([])
-  const [rows, setRows] = useState([])           // [{client, m, series}]
-  const [period, setPeriod] = useState('last_7d')
-  // Свой диапазон: пока он задан, пресет не используется.
-  const [range, setRange] = useState(null)          // {since, until} | null
-  const [rangeOpen, setRangeOpen] = useState(false)
-  const [rangeDraft, setRangeDraft] = useState({ since: '', until: '' })
-  const [targetClient, setTargetClient] = useState('all')
-  const [picker, setPicker] = useState(false)
-  const [openRow, setOpenRow] = useState(null)
-  const [exportOpen, setExportOpen] = useState(false)
-  const [exportBody, setExportBody] = useState('')
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
-  const [updatedAt, setUpdatedAt] = useState(null)
-  const [analyzing, setAnalyzing] = useState(false)
-  const [analysisOpen, setAnalysisOpen] = useState(false)
-  const [analysis, setAnalysis] = useState('')
-
-  useEffect(() => {
-    supabase.from('clients').select('id, name, color, meta_account_id')
+  const loadClients = useCallback(async () => {
+    setFailed(false)
+    const { data: list, error } = await supabase.from('clients').select('id, name, meta_account_id, instagram_account_id')
       .eq('is_active', true).order('number')
-      .then(({ data }) => setClients(data || []))
+    if (error) { setFailed(true); setBusy(false); return }
+    const own = (list || []).filter(c => c.meta_account_id)
+    setClients(own)
+    fetchAvatars(own.filter(c => c.instagram_account_id).map(c => c.id)).then(setLogos)
   }, [])
+  useEffect(() => { loadClients() }, [loadClients])
 
-  // Что уходит в функцию: либо пресет, либо диапазон.
-  const windowBody = useMemo(
-    () => (range ? { since: range.since, until: range.until } : { datePreset: period }),
-    [range, period],
-  )
+  // Периоды переключают быстрее, чем отвечает Meta: нужен только последний ответ.
+  const run = useRef(0)
+  const load = useCallback(async (force = false) => {
+    if (!clients) return
+    const turn = ++run.current
+    const live = () => turn === run.current
+    const key = JSON.stringify(win.body)
+    const known = seen.get(key)
+    if (!force && known && Date.now() - known.at < FRESH_MS) { setData(known); setBusy(false); return }
 
-  const load = useCallback(async () => {
-    const connected = clients.filter(c => c.meta_account_id)
-    if (connected.length === 0) { setRows([]); setLoading(false); return }
+    setBusy(true)
+    const { rows, error } = clients.length ? await loadAccounts(clients, win.body) : { rows: [] }
+    if (!live()) return
+    const next = { key, rows, prev: null, at: Date.now(), error: error || (rows.length && rows.every(r => r.error) ? rows[0].error : null) }
+    setData(next)
+    setBusy(false)
+    if (next.error) return
+    seen.set(key, next)
 
-    setLoading(true)
-    setError(null)
-
-    const wanted = targetClient === 'all' ? connected : connected.filter(c => c.id === targetClient)
-    // Кампании грузятся всегда, и по всем кабинетам тоже: без них не понять,
-    // на какие цели ушли деньги, а сводка «переписки на весь бюджет» врёт.
-    const { rows: results, error: fail } = await loadAccounts(wanted, windowBody)
-    if (fail) { setError(fail); setLoading(false); return }
-
-    const firstError = results.find(r => r.error)?.error
-    if (firstError && results.every(r => !r.ads.m)) setError(firstError)
-
-    setRows(results)
-    setUpdatedAt(new Date())
-    setLoading(false)
-  }, [clients, windowBody, targetClient])
-
+    // Сегодня ещё не кончилось: сравнение с полным вчера всегда показывало бы спад.
+    const dates = periodDates(win.body)
+    if (!dates || dates.since === todayIso()) return
+    const before = previousPeriod(dates)
+    const good = rows.filter(r => !r.error)
+    const answers = await Promise.all(good.map(r => fetchAccount(r.client.meta_account_id, before)))
+    const full = { ...next, prev: new Map(good.map((r, i) => [r.client.id, answers[i]])) }
+    if (seen.get(key) === next) seen.set(key, full)
+    if (live()) setData(full)
+  }, [clients, win])
   useEffect(() => { load() }, [load])
 
-  // Свод по выбранному срезу.
-  const total = useMemo(() => ({
-    spend: rows.reduce((s, r) => s + (r.ads.m?.spend || 0), 0),
-    goals: mergeSummaries(rows.map(r => r.ads.goals)),
-  }), [rows])
+  const ready = data?.key === JSON.stringify(win.body)
+  const every = useMemo(() => (ready && !data.error ? data.rows : []), [ready, data])
+  // Кого уже нет в списке (архив, старая ссылка), того не выбираем.
+  const picked = clients?.find(c => c.id === params.get('client')) || null
+  const rows = useMemo(() => (picked ? every.filter(r => r.client.id === picked.id) : every), [every, picked])
+  const choose = id => {
+    close()
+    if (id === (picked?.id || null)) return
+    // Выбор добавляет шаг в историю, сброс и смена клиента — нет.
+    setParams(id ? { client: id } : {}, { replace: !id || Boolean(picked) })
+    window.scrollTo(0, 0)
+  }
+  const prev = useMemo(() => {
+    const out = new Map()
+    if (ready && data.prev) for (const [id, r] of data.prev) if (!r.error) out.set(id, accountAds(r.stats, r.campaigns))
+    return out
+  }, [ready, data])
 
-  // Спарклайн: суммируем ряды по датам, чтобы «все клиенты» тоже были кривой,
-  // а не набором столбиков из ниоткуда.
-  const series = useMemo(() => {
-    const byDate = new Map()
-    for (const r of rows) {
-      for (const p of r.series) byDate.set(p.date, (byDate.get(p.date) || 0) + p.spend)
-    }
-    return [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([, v]) => v).slice(-14)
-  }, [rows])
+  const running = rows.filter(r => r.ads.m?.spend > 0)
+  const silent = rows.filter(r => !r.error && !(r.ads.m?.spend > 0))
+  const broken = rows.filter(r => r.error)
+  const spent = running.reduce((n, r) => n + r.ads.m.spend, 0)
+  const goals = mergeSummaries(running.map(r => r.ads.goals))
+  // Итог сравниваем, только если прошлый период ответил по всем показанным кабинетам.
+  const good = rows.filter(r => !r.error)
+  const was = good.every(r => prev.has(r.client.id)) ? good.map(r => prev.get(r.client.id)) : null
+  const before = was ? was.reduce((n, a) => n + (a.m?.spend || 0), 0) : 0
+  const goalsBefore = was ? mergeSummaries(was.map(a => a.goals)) : null
+  const say = win.say || `за ${win.label}`
 
-  // Дельта считается по факту — последние сутки против предыдущих.
-  const delta = useMemo(() => {
-    if (series.length < 2) return null
-    const [prev, last] = [series[series.length - 2], series[series.length - 1]]
-    if (!prev) return null
-    return Math.round(((last - prev) / prev) * 100)
-  }, [series])
-
-  const maxSpend = Math.max(...rows.map(r => r.ads.m?.spend || 0), 1)
-  const maxBar = Math.max(...series, 1)
-  const active = clients.find(c => c.id === targetClient)
-  const dmy = s => (s ? s.slice(8, 10) + '.' + s.slice(5, 7) : '')
-  const periodLabel = range
-    ? `${dmy(range.since)} — ${dmy(range.until)}`
-    : PERIODS.find(p => p[0] === period)?.[1] || ''
-
-  // Разбор идёт по тем же числам, что уже на экране: текущий период в Meta
-  // второй раз не запрашивается, догружается только прошлый, для сравнения.
+  // Разбор стоит денег: тот же период и те же данные второй раз не спрашиваем.
+  const [ai, setAi] = useState({})
+  const key = `${data?.key}|${data?.at}|${picked?.id || 'all'}`
   async function analyze() {
-    if (analyzing || rows.length === 0) return
-    setAnalyzing(true)
-    setAnalysisOpen(true)
-    setAnalysis('')
-
+    setSheet({ type: 'ai' })
+    if (ai[key] && !ai[key].error) return
+    const put = v => setAi(x => ({ ...x, [key]: v }))
+    put({ busy: true, text: '' })
     const payload = await analysisPayload({
-      rows, windowBody, periodLabel,
-      scope: targetClient === 'all' ? 'все кабинеты' : (active?.name || ''),
+      rows, windowBody: win.body, periodLabel: win.label, prevOf: data.prev,
+      scope: picked ? picked.name : 'все кабинеты',
     })
-
-    const { text, error } = await streamAi(payload, partial => setAnalysis(partial))
-    setAnalyzing(false)
-    if (error) setAnalysis('Не удалось получить разбор.\n\n' + error)
-    else if (!text.trim()) setAnalysis('Модель вернула пустой ответ. Попробуйте ещё раз.')
+    const { text, error } = await streamAi(payload, part => put({ busy: true, text: part }))
+    put(error || !text.trim() ? { text: '', error: error || 'Пустой ответ, попробуйте ещё раз' } : { text })
   }
 
-  // Кампании уже загружены вместе со списком, догружать для выгрузки нечего.
-  function exportText() {
-    setExportOpen(true)
-    setExportBody(targetReportText({
-      rows: rows.map(r => ({ name: r.client.name, stats: r.stats, campaigns: r.campaigns, error: r.error })),
-      periodLabel,
-      dateLabel: new Date().toLocaleDateString('ru-RU'),
-    }))
-  }
-
-  function copyExport() {
-    navigator.clipboard?.writeText(exportBody).then(
-      () => flash('СКОПИРОВАНО'),
-      () => flash('НЕ УДАЛОСЬ СКОПИРОВАТЬ'),
-    )
-  }
+  const live = every.filter(r => r.ads.m?.spend > 0).length
+  const custom = !PERIODS.includes(win)
+  const clock = data?.at ? new Date(data.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : ''
 
   return (
-    <div style={{ paddingBottom: 24 }}>
-
-      <div className="g-topbar" style={{
-        position: 'sticky', top: 0, zIndex: 20,
-        padding: '8px 20px 12px',
-        display: 'flex', flexDirection: 'column', gap: 14,
-      }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-          <span style={{ font: `700 26px ${OSW}`, color: T.text }}>ТАРГЕТ</span>
-          <span style={{ color: T.muted, ...mono(500, 10, '.1em') }}>
-            {updatedAt
-              ? `ОБНОВЛЕНО ${String(updatedAt.getHours()).padStart(2, '0')}:${String(updatedAt.getMinutes()).padStart(2, '0')}`
-              : 'ОБНОВЛЯЕМ…'}
-          </span>
-        </div>
-
-        <ClientSelector
-          color={active?.color}
-          name={active?.name || 'Все клиенты'}
-          meta={targetClient === 'all'
-            ? `${clients.filter(c => c.meta_account_id).length} КАБИНЕТОВ · ${periodLabel}`
-            : `ОДИН КАБИНЕТ · ${periodLabel}`}
-          onOpen={() => setPicker(true)}
-        />
-
-        <div className="m-hscroll" style={{ display: 'flex', gap: 6, margin: '0 -20px', padding: '0 20px' }}>
-          {PERIODS.map(([id, label]) => {
-            const on = !range && period === id
-            return (
-              <button
-                key={id}
-                onClick={() => { setRange(null); setPeriod(id) }}
-                style={{
-                  flex: 'none', padding: '9px 12px', borderRadius: 11, border: 'none', minHeight: 36,
-                  background: on ? T.accent : T.surface2,
-                  color: on ? T.onAccent : T.text2,
-                  ...mono(600, 10.5, '.06em'),
-                }}
-              >
-                {label}
-              </button>
-            )
-          })}
-
-          {/* Свой диапазон — последним в той же ленте, чтобы не заводить
-              отдельную строку ради редкого действия. */}
-          <button
-            onClick={() => {
-              setRangeDraft(range || { since: ymd(addDays(todayDate(), -6)), until: ymd(todayDate()) })
-              setRangeOpen(true)
-            }}
-            style={{
-              flex: 'none', display: 'flex', alignItems: 'center', gap: 6,
-              padding: '9px 12px', borderRadius: 11, minHeight: 36,
-              background: range ? T.accent : 'transparent',
-              border: `1px dashed ${range ? T.accent : T.soft}`,
-              color: range ? T.onAccent : T.text2,
-              ...mono(600, 10.5, '.06em'),
-            }}
-          >
-            {range ? periodLabel : 'СВОЙ ПЕРИОД'}
-          </button>
-        </div>
-      </div>
-
-      <div style={{ padding: '18px 20px 0', display: 'flex', flexDirection: 'column', gap: 22 }}>
-
-        {error && (
-          <div style={{
-            background: 'var(--g-glass-3)', border: T.hair,
-            borderRadius: 14, padding: '13px 16px', color: T.hot, font: `500 12px ${SANS}`,
-          }}>
-            {error}
-          </div>
-        )}
-
-        {/* Сводка */}
-        <div style={{ background: T.surface, borderRadius: 20, padding: 18, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div>
-            <div style={{ color: T.muted, ...mono(500, 9.5, '.14em') }}>ПОТРАЧЕНО · {periodLabel}</div>
-            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginTop: 6 }}>
-              <span style={{ font: `700 42px ${OSW}`, color: T.text }}>
-                {loading ? '···' : money(total.spend)}
-              </span>
-              {delta !== null && (
-                <span style={{ color: delta >= 0 ? T.accentText : T.hot, ...mono(600, 12, '.04em') }}>
-                  {delta >= 0 ? '↑' : '↓'} {Math.abs(delta)}% <span style={{ color: T.faint }}>ЗА СУТКИ</span>
-                </span>
-              )}
-            </div>
-          </div>
-
-          {series.length > 1 && (
-            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 36 }}>
-              {series.map((v, i) => (
-                <span
-                  key={i}
-                  style={{
-                    flex: 1, borderRadius: 2, minHeight: 2,
-                    height: `${Math.max((v / maxBar) * 100, 5)}%`,
-                    background: i >= series.length - 3 ? T.accent : T.track,
-                  }}
-                />
-              ))}
-            </div>
-          )}
-
-          {/* По целям: у каждой свой результат и своя цена. Переписки на весь
-              бюджет, как раньше, считали и деньги трафика с охватом. */}
-          <div style={{ borderTop: `1px solid ${T.hair}`, paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {loading ? (
-              <span style={{ color: T.muted, ...mono(500, 10, '.08em') }}>·</span>
-            ) : total.goals.length === 0 ? (
-              <span style={{ color: T.muted, font: `400 12px ${SANS}` }}>За период кампаний не было.</span>
-            ) : total.goals.map(({ goal, m, count }) => (
-              <GoalSummaryRow key={goal} goal={goal} m={m} count={count} share={total.spend ? m.spend / total.spend : 0} />
-            ))}
-          </div>
-        </div>
-
-        {/* Разбор. Кнопка отдельной строкой, а не действием в заголовке
-            секции: разбор это не «ещё один экспорт», он стоит денег и его
-            ждут секунд десять. */}
-        <button
-          onClick={analyze}
-          disabled={loading || rows.length === 0 || analyzing}
-          style={{
-            minHeight: 48, borderRadius: 14, border: 'none',
-            background: rows.length && !loading ? T.accent : T.surface2,
-            color: rows.length && !loading ? T.onAccent : T.muted,
-            ...mono(700, 12, '.06em'),
-          }}
-        >
-          {analyzing ? 'РАЗБИРАЕМ…' : 'РАЗБОР ИИ'}
-        </button>
-
-        {/* По клиентам */}
+    <div className="nh">
+      <header className="nh-top">
         <div>
-          <SectionTitle action="ЭКСПОРТ" onAction={exportText}>
-            {targetClient === 'all' ? 'ПО КЛИЕНТАМ · ПО РАСХОДУ' : `РАЗБИВКА · ${active?.name?.toUpperCase() || ''}`}
-          </SectionTitle>
-
-          {loading ? (
-            <div style={{ display: 'flex', justifyContent: 'center', padding: 30 }}>
-              <div className="spinner" style={{ width: 26, height: 26 }} />
-            </div>
-          ) : rows.length === 0 ? (
-            <div style={{ color: T.muted, font: `400 12px ${SANS}` }}>
-              Ни у одного клиента не привязан рекламный кабинет.
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {rows.map(({ client: c, ads, error: rowError }) => {
-                const m = ads.m
-                const open = openRow === c.id
-                return (
-                  <button
-                    key={c.id}
-                    onClick={() => setOpenRow(open ? null : c.id)}
-                    style={{
-                      display: 'flex', flexDirection: 'column', gap: 11, width: '100%', textAlign: 'left',
-                      background: T.surface, borderRadius: 16, padding: '14px 16px',
-                      border: 'none', color: T.text,
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-                      <span style={{ width: 10, height: 10, borderRadius: 3, background: c.color || T.muted, flex: 'none' }} />
-                      <span style={{ flex: 1, minWidth: 0, font: `600 14px ${SANS}`, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {c.name}
-                      </span>
-                      <span style={{ flex: 'none', ...mono(600, 14, '.02em') }}>{m ? money(m.spend) : '—'}</span>
-                    </div>
-
-                    <span style={{ height: 4, borderRadius: 3, background: T.track, overflow: 'hidden' }}>
-                      <span style={{
-                        display: 'block', height: '100%', borderRadius: 3,
-                        width: `${((m?.spend || 0) / maxSpend) * 100}%`,
-                        background: c.color || T.accent, opacity: .85,
-                      }} />
-                    </span>
-
-                    <span style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                      {!m ? (
-                        <span style={{ color: T.muted, ...mono(500, 10.5, '.08em') }}>{rowError ? rowError.toUpperCase() : 'ДАННЫЕ НЕДОСТУПНЫ'}</span>
-                      ) : ads.goals.length === 0 ? (
-                        <span style={{ color: T.muted, ...mono(500, 10.5, '.08em') }}>НЕТ КАМПАНИЙ ЗА ПЕРИОД</span>
-                      ) : ads.goals.map(({ goal, m: gm }) => (
-                        <span key={goal} style={{ color: T.muted, ...mono(500, 10.5, '.06em') }}>
-                          <span style={{ color: T.text2 }}>{GOALS[goal].label.toUpperCase()}</span> · {goalLine(goal, gm).toUpperCase()}
-                        </span>
-                      ))}
-                    </span>
-
-                    {open && m && ads.goals.map(({ goal, m: gm }) => (
-                      <div key={goal} style={{ borderTop: `1px solid ${T.hair}`, paddingTop: 11 }}>
-                        <div style={{ color: T.muted, marginBottom: 8, ...mono(600, 9, '.12em') }}>{GOALS[goal].label.toUpperCase()}</div>
-                        <MetricGrid items={goalMetrics(goal, gm).slice(0, 6)} />
-                      </div>
-                    ))}
-                  </button>
-                )
-              })}
-            </div>
-          )}
+          <h1>Таргет</h1>
+          <p>{busy ? 'Спрашиваем Meta' : ready && !data.error ? `Обновлено в ${clock}` : 'Нет данных'}</p>
         </div>
+        <button className="nh-look" aria-label="Обновить" disabled={busy} onClick={() => (clients ? load(true) : loadClients())}><RefreshCw size={18} strokeWidth={1.7} className={busy ? 'nh-spin' : ''} /></button>
+        <button className="nh-look" aria-label="Отчёт" disabled={!rows.length} onClick={() => setSheet({ type: 'report' })}><Share size={19} strokeWidth={1.6} /></button>
+      </header>
+      <InstallHint />
 
-        {/* Кампании — только при выбранном клиенте: по всем кабинетам список
-            был бы на сотни строк и потребовал бы запроса на каждый кабинет. */}
-        {targetClient !== 'all' && !loading && (
-          <div>
-            {(() => {
-              // Только кампании, которые крутились за период: остальные
-              // показывали бы пустые карточки.
-              const camps = rows[0]?.ads.camps || []
-              const running = camps.filter(c => c.status === 'ACTIVE')
-              return (
-                <>
-                  <SectionTitle>
-                    {`КАМПАНИИ ЗА ПЕРИОД · ${camps.length} · АКТИВНЫХ ${running.length}`}
-                  </SectionTitle>
-                  {camps.length === 0 ? (
-                    <div style={{ color: T.muted, font: `400 12px ${SANS}` }}>
-                      За выбранный период кампании не крутились.
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                      {camps
-                        .map(c => {
-                          const cm = c.m
-                          const on = c.status === 'ACTIVE'
-                          return (
-                            <div key={c.id || c.name} style={{
-                              display: 'flex', flexDirection: 'column', gap: 8,
-                              background: T.surface, borderRadius: 16, padding: '14px 16px',
-                            }}>
-                              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                                <span style={{ flex: 1, minWidth: 0, font: `600 13.5px/1.3 ${SANS}`, color: T.text }}>
-                                  {c.name}
-                                </span>
-                                <span style={{
-                                  flex: 'none', borderRadius: 7, padding: '4px 8px',
-                                  background: on ? T.accent : T.surface2,
-                                  color: on ? T.onAccent : T.text2,
-                                  ...mono(600, 9, '.06em'),
-                                }}>
-                                  {on ? 'АКТИВНА' : 'ПАУЗА'}
-                                </span>
-                              </div>
+      {clients?.length > 0 && (
+        <div className="nh-card nh-chosen">
+          <button className="who" aria-label={`Клиент: ${picked?.name || 'все'}. Сменить`} onClick={() => setSheet({ type: 'clients' })}>
+            {picked ? <Avatar name={picked.name} src={logos[picked.id]} /> : <span className="nh-ava"><Users size={18} strokeWidth={1.7} /></span>}
+            <span className="txt"><strong>{picked?.name || 'Все клиенты'}</strong></span>
+            {!picked && every.length > 0 && <small>с рекламой: {live}</small>}
+            <ChevronDown size={18} strokeWidth={1.7} />
+          </button>
+          {picked && <button className="all" aria-label="Показать всех клиентов" onClick={() => choose(null)}><X size={18} strokeWidth={1.7} /></button>}
+        </div>
+      )}
 
-                              <span style={{ color: T.muted, ...mono(500, 10, '.08em') }}>
-                                ЦЕЛЬ: {GOALS[c.goal].label.toUpperCase()}
-                              </span>
-
-                              {cm && (
-                                <div style={{ borderTop: `1px solid ${T.hair}`, paddingTop: 10 }}>
-                                  <MetricGrid items={goalMetrics(c.goal, cm).slice(0, 6)} />
-                                </div>
-                              )}
-                            </div>
-                          )
-                        })}
-                    </div>
-                  )}
-                </>
-              )
-            })()}
-          </div>
-        )}
+      <div className="nh-seg nh-period">
+        {PERIODS.map(p => <button key={p.label} aria-pressed={win === p} onClick={() => setWin(p)}>{p.label}</button>)}
+        <button aria-pressed={custom} onClick={() => setSheet({ type: 'period' })}>{custom ? win.label : 'Другой'}</button>
       </div>
 
-      <Sheet open={rangeOpen} title="Свой период" onClose={() => setRangeOpen(false)}>
-        <form
-          onSubmit={e => {
-            e.preventDefault()
-            if (rangeDraft.since > rangeDraft.until) { flash('НАЧАЛО ПОЗЖЕ КОНЦА'); return }
-            setRange({ ...rangeDraft })
-            setRangeOpen(false)
-            setOpenRow(null)
-          }}
-          style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
-        >
-          <div style={{ display: 'flex', gap: 10 }}>
-            {[['since', 'С'], ['until', 'ПО']].map(([key, label]) => (
-              <label key={key} style={{ flex: 1 }}>
-                <span style={{ display: 'block', marginBottom: 6, color: T.muted, ...mono(500, 9.5, '.12em') }}>{label}</span>
-                <input
-                  required
-                  type="date"
-                  max={ymd(todayDate())}
-                  value={rangeDraft[key]}
-                  onChange={e => setRangeDraft({ ...rangeDraft, [key]: e.target.value })}
-                  style={{
-                    width: '100%', minHeight: 44, padding: '11px 13px', borderRadius: 12,
-                    background: T.surface2, border: `1px solid ${T.soft}`, color: T.text,
-                    font: `500 14px ${SANS}`, outline: 'none',
-                  }}
-                />
-              </label>
-            ))}
-          </div>
+      {(failed || (ready && data.error)) && (
+        <div className="nh-card nh-note">{failed ? 'Не удалось загрузить клиентов.' : data.error} <button className="nh-more" onClick={() => (failed ? loadClients() : load(true))}>Повторить</button></div>
+      )}
+      {!failed && !ready && <div className="nh-wait" role="status" aria-label="Загружаем"><i /></div>}
+      {clients?.length === 0 && ready && <div className="nh-card nh-note">Ни у одного клиента не привязан рекламный кабинет. Это делается в карточке клиента.</div>}
 
-          {/* Быстрые заготовки: чаще всего нужен прошлый месяц для отчёта. */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {QUICK_RANGES.map(([label, make]) => (
-              <button
-                key={label}
-                type="button"
-                onClick={() => setRangeDraft(make())}
-                style={{
-                  padding: '9px 12px', borderRadius: 11, border: 'none', minHeight: 36,
-                  background: T.surface2, color: T.text2, ...mono(600, 10, '.04em'),
+      {rows.length > 0 && (
+        <>
+          {!(picked && broken.length > 0) && <section className="nh-card nh-spend">
+            <h2>Потрачено {say}</h2>
+            <div className="sum"><b>{spent ? fmtMoney(spent) : '$0'}</b>{before > 0 && <span>{shiftOf(spent, before)}</span>}</div>
+            <Days rows={running} dates={periodDates(win.body)} />
+            <Goals goals={goals} before={goalsBefore} total={spent} />
+            {/* Одна цель — рядом все её цифры. При нескольких они внутри кампаний. */}
+            {picked && goals.length === 1 && <Metrics items={goalMetrics(goals[0].goal, goals[0].m).slice(2).filter(([k]) => k !== 'Потрачено').slice(0, 6)} />}
+          </section>}
+
+          {running.length > 0 && (
+            <button className="nh-card nh-ai" onClick={analyze}>
+              <Sparkles size={21} strokeWidth={1.6} />
+              <span className="txt"><strong>Разбор ИИ</strong><span>Что работает и что поменять</span></span>
+              <ChevronRight size={18} strokeWidth={1.7} />
+            </button>
+          )}
+
+          {picked && running.length > 0 && <Campaigns key={picked.id + data.key} camps={running[0].ads.camps} />}
+
+          {!picked && running.length > 0 && (
+            <section>
+              <div className="nh-head"><h2>Клиенты</h2><span>{running.length > 1 && 'по расходу'}</span></div>
+              <RowList items={running} shown={CLIENTS_SHOWN}>
+                {({ client: c, ads }) => {
+                  const g = ads.goals.length ? mainGoal(ads.goals) : null
+                  const shift = g && priceShift(g.goal, g.m, goalOf(prev.get(c.id)?.goals, g.goal))
+                  return (
+                    <button key={c.id} className="row" onClick={() => choose(c.id)}>
+                      <Avatar name={c.name} src={logos[c.id]} />
+                      <span className="txt"><strong>{c.name}</strong><span>{g ? short(g.goal, g.m) : 'Кампании не найдены'}</span></span>
+                      <span className="cost"><b>{fmtMoney(ads.m.spend)}</b>{shift && <small className={shift.up ? 'up' : ''}>{shift.text}</small>}</span>
+                    </button>
+                  )
                 }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <button type="submit" style={{
-            marginTop: 4, minHeight: 48, borderRadius: 13, border: 'none',
-            background: T.accent, color: T.onAccent, ...mono(700, 12, '.06em'),
-          }}>
-            ПОКАЗАТЬ
-          </button>
-
-          {range && (
-            <button
-              type="button"
-              onClick={() => { setRange(null); setRangeOpen(false) }}
-              style={{
-                minHeight: 44, borderRadius: 13, background: 'none',
-                border: `1px solid ${T.soft}`, color: T.text2, ...mono(600, 11, '.06em'),
-              }}
-            >
-              ВЕРНУТЬСЯ К ПРЕСЕТАМ
-            </button>
+              </RowList>
+            </section>
           )}
-        </form>
-      </Sheet>
 
-      <Sheet open={analysisOpen} title="Разбор" onClose={() => setAnalysisOpen(false)}>
-        <div style={{ color: T.muted, marginBottom: 10, ...mono(500, 9.5, '.12em') }}>
-          {periodLabel} · {targetClient === 'all' ? 'ВСЕ КАБИНЕТЫ' : (active?.name || '').toUpperCase()}
-        </div>
+          {picked && broken.length > 0 && <div className="nh-card nh-note">Кабинет не отвечает: {broken[0].error}</div>}
 
-        {!analysis && analyzing ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '20px 0' }}>
-            <div className="spinner" style={{ width: 22, height: 22 }} />
-            <span style={{ color: T.muted, ...mono(500, 11, '.08em') }}>ЧИТАЕМ ЦИФРЫ…</span>
-          </div>
-        ) : (
-          <div style={{
-            background: T.surface, border: `1px solid ${T.hair}`, borderRadius: 16,
-            padding: '14px 15px',
-            font: `400 13px/1.6 ${SANS}`, color: T.text,
-            whiteSpace: 'pre-wrap', wordBreak: 'break-word',
-          }}>
-            {analysis}
-          </div>
-        )}
+          {!picked && (silent.length > 0 || broken.length > 0) && (
+            <section>
+              <div className="nh-head"><h2>{silent.length ? 'Реклама не идёт' : 'Нет данных'}</h2><span>{silent.length || ''}</span></div>
+              <div className="nh-card nh-note">
+                {silent.length > 0 && <div>{silent.map(r => r.client.name).join(', ')}</div>}
+                {broken.map(r => <div key={r.client.id} className="miss">{r.client.name}: {r.error}</div>)}
+              </div>
+            </section>
+          )}
+        </>
+      )}
 
-        {analysis && !analyzing && (
-          <button
-            onClick={async () => {
-              try { await navigator.clipboard.writeText(analysis); flash('СКОПИРОВАНО') }
-              catch { flash('НЕ УДАЛОСЬ СКОПИРОВАТЬ') }
-            }}
-            style={{
-              marginTop: 10, minHeight: 46, borderRadius: 13, border: 'none',
-              background: T.accent, color: T.onAccent, ...mono(700, 12, '.06em'),
-            }}
-          >
-            СКОПИРОВАТЬ
-          </button>
-        )}
-
-        {/* Разбор отправляется туда же, куда выгрузка: в чаты с включённым «Таргетом». */}
-        {analysis && !analyzing && (
-          <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <TgSend body={analysis} flash={flash} />
-          </div>
-        )}
-      </Sheet>
-
-      <Sheet open={exportOpen} title="Выгрузка" onClose={() => setExportOpen(false)}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <pre style={{
-              margin: 0, padding: 14, borderRadius: 12, maxHeight: '46dvh', overflow: 'auto',
-              background: T.surface2, border: `1px solid ${T.hair}`, color: T.text,
-              font: `500 12px/1.55 ${MONO}`, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
-            }}>
-              {exportBody}
-            </pre>
-            <button
-              onClick={copyExport}
-              style={{
-                minHeight: 48, borderRadius: 13, border: 'none',
-                background: T.accent, color: T.onAccent, ...mono(700, 12, '.06em'),
-              }}
-            >
-              СКОПИРОВАТЬ
-            </button>
-            {exportOpen && exportBody && <TgSend body={exportBody} flash={flash} />}
-        </div>
-      </Sheet>
-
-      <Sheet open={picker} title="Клиент в таргете" onClose={() => setPicker(false)}>
-        <SheetRow
-          name="Все клиенты"
-          selected={targetClient === 'all'}
-          onClick={() => { setTargetClient('all'); setPicker(false); setOpenRow(null); flash('КЛИЕНТ: ВСЕ') }}
-        />
-        {clients.filter(c => c.meta_account_id).map(c => (
-          <SheetRow
-            key={c.id}
-            color={c.color}
-            name={c.name}
-            selected={targetClient === c.id}
-            onClick={() => { setTargetClient(c.id); setPicker(false); setOpenRow(null); flash('КЛИЕНТ: ' + c.name.toUpperCase()) }}
-          />
-        ))}
-      </Sheet>
-
-      <Toast text={toast} />
+      {sheet?.type === 'clients' && (
+        <ClientPicker title="Чья реклама" whole="Все клиенты" value={picked?.id} shown={PICKER_SHOWN} logos={logos} onClose={close} onPick={choose}
+          items={(every.length ? every : clients.map(client => ({ client }))).map(r => ({
+            id: r.client.id, name: r.client.name, hot: Boolean(r.error),
+            note: !r.ads ? null : r.error ? 'нет данных' : r.ads.m?.spend > 0 ? fmtMoney(r.ads.m.spend) : 'реклама не идёт',
+          }))} />
+      )}
+      {sheet?.type === 'period' && <PeriodSheet win={win} onClose={close} onPick={w => { setWin(w); close() }} />}
+      {sheet?.type === 'report' && (
+        <HomeSheet title="Отчёт" onClose={close} cross>
+          <Outgoing topic="target" flash={flash} text={targetReportText({
+            rows: rows.map(r => ({ name: r.client.name, stats: r.stats, campaigns: r.campaigns, error: r.error })),
+            periodLabel: win.label, dateLabel: new Date().toLocaleDateString('ru-RU'),
+          })} />
+        </HomeSheet>
+      )}
+      {sheet?.type === 'ai' && <AiSheet state={ai[key]} title={picked ? picked.name : 'Разбор ИИ'} say={`Разбор ${say}`} flash={flash} onClose={close} onRetry={analyze} />}
+      <Note text={note} />
     </div>
   )
 }
 
-// Отправка выгрузки в Telegram — в чаты, где владелец включил «Таргет». По
-// кнопке на каждый чат: их обычно один-два, и выбор в одно касание проще
-// списка с подтверждением.
-function TgSend({ body, flash }) {
-  const [tg, setTg] = useState(null)
-  const [sending, setSending] = useState(null)
+const shiftOf = (now, was) => {
+  const p = Math.round((now / was - 1) * 100)
+  return p === 0 ? 'как в прошлый период' : `${p > 0 ? '+' : '−'}${Math.abs(p)}% к прошлому периоду`
+}
 
-  useEffect(() => { chatsFor('target').then(setTg) }, [])
+/* ─────────────────────────────── Сводка ─────────────────────────────── */
 
-  if (!tg) return null
-  if (!tg.chats.length) {
-    return (
-      <div style={{ font: `400 11.5px/1.5 ${SANS}`, color: T.muted }}>
-        {tg.error || 'Отправить в Telegram можно в чат, где включён «Таргет»: Настройки → Бот.'}
-      </div>
-    )
+// Расход по дням. Meta пропускает дни без расхода — ставим нули, иначе пауза на
+// графике не видна. Длинный период складываем по неделям. Сумма дня — по касанию.
+function Days({ rows, dates }) {
+  const [at, setAt] = useState(null)
+  const bars = useMemo(() => {
+    const by = new Map()
+    for (const r of rows) for (const p of r.series || []) by.set(p.date, (by.get(p.date) || 0) + p.spend)
+    const all = []
+    for (let d = dates?.since; d && d <= dates.until; d = addDaysIso(d, 1)) all.push({ from: d, to: d, v: by.get(d) || 0 })
+    if (all.length <= 35) return all
+    const weeks = []
+    for (let i = 0; i < all.length; i += 7) {
+      const w = all.slice(i, i + 7)
+      weeks.push({ from: w[0].from, to: w[w.length - 1].to, v: w.reduce((n, x) => n + x.v, 0) })
+    }
+    return weeks
+  }, [rows, dates?.since, dates?.until]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (bars.length < 2 || !rows.length) return null
+  const max = Math.max(...bars.map(b => b.v), 0.01)
+  const point = e => {
+    const r = e.currentTarget.getBoundingClientRect()
+    setAt(Math.max(0, Math.min(bars.length - 1, Math.floor(((e.clientX - r.left) / r.width) * bars.length))))
   }
-
-  return tg.chats.map(c => (
-    <button
-      key={c.chat_id}
-      disabled={sending !== null}
-      onClick={async () => {
-        setSending(c.chat_id)
-        const r = await sendToTelegram(c.chat_id, body, 'target')
-        setSending(null)
-        flash(r.error ? r.error.toUpperCase() : 'ОТПРАВЛЕНО В TELEGRAM')
-      }}
-      style={{
-        minHeight: 48, borderRadius: 13, border: `1px solid ${T.hair}`,
-        background: T.surface2, color: T.text, opacity: sending !== null ? 0.6 : 1,
-        ...mono(700, 11.5, '.06em'),
-      }}
-    >
-      {sending === c.chat_id ? 'ОТПРАВЛЯЕМ…' : `В TELEGRAM · ${(c.title || '').toUpperCase()}`}
-    </button>
-  ))
-}
-
-// Строка цели в сводке: название, главный результат крупно, цена справа,
-// под ней тонкая полоска доли расхода.
-function GoalSummaryRow({ goal, m, count, share }) {
-  const g = GOALS[goal]
-  const { value, cost } = goalResult(goal, m)
-  const big = goal === 'other' ? fmtMoney(m.spend) : goal === 'reach' ? fmtCompact(value) : fmtNum(value)
+  const key = e => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key]
+    if (step) { e.preventDefault(); setAt(i => Math.max(0, Math.min(bars.length - 1, (i ?? bars.length) + step))) }
+  }
+  const b = bars[at]
+  const name = x => (x.from === x.to ? dayMonth(x.from) : `${dm(x.from)} – ${dm(x.to)}`)
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-        <span style={{ flex: 1, minWidth: 0, color: T.muted, ...mono(500, 9.5, '.1em') }}>
-          {g.label.toUpperCase()}{count ? ` · ${count}` : ''}
-        </span>
-        <span style={{ font: `700 18px ${OSW}`, color: T.text }}>{big}</span>
-        <span style={{ minWidth: 92, textAlign: 'right', color: goal === 'other' ? T.muted : T.accentText, ...mono(600, 11, '.02em') }}>
-          {goal === 'other' ? '' : goal === 'reach' ? `CPM ${fmtMoney(cost)}` : cost ? `по ${fmtMoney(cost)}` : 'нет'}
-        </span>
+    <div className="nh-days">
+      <div className="plot" role="slider" tabIndex={0} aria-label="Расход по дням" aria-valuemin={0} aria-valuemax={bars.length - 1} aria-valuenow={at ?? bars.length - 1}
+        aria-valuetext={`${name(b || bars[bars.length - 1])}: ${money0((b || bars[bars.length - 1]).v)}`}
+        onPointerDown={point} onPointerMove={e => { if (e.buttons || e.pointerType === 'mouse') point(e) }} onPointerLeave={e => { if (e.pointerType === 'mouse') setAt(null) }} onKeyDown={key}>
+        {bars.map((x, i) => <i key={x.from} className={at !== null && i !== at ? 'dim' : ''}><u style={{ height: `${(x.v / max) * 100}%` }} /></i>)}
       </div>
-      <span style={{ height: 3, borderRadius: 2, background: T.track, overflow: 'hidden' }}>
-        <span style={{ display: 'block', height: '100%', width: `${Math.round(share * 100)}%`, background: T.accent, opacity: 0.7 }} />
-      </span>
-      <span style={{ color: T.faint, ...mono(500, 9, '.06em') }}>{fmtMoney(m.spend)} · {Math.round(share * 100)}% БЮДЖЕТА</span>
+      <p>{b ? <><span>{name(b)}</span><b>{money0(b.v)}</b></> : <><span>{dayMonth(bars[0].from)}</span><span>{dayMonth(bars[bars.length - 1].to)}</span></>}</p>
+    </div>
+  )
+}
+const money0 = v => (v > 0 ? fmtMoney(v) : '$0')
+
+// У каждой цели свой результат и своя цена: складывать их между собой нельзя.
+// Порядок общий для приложения: сначала то, что приносит заявки.
+function Goals({ goals, before, total }) {
+  const [all, setAll] = useState(false)
+  if (!goals.length) return <p className="none">За этот период реклама не шла.</p>
+  const hidden = goals.length - GOALS_SHOWN
+  return (
+    <div className="goals">
+      {(all ? goals : goals.slice(0, GOALS_SHOWN)).map(({ goal, m }) => {
+        const shift = priceShift(goal, m, goalOf(before, goal))
+        return (
+          <div key={goal}>
+            <span className="txt"><strong>{GOALS[goal].label}</strong><span>{goal === 'other' ? '' : `${fmtMoney(m.spend)}, `}{Math.round((m.spend / total) * 100)}% бюджета</span></span>
+            <span className="cost"><b>{big(goal, m)}</b><small>{price(goal, m)}{shift && <>, <em className={shift.up ? 'up' : ''}>{shift.text}</em></>}</small></span>
+          </div>
+        )
+      })}
+      {hidden > 0 && !all && <button className="more" onClick={() => setAll(true)}>Другие цели: {hidden}<ChevronDown size={16} strokeWidth={1.8} /></button>}
     </div>
   )
 }
 
-function MetricGrid({ items }) {
+/* ─────────────────────────────── Кампании ───────────────────────────── */
+
+const Metrics = ({ items }) => <dl className="nh-metrics">{items.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+
+function Campaigns({ camps }) {
+  const [open, setOpen] = useState(null)
+  if (!camps.length) return null
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px 10px' }}>
-      {items.map(([label, value]) => (
-        <div key={label} style={{ minWidth: 0 }}>
-          <div style={{ font: `700 15px ${OSW}`, color: T.text }}>{value}</div>
-          <div style={{ marginTop: 2, color: T.muted, ...mono(500, 8.5, '.08em') }}>{label.toUpperCase()}</div>
-        </div>
-      ))}
-    </div>
+    <section>
+      <div className="nh-head"><h2>Кампании</h2><span>{camps.length > 1 && camps.length}</span></div>
+      <RowList items={camps} shown={CAMPS_SHOWN}>
+        {c => {
+          const id = c.id || c.name
+          return (
+            <div key={id} className="camp">
+              <button className="row" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}>
+                <span className="txt"><strong>{c.name}</strong><span>{c.status === 'ACTIVE' ? 'Идёт' : 'На паузе'}, {short(c.goal, c.m).replace(/^./, x => x.toLowerCase())}</span></span>
+                <span className="cost"><b>{fmtMoney(c.m.spend)}</b></span>
+              </button>
+              {open === id && <Metrics items={goalMetrics(c.goal, c.m).filter(([k]) => k !== 'Потрачено').slice(0, 6)} />}
+            </div>
+          )
+        }}
+      </RowList>
+    </section>
+  )
+}
+
+/* ─────────────────────────────── Шторки ─────────────────────────────── */
+
+function PeriodSheet({ win, onClose, onPick }) {
+  const now = periodDates(win.body)
+  const [from, setFrom] = useState(now.since)
+  const [to, setTo] = useState(now.until)
+  const bad = !from || !to ? 'Выберите обе даты' : from > to ? 'Начало позже конца' : null
+  return (
+    <HomeSheet title="Период" onClose={onClose} cross>
+      <div className="nh-crew" style={{ marginTop: 14 }}>
+        {MORE.map(make => { const w = make(); return <button key={w.label} aria-pressed={win.label === w.label} onClick={() => onPick(w)}>{w.label}</button> })}
+      </div>
+      <h3>Свои даты</h3>
+      <div className="nh-dates">
+        <input className="nh-in" type="date" aria-label="С какого дня" max={todayIso()} value={from} onChange={e => setFrom(e.target.value)} />
+        <input className="nh-in" type="date" aria-label="По какой день" max={todayIso()} value={to} onChange={e => setTo(e.target.value)} />
+      </div>
+      {bad && <p className="nh-busy">{bad}</p>}
+      <button className="nh-cta" disabled={Boolean(bad)} onClick={() => onPick(span(from, to))}>Показать</button>
+    </HomeSheet>
+  )
+}
+
+function AiSheet({ state, title, say, flash, onClose, onRetry }) {
+  return (
+    <HomeSheet title={title} onClose={onClose} cross>
+      <p className="nh-lead">{say}</p>
+      {state?.error ? <><p className="nh-busy" role="alert">Разбор не получился: {state.error}</p><button className="nh-cta" onClick={onRetry}>Попробовать ещё раз</button></>
+        : !state || (state.busy && !state.text) ? <div className="nh-reading"><div className="nh-wait" style={{ margin: 0 }}><i /></div>Читаем цифры, это займёт до минуты</div>
+          : state.busy ? <div className="nh-text tall">{state.text}</div>
+            : <Outgoing topic="target" text={state.text} flash={flash} tall />}
+    </HomeSheet>
   )
 }

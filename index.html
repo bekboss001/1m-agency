@@ -14,25 +14,33 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/icon-180.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Grotesk:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Oswald:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600;700&family=Archivo:wght@600;700;800;900&family=Unbounded:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400..700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <style>
+      /* Фон под областью перетягивания: без него резинка скролла показывает белую полосу. */
+      html { background: #1C1512; }
+      html[data-skin="burgundy"] { background: #180A0D; }
+      html[data-skin="light"] { background: #F2F1F1; }
+      @media (min-width: 769px) { html[data-skin] { background: #070707; } }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <!-- Заставка. Вид в src/mobile/home.css, показом и уходом управляет src/lib/splash.js. -->
+    <div id="splash" role="status" aria-label="Загружаем"><span class="nh-logo run"></span></div>
     <script>
       // Ставим тему до первого кадра: если ждать React, человек с ночной темой
       // увидит вспышку светлого экрана.
       (function () {
         try {
           var v = localStorage.getItem('agency-theme') || localStorage.getItem('press-theme') || 'system'
-          var t = v === 'light' || v === 'dark'
+          var t = v === 'burgundy' ? 'dark' : v === 'light' || v === 'dark'
             ? v
             : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
           document.documentElement.setAttribute('data-theme', t)
+          var s = v === 'burgundy' ? v : t
+          document.documentElement.setAttribute('data-skin', s)
           var m = document.querySelector('meta[name="theme-color"]')
-          if (m) m.content = t === 'light' ? '#EEF0F4' : '#08090B'
-          // Фон под областью перетягивания: без него резинка скролла
-          // показывает белую полосу поверх тёмной темы.
-          document.documentElement.style.background = t === 'light' ? '#EEF0F4' : '#08090B'
+          if (m) m.content = innerWidth > 768 ? '#070707' : { light: '#F7D9C6', dark: '#4A2716', burgundy: '#4C101C' }[s]
         } catch (e) {}
       })()
     </script>

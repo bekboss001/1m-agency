@@ -10,7 +10,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
 import { today, parseYmd } from '../lib/tz'
-import { D, ARCHIVO, GROTESK, NUM } from './tokens'
+import { D, FONT, NUM } from './tokens'
 import { Icon, LimeButton } from './ui'
 import { targetReportText } from '../lib/targetReport'
 import { GOALS, mergeSummaries, goalMetrics, goalResult, plural, fmtNum, fmtMoney, fmtCompact } from '../lib/adGoals'
@@ -33,7 +33,7 @@ const GOAL_COLOR = {
 }
 
 const DOW = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
-const LABEL = { fontFamily: GROTESK, fontSize: 10.5, fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: D.quiet }
+const LABEL = { fontFamily: FONT, fontSize: 12, fontWeight: 600, color: D.quiet }
 const COLS = '170px minmax(110px,1fr) 150px 118px 80px 92px'
 
 const money = fmtMoney
@@ -185,8 +185,8 @@ export default function ScreenTarget() {
         {/* Тулбар */}
         <div style={{ flex: 'none', display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <h1 style={{ margin: 0, fontFamily: ARCHIVO, fontSize: 32, fontWeight: 900, letterSpacing: '-0.02em', color: D.t1 }}>Таргет</h1>
-            <span style={{ fontFamily: GROTESK, fontSize: 12.5, color: D.quiet }}>
+            <h1 style={{ margin: 0, fontFamily: FONT, fontSize: 32, fontWeight: 700, letterSpacing: '-0.02em', color: D.t1 }}>Таргет</h1>
+            <span style={{ fontFamily: FONT, fontSize: 12.5, color: D.quiet }}>
               {updatedAt
                 ? `Обновлено ${String(updatedAt.getHours()).padStart(2, '0')}:${String(updatedAt.getMinutes()).padStart(2, '0')} · ${clients.filter(c => c.meta_account_id).length} кабинетов`
                 : 'Обновляем…'}
@@ -204,7 +204,7 @@ export default function ScreenTarget() {
                   style={{
                     border: 'none', height: 32, padding: '0 12px', borderRadius: 9, cursor: 'pointer',
                     background: on ? D.lime : 'transparent', color: on ? D.onLime : D.t4,
-                    fontFamily: GROTESK, fontSize: 13, fontWeight: 700,
+                    fontFamily: FONT, fontSize: 13, fontWeight: 700,
                   }}
                 >
                   {label}
@@ -216,7 +216,7 @@ export default function ScreenTarget() {
               style={{
                 border: 'none', height: 32, padding: '0 12px', borderRadius: 9, cursor: 'pointer',
                 background: range ? D.lime : 'transparent', color: range ? D.onLime : D.t4,
-                fontFamily: GROTESK, fontSize: 13, fontWeight: 700,
+                fontFamily: FONT, fontSize: 13, fontWeight: 700,
               }}
             >
               {range ? periodLabel : 'Свой'}
@@ -230,7 +230,7 @@ export default function ScreenTarget() {
               style={{
                 height: 40, appearance: 'none', WebkitAppearance: 'none', padding: '0 30px 0 14px', maxWidth: 200,
                 borderRadius: 12, border: 'none', outline: 'none', background: '#141414',
-                color: D.t1, fontFamily: GROTESK, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                color: D.t1, fontFamily: FONT, fontSize: 13, fontWeight: 600, cursor: 'pointer',
               }}
             >
               <option value="all">Все клиенты</option>
@@ -248,7 +248,7 @@ export default function ScreenTarget() {
             style={{
               height: 40, padding: '0 16px', borderRadius: 12, border: 'none', cursor: 'pointer',
               background: showAI ? D.limeBg : D.lime, color: showAI ? D.lime : D.onLime,
-              fontFamily: GROTESK, fontSize: 13, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8,
+              fontFamily: FONT, fontSize: 13, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8,
             }}
           >
             <span style={{ width: 7, height: 7, borderRadius: '50%', background: showAI ? D.lime : D.onLime }} />
@@ -269,7 +269,7 @@ export default function ScreenTarget() {
                   onChange={e => setDraft({ ...draft, [k]: e.target.value })}
                   style={{
                     height: 36, borderRadius: 9, border: 'none', outline: 'none', padding: '0 10px',
-                    background: D.input2, color: D.t2, fontFamily: GROTESK, fontSize: 13, colorScheme: 'dark',
+                    background: D.input2, color: D.t2, fontFamily: FONT, fontSize: 13, colorScheme: 'dark',
                   }}
                 />
               </label>
@@ -285,7 +285,7 @@ export default function ScreenTarget() {
         )}
 
         {err && (
-          <div style={{ flex: 'none', padding: '10px 14px', borderRadius: 10, background: D.errBg, color: D.err, fontFamily: GROTESK, fontSize: 13 }}>
+          <div style={{ flex: 'none', padding: '10px 14px', borderRadius: 10, background: D.errBg, color: D.err, fontFamily: FONT, fontSize: 13 }}>
             {err}
           </div>
         )}
@@ -298,11 +298,11 @@ export default function ScreenTarget() {
           <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 18 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <span style={LABEL}>Потрачено · {periodLabel}</span>
-              <span style={{ fontFamily: ARCHIVO, fontSize: 64, fontWeight: 900, letterSpacing: '-0.04em', lineHeight: 0.95, color: D.white, ...NUM }}>
+              <span style={{ fontFamily: FONT, fontSize: 64, fontWeight: 700, letterSpacing: '-0.04em', lineHeight: 0.95, color: D.white, ...NUM }}>
                 {loading ? '···' : money(total.spend)}
               </span>
               {delta !== null && !loading && (
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontFamily: GROTESK, fontSize: 13 }}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontFamily: FONT, fontSize: 13 }}>
                   <span style={{
                     padding: '3px 8px', borderRadius: 6, fontWeight: 700,
                     background: delta >= 0 ? D.limeBg : '#2a1512', color: delta >= 0 ? D.lime : '#ff7a5c',
@@ -313,7 +313,7 @@ export default function ScreenTarget() {
                 </div>
               )}
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontFamily: GROTESK, fontSize: 12.5, color: D.mut2 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontFamily: FONT, fontSize: 12.5, color: D.mut2 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>В среднем в день</span><b style={{ color: D.t1, ...NUM }}>{money(perDay)}</b></div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Прогноз на месяц</span><b style={{ color: D.t1, ...NUM }}>{money(perDay * monthDays)}</b></div>
             </div>
@@ -326,7 +326,7 @@ export default function ScreenTarget() {
                   position: 'absolute', left: 0, right: 0, bottom: `calc(18px + (100% - 18px) * ${perDay / maxDay} * 0.82)`,
                   borderTop: '1px dashed #3a3a3a', pointerEvents: 'none',
                 }}>
-                  <span style={{ position: 'absolute', right: 0, top: -18, fontFamily: GROTESK, fontSize: 10, color: D.quiet, ...NUM }}>ср. {money(perDay)}</span>
+                  <span style={{ position: 'absolute', right: 0, top: -18, fontFamily: FONT, fontSize: 10, color: D.quiet, ...NUM }}>ср. {money(perDay)}</span>
                 </div>
               )}
               {days.map((d, i) => {
@@ -338,7 +338,7 @@ export default function ScreenTarget() {
                     style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', gap: 6 }}
                   >
                     <span style={{
-                      fontFamily: GROTESK, fontSize: 11, fontWeight: 600, textAlign: 'center', whiteSpace: 'nowrap',
+                      fontFamily: FONT, fontSize: 11, fontWeight: 600, textAlign: 'center', whiteSpace: 'nowrap',
                       color: hot ? D.lime : D.quiet, visibility: !dense || hoverBar === i ? 'visible' : 'hidden', ...NUM,
                     }}>
                       {money(d.v)}
@@ -351,7 +351,7 @@ export default function ScreenTarget() {
                 )
               })}
               {days.length === 0 && !loading && (
-                <div style={{ alignSelf: 'center', margin: '0 auto', fontFamily: GROTESK, fontSize: 13, color: D.quiet }}>Расхода за период нет</div>
+                <div style={{ alignSelf: 'center', margin: '0 auto', fontFamily: FONT, fontSize: 13, color: D.quiet }}>Расхода за период нет</div>
               )}
             </div>
             <div style={{ display: 'flex', gap: dense ? 4 : 10 }}>
@@ -360,7 +360,7 @@ export default function ScreenTarget() {
                 const show = !dense || i % 5 === 0 || i === days.length - 1 || hoverBar === i
                 return (
                   <span key={d.date} style={{
-                    flex: 1, minWidth: 0, textAlign: 'center', fontFamily: GROTESK, fontSize: 10.5, fontWeight: 500, whiteSpace: 'nowrap',
+                    flex: 1, minWidth: 0, textAlign: 'center', fontFamily: FONT, fontSize: 10.5, fontWeight: 500, whiteSpace: 'nowrap',
                     color: hoverBar === i ? D.t1 : D.quiet2, visibility: show ? 'visible' : 'hidden', ...NUM,
                   }}>
                     {dense ? dmy(d.date) : `${DOW[dt.getDay()]} ${String(dt.getDate()).padStart(2, '0')}`}
@@ -377,7 +377,7 @@ export default function ScreenTarget() {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <span style={LABEL}>Цели · нажмите, чтобы отфильтровать клиентов</span>
               {goalFilter && (
-                <button onClick={() => setGoalFilter(null)} style={{ border: 'none', background: 'none', color: D.lime, fontFamily: GROTESK, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                <button onClick={() => setGoalFilter(null)} style={{ border: 'none', background: 'none', color: D.lime, fontFamily: FONT, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
                   Сбросить фильтр ×
                 </button>
               )}
@@ -406,19 +406,19 @@ export default function ScreenTarget() {
         <section style={{ flex: 'none', background: '#101010', border: `1px solid ${D.b5}`, borderRadius: 18, overflow: 'hidden' }}>
           <div style={{
             display: 'grid', gridTemplateColumns: COLS, gap: 14, padding: '12px 20px', borderBottom: `1px solid ${D.b4}`,
-            ...LABEL, fontSize: 10, color: D.quiet2,
+            ...LABEL, fontSize: 12, color: D.quiet2,
           }}>
             <span>Клиент</span><span>Расход</span><span>Результат</span><span>Цена vs ср.</span><span>По дням</span><span>Статус</span>
           </div>
 
           {loading ? (
-            <div style={{ padding: '18px 20px', fontFamily: GROTESK, fontSize: 13, color: D.quiet }}>Загрузка…</div>
+            <div style={{ padding: '18px 20px', fontFamily: FONT, fontSize: 13, color: D.quiet }}>Загрузка…</div>
           ) : rows.length === 0 ? (
-            <div style={{ padding: '18px 20px', fontFamily: GROTESK, fontSize: 13, color: D.quiet }}>
+            <div style={{ padding: '18px 20px', fontFamily: FONT, fontSize: 13, color: D.quiet }}>
               Ни у одного клиента не привязан рекламный кабинет. ID добавляется в карточке клиента во вкладке «Таблица».
             </div>
           ) : shown.length === 0 ? (
-            <div style={{ padding: '18px 20px', fontFamily: GROTESK, fontSize: 13, color: D.quiet }}>У клиентов нет кампаний с этой целью.</div>
+            <div style={{ padding: '18px 20px', fontFamily: FONT, fontSize: 13, color: D.quiet }}>У клиентов нет кампаний с этой целью.</div>
           ) : (
             shown.map(r => (
               <ClientRow
@@ -455,7 +455,7 @@ function ToolBtn({ onClick, disabled, children, height = 40 }) {
       disabled={disabled}
       style={{
         height, padding: '0 14px', borderRadius: 12, border: 'none', background: '#141414', cursor: 'pointer',
-        color: D.t1, fontFamily: GROTESK, fontSize: 13, fontWeight: 600, opacity: disabled ? 0.5 : 1,
+        color: D.t1, fontFamily: FONT, fontSize: 13, fontWeight: 600, opacity: disabled ? 0.5 : 1,
       }}
     >
       {children}
@@ -482,11 +482,11 @@ function GoalCard({ g, share, on, dim, onClick }) {
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
         <span style={{ width: 8, height: 8, borderRadius: 3, background: c, flex: 'none' }} />
-        <span style={{ fontFamily: GROTESK, fontSize: 12, fontWeight: 700, color: '#c8c8c2', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{GOALS[g.goal].label}</span>
-        {g.count > 0 && <span style={{ fontFamily: GROTESK, fontSize: 11, color: D.quiet2, marginLeft: 'auto', flex: 'none' }}>{g.count} камп.</span>}
+        <span style={{ fontFamily: FONT, fontSize: 12, fontWeight: 700, color: '#c8c8c2', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{GOALS[g.goal].label}</span>
+        {g.count > 0 && <span style={{ fontFamily: FONT, fontSize: 11, color: D.quiet2, marginLeft: 'auto', flex: 'none' }}>{g.count} камп.</span>}
       </div>
-      <span style={{ fontFamily: ARCHIVO, fontSize: 28, fontWeight: 900, letterSpacing: '-0.02em', lineHeight: 1, color: D.t1, ...NUM }}>{big}</span>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, fontFamily: GROTESK, fontSize: 12, ...NUM }}>
+      <span style={{ fontFamily: FONT, fontSize: 28, fontWeight: 700, letterSpacing: '-0.02em', lineHeight: 1, color: D.t1, ...NUM }}>{big}</span>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, fontFamily: FONT, fontSize: 12, ...NUM }}>
         <span style={{ color: c, fontWeight: 700, whiteSpace: 'nowrap' }}>{costText}</span>
         <span style={{ color: D.quiet, whiteSpace: 'nowrap' }}>{money(g.m.spend)} · {Math.round(share * 100)}%</span>
       </div>
@@ -525,7 +525,7 @@ function ClientRow({ r, max, filter, avgCost, open, onToggle }) {
       >
         <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
           <span style={{ width: 8, height: 8, borderRadius: 3, background: r.client.color || D.off, flex: 'none' }} />
-          <span style={{ fontFamily: GROTESK, fontSize: 14, fontWeight: 700, color: D.t1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.client.name}</span>
+          <span style={{ fontFamily: FONT, fontSize: 14, fontWeight: 700, color: D.t1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.client.name}</span>
         </span>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
@@ -537,24 +537,24 @@ function ClientRow({ r, max, filter, avgCost, open, onToggle }) {
               }} />
             ))}
           </div>
-          <span style={{ width: 64, textAlign: 'right', fontFamily: ARCHIVO, fontWeight: 800, fontSize: 14, color: D.t1, ...NUM }}>{m ? money(m.spend) : '—'}</span>
+          <span style={{ width: 64, textAlign: 'right', fontFamily: FONT, fontWeight: 700, fontSize: 14, color: D.t1, ...NUM }}>{m ? money(m.spend) : '—'}</span>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.25, minWidth: 0 }}>
-          <span style={{ fontFamily: GROTESK, fontSize: 13.5, fontWeight: 700, color: D.t1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', ...NUM }}>
+          <span style={{ fontFamily: FONT, fontSize: 13.5, fontWeight: 700, color: D.t1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', ...NUM }}>
             {main ? resultText(main.goal, main.m) : r.error ? 'нет данных' : '—'}
           </span>
-          <span style={{ fontFamily: GROTESK, fontSize: 11, color: D.quiet, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          <span style={{ fontFamily: FONT, fontSize: 11, color: D.quiet, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {main ? [GOALS[main.goal].label, ...others.map(g => GOALS[g.goal].label.toLowerCase())].join(' + ') : ''}
           </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-          <span style={{ fontFamily: GROTESK, fontSize: 13.5, fontWeight: 700, color: D.t1, ...NUM }}>
+          <span style={{ fontFamily: FONT, fontSize: 13.5, fontWeight: 700, color: D.t1, ...NUM }}>
             {main && main.goal !== 'other' ? (main.goal === 'reach' ? `CPM ${money(cost)}` : money(cost)) : '—'}
           </span>
           {badge && main.goal !== 'other' && (
-            <span style={{ fontFamily: GROTESK, fontSize: 11, fontWeight: 700, padding: '2px 6px', borderRadius: 5, background: badge[0], color: badge[1], ...NUM }}>
+            <span style={{ fontFamily: FONT, fontSize: 11, fontWeight: 700, padding: '2px 6px', borderRadius: 5, background: badge[0], color: badge[1], ...NUM }}>
               {diff > 0 ? '+' : ''}{diff}%
             </span>
           )}
@@ -569,7 +569,7 @@ function ClientRow({ r, max, filter, avgCost, open, onToggle }) {
           ))}
         </div>
 
-        <span style={{ justifySelf: 'start', fontFamily: GROTESK, fontSize: 11.5, fontWeight: 700, padding: '4px 8px', borderRadius: 6, background: status[1], color: status[2], whiteSpace: 'nowrap' }}>
+        <span style={{ justifySelf: 'start', fontFamily: FONT, fontSize: 11.5, fontWeight: 700, padding: '4px 8px', borderRadius: 6, background: status[1], color: status[2], whiteSpace: 'nowrap' }}>
           {status[0]}
         </span>
       </div>
@@ -580,13 +580,13 @@ function ClientRow({ r, max, filter, avgCost, open, onToggle }) {
             <div key={goal}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 8, paddingTop: 10 }}>
                 <span style={{ width: 8, height: 8, borderRadius: 3, background: GOAL_COLOR[goal] }} />
-                <span style={{ ...LABEL, fontSize: 10, color: D.mut2 }}>{GOALS[goal].label}</span>
+                <span style={{ ...LABEL, fontSize: 12, color: D.mut2 }}>{GOALS[goal].label}</span>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0,1fr))', gap: 14 }}>
                 {goalMetrics(goal, gm).slice(0, 7).map(([label, value]) => (
                   <div key={label} style={{ minWidth: 0 }}>
-                    <div style={{ fontFamily: ARCHIVO, fontWeight: 800, fontSize: 15, color: D.t2, ...NUM }}>{value}</div>
-                    <div style={{ fontFamily: GROTESK, fontSize: 10.5, color: D.mut2, marginTop: 2 }}>{label}</div>
+                    <div style={{ fontFamily: FONT, fontWeight: 700, fontSize: 15, color: D.t2, ...NUM }}>{value}</div>
+                    <div style={{ fontFamily: FONT, fontSize: 10.5, color: D.mut2, marginTop: 2 }}>{label}</div>
                   </div>
                 ))}
               </div>
@@ -610,12 +610,12 @@ function Campaigns({ rows, filter }) {
         Кампании за период · {all.length} · активных {running.length}
       </div>
       {camps.length === 0 ? (
-        <div style={{ padding: '0 20px 16px', fontFamily: GROTESK, fontSize: 13, color: D.quiet }}>
+        <div style={{ padding: '0 20px 16px', fontFamily: FONT, fontSize: 13, color: D.quiet }}>
           {all.length ? 'Кампаний с этой целью нет.' : 'За выбранный период кампании не крутились.'}
         </div>
       ) : (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: cols, gap: 16, padding: '8px 20px', borderTop: `1px solid ${D.b4}`, ...LABEL, fontSize: 10, color: D.quiet2 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: cols, gap: 16, padding: '8px 20px', borderTop: `1px solid ${D.b4}`, ...LABEL, fontSize: 12, color: D.quiet2 }}>
             <span>Кампания</span><span>Цель</span><span>Статус</span><span>Результат</span><span>Цена</span><span style={{ textAlign: 'right' }}>Расход</span>
           </div>
           {camps.map(c => {
@@ -623,18 +623,18 @@ function Campaigns({ rows, filter }) {
             const on = c.status === 'ACTIVE'
             return (
               <div key={c.id || c.name} style={{ display: 'grid', gridTemplateColumns: cols, gap: 16, alignItems: 'center', padding: '0 20px', minHeight: 48, borderTop: `1px solid ${D.b2}` }}>
-                <span style={{ fontFamily: GROTESK, fontSize: 13, fontWeight: 600, color: D.t3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 7, fontFamily: GROTESK, fontSize: 12, color: D.t4 }}>
+                <span style={{ fontFamily: FONT, fontSize: 13, fontWeight: 600, color: D.t3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 7, fontFamily: FONT, fontSize: 12, color: D.t4 }}>
                   <span style={{ width: 8, height: 8, borderRadius: 3, background: GOAL_COLOR[c.goal] }} />{GOALS[c.goal].label}
                 </span>
-                <span style={{ justifySelf: 'start', fontFamily: GROTESK, fontSize: 11, fontWeight: 700, padding: '3px 7px', borderRadius: 6, background: on ? D.okBg : D.active, color: on ? D.ok : D.mut }}>
+                <span style={{ justifySelf: 'start', fontFamily: FONT, fontSize: 11, fontWeight: 700, padding: '3px 7px', borderRadius: 6, background: on ? D.okBg : D.active, color: on ? D.ok : D.mut }}>
                   {on ? 'Активна' : 'Пауза'}
                 </span>
-                <span style={{ fontFamily: GROTESK, fontSize: 13, fontWeight: 700, color: D.t1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', ...NUM }} title={resLabel}>
+                <span style={{ fontFamily: FONT, fontSize: 13, fontWeight: 700, color: D.t1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', ...NUM }} title={resLabel}>
                   {c.goal === 'other' ? '—' : resValue}
                 </span>
-                <span style={{ fontFamily: GROTESK, fontSize: 13, color: GOAL_COLOR[c.goal], fontWeight: 700, ...NUM }}>{c.goal === 'other' ? '—' : costValue}</span>
-                <span style={{ textAlign: 'right', fontFamily: ARCHIVO, fontWeight: 800, fontSize: 14, color: D.t1, ...NUM }}>{money(c.m.spend)}</span>
+                <span style={{ fontFamily: FONT, fontSize: 13, color: GOAL_COLOR[c.goal], fontWeight: 700, ...NUM }}>{c.goal === 'other' ? '—' : costValue}</span>
+                <span style={{ textAlign: 'right', fontFamily: FONT, fontWeight: 700, fontSize: 14, color: D.t1, ...NUM }}>{money(c.m.spend)}</span>
               </div>
             )
           })}
@@ -692,8 +692,8 @@ function AiPanel({ text, running, disabled, scope, periodLabel, onRun, onClose }
     }}>
       <div style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 10, padding: '24px 20px 12px' }}>
         <span style={{ width: 10, height: 10, borderRadius: '50%', background: D.lime, boxShadow: `0 0 14px ${D.lime}` }} />
-        <span style={{ fontFamily: ARCHIVO, fontSize: 17, fontWeight: 900, color: D.t1 }}>Разбор ИИ</span>
-        <span style={{ marginLeft: 'auto', fontFamily: GROTESK, fontSize: 11.5, color: D.quiet }}>
+        <span style={{ fontFamily: FONT, fontSize: 17, fontWeight: 700, color: D.t1 }}>Разбор ИИ</span>
+        <span style={{ marginLeft: 'auto', fontFamily: FONT, fontSize: 11.5, color: D.quiet }}>
           {sections.filter(s => s.title).length ? `${sections.filter(s => s.title).length} ${plural(sections.filter(s => s.title).length, ['раздел', 'раздела', 'разделов'])}` : ''}
         </span>
         <button onClick={onClose} title="Скрыть" style={{ border: 'none', background: 'none', color: D.mut, padding: 2, cursor: 'pointer' }}>
@@ -704,10 +704,10 @@ function AiPanel({ text, running, disabled, scope, periodLabel, onRun, onClose }
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '0 20px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
         {!text && !running && (
           <div style={{ flex: 'none', borderRadius: 16, background: '#121212', border: `1px solid ${D.b6}`, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <span style={{ fontFamily: GROTESK, fontSize: 15, fontWeight: 700, color: D.t1, lineHeight: 1.35 }}>
+            <span style={{ fontFamily: FONT, fontSize: 15, fontWeight: 700, color: D.t1, lineHeight: 1.35 }}>
               Что происходит с рекламой и что делать
             </span>
-            <span style={{ fontFamily: GROTESK, fontSize: 12.5, color: D.mut2, lineHeight: 1.45 }}>
+            <span style={{ fontFamily: FONT, fontSize: 12.5, color: D.mut2, lineHeight: 1.45 }}>
               Срез: {scope}, {periodLabel.toLowerCase()}. Каждая кампания по метрике своей цели, сравнение с прошлым таким же периодом, план на неделю и идеи для тестов.
             </span>
             <LimeButton onClick={onRun} disabled={disabled} style={{ alignSelf: 'flex-start' }}>Разобрать</LimeButton>
@@ -715,7 +715,7 @@ function AiPanel({ text, running, disabled, scope, periodLabel, onRun, onClose }
         )}
 
         {running && !text && (
-          <div style={{ fontFamily: GROTESK, fontSize: 13, color: D.mut2, padding: '6px 0' }}>Читаем цифры и сравниваем с прошлым периодом…</div>
+          <div style={{ fontFamily: FONT, fontSize: 13, color: D.mut2, padding: '6px 0' }}>Читаем цифры и сравниваем с прошлым периодом…</div>
         )}
 
         {sections.map((s, i) => {
@@ -724,22 +724,22 @@ function AiPanel({ text, running, disabled, scope, periodLabel, onRun, onClose }
             <div key={i} style={{ flex: 'none', borderRadius: 16, background: '#121212', border: `1px solid ${D.b6}`, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
               {s.title && (
                 <span style={{
-                  alignSelf: 'flex-start', fontFamily: GROTESK, fontSize: 10, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase',
+                  alignSelf: 'flex-start', fontFamily: FONT, fontSize: 12, fontWeight: 700,
                   padding: '3px 7px', borderRadius: 5, background: tone[2], color: tone[1],
                 }}>
-                  {s.title}
+                  {s.title[0] + s.title.slice(1).toLowerCase()}
                 </span>
               )}
               {s.lines.map((l, j) => {
                 const bullet = l.startsWith('•')
                 const body = bullet ? l.slice(1).trim() : l
                 return bullet ? (
-                  <div key={j} style={{ display: 'flex', gap: 8, fontFamily: GROTESK, fontSize: 12.5, lineHeight: 1.45, color: D.t3 }}>
+                  <div key={j} style={{ display: 'flex', gap: 8, fontFamily: FONT, fontSize: 12.5, lineHeight: 1.45, color: D.t3 }}>
                     <span style={{ color: tone[1], flex: 'none' }}>•</span>
                     <span style={{ textWrap: 'pretty' }}><Verdict line={body} /></span>
                   </div>
                 ) : (
-                  <span key={j} style={{ fontFamily: GROTESK, fontSize: 12.5, lineHeight: 1.45, color: D.mut2, textWrap: 'pretty' }}>{body}</span>
+                  <span key={j} style={{ fontFamily: FONT, fontSize: 12.5, lineHeight: 1.45, color: D.mut2, textWrap: 'pretty' }}>{body}</span>
                 )
               })}
             </div>
@@ -753,14 +753,14 @@ function AiPanel({ text, running, disabled, scope, periodLabel, onRun, onClose }
             <button
               disabled={running}
               onClick={() => navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) })}
-              style={{ flex: 1, height: 36, borderRadius: 10, border: 'none', background: D.active, color: D.t1, fontFamily: GROTESK, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', opacity: running ? 0.5 : 1 }}
+              style={{ flex: 1, height: 36, borderRadius: 10, border: 'none', background: D.active, color: D.t1, fontFamily: FONT, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', opacity: running ? 0.5 : 1 }}
             >
               {copied ? 'Скопировано' : 'Скопировать'}
             </button>
             <button
               onClick={onRun}
               disabled={running || disabled}
-              style={{ flex: 1, height: 36, borderRadius: 10, border: 'none', background: D.active, color: D.t1, fontFamily: GROTESK, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', opacity: running ? 0.5 : 1 }}
+              style={{ flex: 1, height: 36, borderRadius: 10, border: 'none', background: D.active, color: D.t1, fontFamily: FONT, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', opacity: running ? 0.5 : 1 }}
             >
               {running ? 'Разбираем…' : 'Ещё раз'}
             </button>
@@ -787,13 +787,13 @@ function ExportModal({ title, body, onClose }) {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', padding: '16px 20px', borderBottom: `1px solid ${D.b4}`, flex: 'none' }}>
-          <span style={{ flex: 1, fontFamily: ARCHIVO, fontWeight: 900, fontSize: 17, color: D.t1 }}>{title}</span>
+          <span style={{ flex: 1, fontFamily: FONT, fontWeight: 700, fontSize: 17, color: D.t1 }}>{title}</span>
           <button onClick={onClose} style={{ background: 'none', border: 'none', color: D.mut, padding: 4, cursor: 'pointer' }}>
             <Icon name="close" size={15} />
           </button>
         </div>
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 20 }}>
-          <pre style={{ margin: 0, fontFamily: GROTESK, fontSize: 12.5, lineHeight: 1.6, color: D.t3, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+          <pre style={{ margin: 0, fontFamily: FONT, fontSize: 12.5, lineHeight: 1.6, color: D.t3, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
             {body}
           </pre>
         </div>

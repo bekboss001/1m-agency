@@ -8,12 +8,15 @@
 // Клиенты приходят под ключами К1, К2 и с названиями: названия нужны, чтобы
 // разбор читался, ключи нужны, чтобы модель не путала похожие имена.
 
+import { clip } from './text.js'
+
 export const KPI_SYSTEM = `Ты руководитель SMM-агентства 1M.AGENCY (Казахстан) и разбираешь KPI своего сотрудника за месяц. Разбор читает владелец агентства, часть текста он может переслать сотруднику.
 
 КАК УСТРОЕН KPI
 Норма сторис: в сколько дней сторис клиента набрали норму пакета к 12:00.
 План постов: сколько постов вышло за месяц против плана клиента.
 Выкладка в срок: в сколько дней выкладки (вторник, пятница, воскресенье) пост вышел в тот же день.
+Приход вовремя: в сколько рабочих дней (пн, вт, чт, пт) человек отметился в офисе к 10:00 с небольшим запасом. Дни с утренней съёмкой в счёт не входят, клиента у этой метрики нет.
 Зачтённые владельцем пропуски из KPI уже убраны, они перечислены отдельно. Если у метрики стоит итог вручную, он уже выставлен владельцем, не спорь с ним.
 
 ЧТО НАПИСАТЬ (поле review)
@@ -54,12 +57,12 @@ export const KPI_SCHEMA = {
   additionalProperties: false,
 }
 
-const cut = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
+const cut = (s, n) => clip(String(s ?? '').replace(/\s+/g, ' ').trim(), n)
 const int = n => Math.round(Number(n) || 0)
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s))
 const dm = iso => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`
 
-const METRIC = { stories: 'Норма сторис', plan: 'План постов', onTime: 'Выкладка в срок' }
+const METRIC = { stories: 'Норма сторис', plan: 'План постов', onTime: 'Выкладка в срок', office: 'Приход вовремя' }
 
 export function renderKpiData(b) {
   const out = [
@@ -94,14 +97,14 @@ export function renderKpiData(b) {
   const excused = (Array.isArray(b.excused) ? b.excused : []).filter(e => isDay(e.day))
   if (excused.length) {
     out.push('', 'УЖЕ ЗАЧТЕНО ВЛАДЕЛЬЦЕМ')
-    for (const e of excused.slice(0, 60)) out.push(`${METRIC[e.metric] || ''}, ${cut(e.client, 5)}, ${dm(e.day)}: ${cut(e.reason, 120)}`)
+    for (const e of excused.slice(0, 60)) out.push(`${[METRIC[e.metric], cut(e.client, 5), dm(e.day)].filter(Boolean).join(', ')}: ${cut(e.reason, 120)}`)
   }
 
   const misses = (Array.isArray(b.misses) ? b.misses : []).filter(m => isDay(m.day))
   out.push('', misses.length ? 'ПРОПУСКИ' : 'ПРОПУСКОВ НЕТ')
   for (const m of misses.slice(0, 80)) {
     const ev = (Array.isArray(m.evidence) ? m.evidence : []).slice(0, 6).map(e => cut(e, 140)).join('; ')
-    out.push(`${cut(m.id, 5)}. ${METRIC[m.metric] || ''}, ${cut(m.client, 5)}, ${dm(m.day)} (${cut(m.weekday, 3)}): ${cut(m.detail, 60)}. Факты: ${ev}.`)
+    out.push(`${cut(m.id, 5)}. ${[METRIC[m.metric], cut(m.client, 5), dm(m.day)].filter(Boolean).join(', ')} (${cut(m.weekday, 3)}): ${cut(m.detail, 60)}. Факты: ${ev}.`)
   }
   return out.join('\n')
 }

@@ -1,0 +1,756 @@
+/* Главная телефона «Мой день», её шторки и нижняя панель.
+ *
+ * Матовое стекло над спокойным фоном (24.12.2026): цвет есть только наверху, двумя
+ * размытыми пятнами, книзу экран уходит в ровный тон. Пятна медленно плавают
+ * (HomeBackdrop.jsx), в фоне мелкое зерно: без него в тёмных тонах видны ступеньки.
+ * Оформлений три: светлая — персик и чёрные кнопки, тёмная — медь и белые кнопки,
+ * бургунди — вино и слоновая кость. Выбор лежит в html[data-skin] (HomeThemes.jsx,
+ * lib/ThemeContext.jsx), здесь только токены --h-*. Волн, свечения по краям и
+ * градиентов на тексте нет намеренно. Стиль один на все экраны телефона, на вход
+ * и кабинет клиента.
+ * Шрифт один на всё приложение: --font в index.css. */
+
+:root[data-skin] {
+  --h-scheme: dark;
+  --h-bad: #FF8D7A;
+  --h-bg: #1C1512;
+  --h-ink: #FBF8F5;
+  --h-mut: #B9ACA4;
+  --h-acc: #FF9A62;
+  --h-act: #FFFFFF;
+  --h-on: #1C1512;
+  --h-lift: rgba(255,240,228,.09);
+  --h-line: rgba(255,240,228,.08);
+  --h-track: rgba(255,240,228,.15);
+  --h-ring: #F5803E;
+  --h-ava: #3A2A22;
+  --h-glass: linear-gradient(160deg, rgba(255,238,224,.1), rgba(255,238,224,.055) 50%, rgba(255,238,224,.07));
+  --h-edge: linear-gradient(150deg, rgba(255,244,236,.3), rgba(255,244,236,.07) 35%, rgba(255,244,236,.05) 70%, rgba(255,244,236,.14));
+  --h-depth: 0 12px 30px rgba(10,5,2,.18);
+  --h-solid: #2A211D;
+  --h-sheet: rgba(38,29,25,.84);
+  --h-over: rgba(10,6,4,.55);
+}
+:root[data-skin="burgundy"] {
+  --h-bg: #180A0D;
+  --h-ink: #FBF4F2;
+  --h-mut: #C2A8AA;
+  --h-acc: #F29A9C;
+  --h-act: #F8ECE7;
+  --h-on: #5A1120;
+  --h-lift: rgba(255,232,232,.09);
+  --h-line: rgba(255,232,232,.08);
+  --h-track: rgba(255,232,232,.15);
+  --h-ring: #D94F58;
+  --h-ava: #43131F;
+  --h-glass: linear-gradient(160deg, rgba(255,228,228,.1), rgba(255,228,228,.055) 50%, rgba(255,228,228,.07));
+  --h-edge: linear-gradient(150deg, rgba(255,240,240,.3), rgba(255,240,240,.07) 35%, rgba(255,240,240,.05) 70%, rgba(255,240,240,.14));
+  --h-depth: 0 12px 30px rgba(8,1,3,.2);
+  --h-solid: #2B161B;
+  --h-sheet: rgba(38,17,23,.84);
+  --h-over: rgba(10,2,4,.55);
+}
+:root[data-skin="light"] {
+  --h-scheme: light;
+  --h-bad: #B3261E;
+  --h-bg: #F2F1F1;
+  --h-ink: #1A1614;
+  --h-mut: #655C57;
+  --h-acc: #B4481A;
+  --h-act: #1A1614;
+  --h-on: #FFFFFF;
+  --h-lift: rgba(60,36,22,.06);
+  --h-line: rgba(60,36,22,.08);
+  --h-track: rgba(60,36,22,.13);
+  --h-ring: #EC6A2C;
+  --h-ava: #F9E4D8;
+  --h-glass: linear-gradient(160deg, rgba(255,255,255,.72), rgba(255,255,255,.52) 50%, rgba(255,255,255,.62));
+  --h-edge: linear-gradient(150deg, #FFFFFF, rgba(255,255,255,.55) 40%, rgba(255,255,255,.4) 70%, #FFFFFF);
+  --h-depth: 0 10px 30px rgba(110,66,40,.09);
+  --h-solid: #FBFAF9;
+  --h-sheet: rgba(250,248,247,.9);
+  --h-over: rgba(46,32,25,.34);
+}
+
+.nh, .nh-bar, .nh-sheet {
+  font-family: var(--font); font-weight: 400; line-height: 1.3; letter-spacing: -.01em;
+  color: var(--h-ink); -webkit-font-smoothing: antialiased;
+}
+
+/* Стекло: прозрачная панель и тонкая кромка, чуть ярче там, куда падает свет. Кромку рисует ::before, обычная рамка так не умеет. */
+.nh-card, .nh-bar, .nh-look { background: var(--h-glass); box-shadow: var(--h-depth); }
+/* Размытие только у нижней панели: под ней проезжает содержимое. За карточками
+   лежит один фон, он и так размыт, а пересчёт на каждом кадре грел бы телефон. */
+.nh-bar { -webkit-backdrop-filter: blur(20px) saturate(145%); backdrop-filter: blur(20px) saturate(145%); }
+.nh-card { position: relative; border-radius: 26px; }
+:is(.nh-card, .nh-bar, .nh-look)::before {
+  content: ''; position: absolute; inset: 0; padding: 1px; border-radius: inherit; pointer-events: none; background: var(--h-edge);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .nh-bar { background: var(--h-solid); } }
+@media (prefers-reduced-transparency: reduce) { .nh-card, .nh-bar, .nh-look { background: var(--h-solid); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+.nh button, .nh-bar button, .nh-sheet button { font: inherit; letter-spacing: inherit; color: inherit; text-align: left; }
+:where(.nh, .nh-bar, .nh-sheet) :where(button) { border: 0; background: none; padding: 0; }
+:is(.nh, .nh-bar, .nh-sheet) :is(button, a):focus-visible { outline: 2px solid var(--h-acc); outline-offset: 2px; }
+
+.nh {
+  min-height: 100dvh; margin-bottom: -96px; padding: calc(14px + env(safe-area-inset-top)) 16px calc(112px + env(safe-area-inset-bottom));
+  position: relative;
+}
+.nh > * { position: relative; }
+.nh-bg { position: fixed; z-index: 0; background: var(--h-bg); top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; overflow: hidden; pointer-events: none; }
+.nh-bg img, .nh-bg canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
+.nh-bg canvas { animation: nh-in .6s ease; }
+@keyframes nh-in { from { opacity: 0; } }
+.nh section { margin-top: 24px; }
+
+/* ── Верх ── */
+.nh-top { display: flex; align-items: center; gap: 10px; }
+.nh-top > div { flex: 1; min-width: 0; }
+.nh .nh-look { position: relative; flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; }
+.nh-top h1 { margin: 0; font-size: 23px; line-height: 1.25; font-weight: 600; letter-spacing: -.02em; }
+.nh-top p { margin: 2px 0 0; font-size: 13px; color: var(--h-mut); }
+/* Свой аватар стоит в углу каждого экрана (Me.jsx), шапка держит под него место. */
+.nh-app .nh-top { min-height: 46px; padding-right: 56px; align-items: flex-start; }
+.nh-app .nh-top > div { min-height: 46px; display: grid; align-content: center; }
+.nh-app .nh-desk-only { display: none; }
+.nh-me { position: absolute; top: calc(14px + env(safe-area-inset-top) + var(--h-shift, 0px)); right: calc(16px + env(safe-area-inset-right)); padding: 0; border: 0; border-radius: 50%; background: none; font-family: var(--font); }
+.nh-me:focus-visible { outline: 2px solid var(--h-acc); outline-offset: 2px; }
+.nh-me .nh-ava { width: 46px; height: 46px; box-shadow: 0 0 0 1px var(--h-track); }
+.nh-me[aria-current] .nh-ava { box-shadow: 0 0 0 2px var(--h-ink); }
+.nh-ava { position: relative; flex: none; border-radius: 50%; overflow: hidden; display: grid; place-items: center; font-size: 18px; font-weight: 600; background: var(--h-ava); color: var(--h-ink); }
+.nh-ava img, .nh-reel img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+.nh-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; margin-bottom: 8px; }
+.nh h2, .nh-sheet h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.015em; white-space: nowrap; }
+.nh-head > span { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--h-mut); text-align: right; }
+.nh .nh-side { min-height: 44px; margin: -4px 0; padding-left: 16px; font-size: 13px; color: var(--h-mut); }
+.nh-ok { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--h-ink); color: var(--h-bg); }
+.nh .nh-more { min-height: 44px; margin: -12px 0; font-size: 13px; font-weight: 500; color: var(--h-acc); }
+.nh-note { margin-top: 20px; padding: 16px; font-size: 14px; line-height: 1.45; color: var(--h-mut); }
+.nh section .nh-note { margin-top: 0; }
+.nh-lead { margin: 0 0 10px; font-size: 13px; line-height: 1.45; color: var(--h-mut); }
+
+/* ── Сегодня ── */
+.nh section.nh-day { margin-top: 18px; padding: 14px 18px 18px; }
+.nh .nh-day h2 { font-size: 14px; font-weight: 500; letter-spacing: -.01em; }
+.nh-day > div { display: flex; align-items: flex-start; gap: 18px; margin-top: 10px; }
+.nh-day .num { flex: 1 1 0; min-width: 0; }
+.nh-day .num > span { display: block; font-size: 13px; color: var(--h-mut); white-space: nowrap; }
+.nh-day .num b { display: block; margin-top: 1px; font-size: 31px; line-height: 1.2; font-weight: 600; letter-spacing: -.045em; white-space: nowrap; }
+.nh-day .num small { margin-left: 5px; font-size: 13px; font-weight: 400; letter-spacing: -.02em; color: var(--h-mut); }
+.nh-day .num i { display: block; height: 4px; margin-top: 9px; border-radius: 2px; overflow: hidden; background: var(--h-track); }
+.nh-day .num u { display: block; height: 100%; border-radius: 2px; background: var(--h-ring); transition: width .5s ease; }
+
+/* ── Кольца сторис ── */
+.nh-rings { display: flex; gap: 11px; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-left: 16px; }
+.nh-rings::-webkit-scrollbar { display: none; }
+.nh .nh-rings button { flex: none; width: 60px; text-align: center; scroll-snap-align: start; }
+.nh-rings b, .nh-rings button > span:last-child { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; letter-spacing: -.03em; }
+.nh-rings b { margin-top: 7px; font-weight: 500; }
+.nh-rings button > span:last-child { margin-top: 1px; color: var(--h-mut); }
+.nh-ring { position: relative; display: block; width: 60px; height: 60px; }
+.nh-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.nh-ring circle { fill: none; stroke: var(--h-track); stroke-width: 3.2; stroke-linecap: round; transition: stroke .3s ease; }
+.nh-ring circle.on { stroke: var(--h-ring); }
+.nh-ring.wait svg { animation: nh-pulse 1.4s ease-in-out infinite; }
+.nh-ring .nh-ava { position: absolute; inset: 6.5px; font-size: 18px; }
+@keyframes nh-pulse { 50% { opacity: .35; } }
+
+/* ── Выкладка сегодня ── */
+.nh-list { overflow: hidden; }
+.nh-list .go { flex: none; margin-left: -4px; color: var(--h-mut); }
+.nh .nh-list .row { position: relative; width: 100%; min-height: 64px; padding: 10px 10px 10px 14px; display: flex; align-items: center; gap: 12px; }
+/* Линия начинается от текста, а не от края карточки. */
+.nh-list .row + .row::before { content: ''; position: absolute; top: 0; right: 0; left: 14px; border-top: 1px solid var(--h-line); }
+.nh .nh-list button:active { background: var(--h-lift); }
+.nh-list .nh-ava { width: 40px; height: 40px; font-size: 16px; }
+.nh-list .pill { flex: none; padding: 7px 12px; border-radius: 16px; font-size: 13px; font-weight: 500; white-space: nowrap; background: var(--h-act); color: var(--h-on); }
+.nh-list .out { flex: none; display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--h-mut); }
+.nh-list .out svg { color: var(--h-acc); }
+.nh .nh-list .more { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: var(--h-mut); border-top: 1px solid var(--h-line); }
+.nh .nh-list .more:focus-visible, .nh .nh-list .row:focus-visible { outline-offset: -3px; }
+
+.txt { flex: 1; min-width: 0; }
+.txt strong, .txt > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.txt strong { font-size: 15px; font-weight: 500; }
+.txt > span { margin-top: 2px; font-size: 12px; letter-spacing: -.02em; color: var(--h-mut); }
+.txt > span svg { margin-right: 5px; vertical-align: -2px; }
+
+/* ── Съёмки ── */
+.nh-shoots { display: flex; flex-direction: column; gap: 10px; }
+/* Ближайшая съёмка: время, черта, клиент. */
+.nh .nh-next { width: 100%; min-height: 96px; padding: 16px 18px; display: flex; align-items: center; gap: 18px; }
+.nh-next .when { flex: none; padding-right: 18px; border-right: 1px solid var(--h-track); }
+.nh-next small { display: block; font-size: 13px; color: var(--h-mut); }
+.nh-next b { display: block; font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -.04em; white-space: nowrap; }
+.nh .nh-shoot { min-height: 62px; padding: 12px 14px; display: flex; align-items: center; gap: 16px; }
+.nh-shoot .t { flex: none; font-size: 19px; line-height: 1.2; font-weight: 500; letter-spacing: -.02em; }
+.nh-shoot > svg { flex: none; color: var(--h-acc); }
+.nh-shoot > svg:last-child, .nh-row > svg:last-child { color: var(--h-mut) !important; }
+.nh .nh-shoot.dash { background: none; box-shadow: none; border: 1px dashed var(--h-mut); }
+.nh-shoot.dash::before { display: none; }
+
+.nh-wait { display: grid; gap: 14px; margin-top: 28px; }
+.nh-wait i { height: 124px; border-radius: 26px; background: var(--h-lift); animation: nh-pulse 1.6s ease-in-out infinite; }
+
+/* ── Нижняя панель ── */
+.nh-bar {
+  position: fixed; left: 14px; right: 14px; bottom: calc(12px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; z-index: 50;
+  display: flex; align-items: center; justify-content: space-between; padding: 7px; border-radius: 34px; overflow: hidden;
+}
+.nh-bar .tab { position: relative; width: 52px; height: 52px; border-radius: 26px; display: grid; place-items: center; transition: color .14s; }
+.nh-bar .tab.on { width: auto; padding: 0 20px 0 17px; color: var(--h-on); transition: none; }
+/* Подложка лежит под иконками всех разделов: по пути она проходит под ними. */
+.nh-bar .tab > i { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--h-act); opacity: 0; transform-origin: 0 50%; }
+.nh-bar .tab.on > i { opacity: 1; }
+.nh-bar .tab > span { position: relative; display: flex; align-items: center; }
+.nh-bar .tab svg { stroke-width: 1.6; }
+.nh-bar .tab.on svg { stroke-width: 1.8; }
+.nh-bar .tab b { position: absolute; left: 29px; font-size: 14px; font-weight: 500; white-space: nowrap; opacity: 0; transition: opacity .12s; }
+.nh-bar .tab.on b { position: static; margin-left: 8px; opacity: 1; }
+.nh-bar .tab em { position: absolute; top: -3px; left: 18px; width: 7px; height: 7px; border-radius: 50%; background: var(--h-acc); }
+.nh-bar .tab:active { background-color: var(--h-lift); }
+.nh-bar .tab.on:active { filter: brightness(.94); }
+
+/* ── Шторки ── */
+.nh-over { position: fixed; inset: 0; z-index: 250; display: flex; align-items: flex-end; background: var(--h-over); overscroll-behavior: contain; }
+.nh-sheet { width: 100%; max-height: 88dvh; overflow-y: auto; padding: 22px 16px calc(12px + env(safe-area-inset-bottom)); border-radius: 30px 30px 0 0; background: var(--h-sheet); -webkit-backdrop-filter: blur(28px) saturate(160%); backdrop-filter: blur(28px) saturate(160%); box-shadow: inset 0 1px 1px rgba(255,255,255,.28); animation: nh-up .22s ease; }
+.nh-sheet h2 { font-size: 20px; white-space: normal; }
+.nh-rows { margin-top: 14px; display: grid; gap: 10px; }
+.nh-sheet .nh-row { width: 100%; min-height: 66px; padding: 10px 14px; border-radius: 14px; background: var(--h-lift); display: flex; align-items: center; gap: 14px; }
+.nh-row > svg { flex: none; color: var(--h-acc); }
+.nh-row strong { font-size: 15px; }
+.nh-sheet .close { width: 100%; min-height: 52px; margin-top: 4px; text-align: center; font-size: 14px; font-weight: 500; color: var(--h-mut); }
+.nh .nh-cta, .nh-sheet .nh-cta { width: 100%; min-height: 52px; margin-top: 18px; border-radius: 14px; text-align: center; font-size: 15px; font-weight: 600; background: var(--h-act); color: var(--h-on); }
+.nh-line { display: flex; justify-content: space-between; gap: 14px; margin-top: 16px; font-size: 14px; }
+.nh-line span { color: var(--h-mut); }
+.nh-line b { font-weight: 500; text-align: right; }
+.nh-line ~ .nh-lead { margin-top: 18px; }
+.nh-line b.hot { color: var(--h-acc); }
+.nh-reel { display: flex; gap: 8px; margin: 12px -16px 0; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+.nh-reel::-webkit-scrollbar { display: none; }
+.nh-reel a { position: relative; flex: none; width: 98px; aspect-ratio: 9 / 16; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: var(--h-lift); color: var(--h-mut); }
+.nh-reel span { position: absolute; left: 7px; bottom: 7px; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 500; color: #fff; background: rgba(16,14,16,.72); }
+
+.nh-week { margin-top: 14px; }
+.nh-week .r { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) repeat(7, 33px); align-items: center; text-align: center; font-size: 13px; }
+.nh-week button.r { min-height: 44px; }
+.nh-week .rows { max-height: 52dvh; overflow-y: auto; }
+.nh-week strong { padding-right: 6px; text-align: left; font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nh-week .h { padding-bottom: 8px; font-size: 12px; color: var(--h-mut); }
+.nh-week .h b { display: block; font-size: 14px; font-weight: 500; color: var(--h-ink); }
+.nh-week .h .now, .nh-week .h .now b { color: var(--h-acc); }
+.nh-week .f { padding-top: 8px; color: var(--h-mut); border-top: 1px solid var(--h-line); }
+.nh-week .f span:first-child { text-align: left; }
+.nh-week i, .nh-key i { width: 26px; height: 26px; margin: auto; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 500; background: var(--h-lift); }
+.nh-week i.x, .nh-key i.x { background: var(--h-act); color: var(--h-on); }
+.nh-week i.out { background: none; color: var(--h-acc); }
+.nh-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 14px 0 0; font-size: 12px; color: var(--h-mut); }
+.nh-key span { display: flex; align-items: center; gap: 7px; }
+.nh-key i { width: 11px; height: 11px; margin: 0; }
+
+/* ── Выбор оформления ── */
+.nh-skins { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+.nh-sheet .nh-skins button { font-size: 13px; font-weight: 500; text-align: center; }
+.nh-skins .pic { position: relative; display: block; aspect-ratio: 9 / 15; margin-bottom: 8px; padding: 34% 9% 0; border-radius: 20px; overflow: hidden; box-shadow: 0 0 0 1px var(--h-track); transition: box-shadow .25s ease; }
+.nh-skins [aria-pressed="true"] .pic { box-shadow: 0 0 0 2.5px var(--h-ink); }
+.nh-skins img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.nh-skins i { position: relative; display: block; height: 22%; margin-bottom: 7%; border-radius: 9px; background: rgba(255,240,230,.1); box-shadow: inset 0 0 0 1px rgba(255,240,230,.12); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
+.nh-skins i:last-of-type { height: 11%; border-radius: 20px; }
+.nh-skins [data-skin="light"] i { background: rgba(255,255,255,.66); box-shadow: inset 0 0 0 1px #fff; }
+.nh-skins em { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--h-ink); color: var(--h-bg); }
+.nh-sheet .nh-auto { margin-top: 16px; }
+.nh-auto > svg:last-child { color: var(--h-ink) !important; }
+
+/* Смена оформления: старый кадр стоит, новый раскрывается кругом поверх. */
+.nh-reveal::view-transition-old(root), .nh-reveal::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+/* ── Экран «Съёмки» ── */
+.nh section.nh-cal { margin-top: 18px; padding: 8px 8px 12px; touch-action: pan-y; }
+.nh-cal .go { display: flex; align-items: center; justify-content: space-between; }
+:is(.nh, .nh-sheet) .nh-cal .go button { min-width: 44px; height: 44px; display: grid; place-items: center; color: var(--h-mut); }
+:is(.nh, .nh-sheet) .nh-cal .go .mid { flex: 1; display: grid; place-items: center; white-space: nowrap; grid-auto-flow: column; justify-content: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--h-ink); }
+.nh-cal .mid small { font-size: 13px; color: var(--h-acc); }
+.nh-cal .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+:is(.nh, .nh-sheet) .nh-cal .days button { height: 76px; padding-top: 8px; border-radius: 16px; display: flex; flex-direction: column; align-items: center; font-size: 12px; color: var(--h-mut); }
+.nh-cal .days b { margin-top: 2px; font-size: 17px; font-weight: 500; color: var(--h-ink); }
+.nh-cal .days .now b { color: var(--h-acc); font-weight: 600; }
+.nh-cal .days i { min-width: 20px; height: 18px; margin-top: 4px; padding: 0 5px; border-radius: 9px; display: grid; place-items: center; font-style: normal; font-size: 11.5px; font-weight: 600; background: var(--h-lift); color: var(--h-acc); }
+.nh-cal .days [aria-pressed="true"] i { background: color-mix(in srgb, var(--h-on) 14%, transparent); color: var(--h-on); }
+:is(.nh, .nh-sheet) .nh-cal .days [aria-pressed="true"], .nh-cal .days [aria-pressed="true"] b { background: var(--h-act); color: var(--h-on); }
+
+.nh-seg { display: flex; padding: 3px; border-radius: 15px; background: var(--h-lift); }
+:is(.nh, .nh-sheet) .nh-seg button { flex: 1; min-height: 42px; border-radius: 12px; text-align: center; font-size: 13px; color: var(--h-mut); }
+:is(.nh, .nh-sheet) .nh-seg [aria-pressed="true"] { background: var(--h-act); color: var(--h-on); font-weight: 500; }
+.nh > .nh-seg { margin-top: 12px; }
+
+.nh-plan .one { display: flex; align-items: center; gap: 10px; padding-right: 12px; }
+.nh .nh-plan > * + * { border-top: 1px solid var(--h-line); }
+.nh .nh-plan .open { flex: 1; min-width: 0; min-height: 60px; padding: 10px 0 10px 16px; display: flex; align-items: center; gap: 14px; }
+.nh-plan .open b { flex: none; min-width: 50px; font-size: 18px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.nh-plan .miss { color: var(--h-acc); }
+.nh-plan .st { flex: none; display: flex; align-items: center; gap: 4px; padding-right: 4px; font-size: 12px; color: var(--h-mut); }
+.nh-plan .st svg { color: var(--h-acc); }
+.nh .nh-plan .do { flex: none; min-height: 40px; padding: 0 14px; border-radius: 20px; font-size: 13px; font-weight: 500; background: var(--h-act); color: var(--h-on); }
+.nh-plan .past > * { opacity: .7; }
+.nh-plan p { margin: 0; padding: 18px 16px; font-size: 14px; color: var(--h-mut); }
+.nh .nh-plan .new { width: 100%; min-height: 52px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--h-acc); }
+
+
+.nh-tophead { display: flex; align-items: center; justify-content: space-between; min-height: 40px; }
+.nh-sheet .nh-tophead button { width: 40px; height: 40px; margin-right: -4px; border-radius: 50%; display: grid; place-items: center; background: var(--h-lift); color: var(--h-mut); }
+.nh h3, .nh-sheet h3 { margin: 16px 0 8px; font-size: 13px; font-weight: 500; color: var(--h-mut); }
+.nh-sheet .nh-pick { width: 100%; min-height: 60px; margin-top: 12px; padding: 9px 14px 9px 10px; border-radius: 18px; background: var(--h-lift); display: flex; align-items: center; gap: 12px; }
+.nh-sheet .nh-ava { width: 40px; height: 40px; font-size: 16px; }
+.nh-pick small { flex: none; font-size: 13px; color: var(--h-acc); }
+.nh-sheet .nh-cal { margin: 6px -4px 0; }
+.nh-sheet .nh-cal .days button { height: 72px; }
+.nh-cal button:disabled { opacity: .32; }
+.nh-hours { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.nh-sheet .nh-hours :is(button, label) { position: relative; height: 42px; border-radius: 13px; display: grid; place-items: center; font-size: 13px; font-weight: 500; letter-spacing: -.02em; font-variant-numeric: tabular-nums; background: var(--h-lift); color: var(--h-ink); overflow: hidden; }
+.nh-sheet .nh-hours label { font-size: 12px; color: var(--h-mut); }
+/* Поле лежит поверх кнопки невидимым: нажатие открывает системные часы. */
+.nh-hours input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.nh-hours label:focus-within { outline: 2px solid var(--h-acc); outline-offset: 2px; }
+.nh-sheet .nh-hours .taken { color: var(--h-mut); text-decoration: line-through; }
+.nh-crew { display: flex; flex-wrap: wrap; gap: 6px; }
+:is(.nh, .nh-sheet) .nh-crew button { max-width: 100%; min-height: 42px; padding: 0 15px; border-radius: 21px; display: flex; align-items: center; gap: 7px; font-size: 14px; background: var(--h-lift); color: var(--h-ink); }
+.nh-crew svg { flex: none; opacity: .7; }
+:is(.nh, .nh-sheet) :is(.nh-hours, .nh-crew) [aria-pressed="true"], .nh-sheet .nh-hours .on { background: var(--h-act); color: var(--h-on); text-decoration: none; }
+.nh-busy { margin: 10px 0 0; font-size: 13px; line-height: 1.4; color: var(--h-acc); }
+.nh-in, .nh-find { width: 100%; height: 50px; padding: 0 15px; border: 0; border-radius: 16px; background: var(--h-lift); color: var(--h-ink); font: inherit; font-size: 16px; outline: 0; }
+.nh-in:focus, .nh-find:focus-within { box-shadow: 0 0 0 1.5px var(--h-acc); }
+.nh-in + .nh-crew { margin-top: 8px; }
+.nh-find { margin-top: 12px; display: flex; align-items: center; gap: 10px; color: var(--h-mut); }
+.nh-find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: var(--h-ink); font: inherit; font-size: 16px; outline: 0; }
+:is(.nh-in, .nh-find input)::placeholder { color: var(--h-mut); opacity: .8; }
+.nh-who { margin-top: 6px; }
+/* Клавиатура закрывает низ экрана: шторка поднимается, чтобы найденное было видно. */
+.nh-who.finding { min-height: 62dvh; }
+.nh-sheet .nh-who button { width: 100%; min-height: 54px; display: flex; align-items: center; gap: 12px; }
+.nh-who button + button { border-top: 1px solid var(--h-line) !important; }
+.nh-sheet .nh-who .nh-ava { width: 34px; height: 34px; font-size: 14px; }
+.nh-who small { flex: none; font-size: 12px; color: var(--h-mut); }
+.nh-sheet .nh-who .more { justify-content: center; gap: 6px; font-size: 14px; color: var(--h-mut); }
+.nh-who .miss { color: var(--h-acc); }
+.nh-who .nh-lead { padding: 18px 0; }
+:is(.nh, .nh-sheet) .nh-cta:disabled, .nh-crew button:disabled { opacity: .5; }
+.nh-sheet .nh-seg { margin-top: 18px; }
+.nh-sheet .nh-kill { width: 100%; min-height: 48px; margin-top: 6px; text-align: center; font-size: 14px; font-weight: 500; color: var(--h-bad); }
+.nh-text { margin: 14px 0 0; padding: 14px; max-height: 40dvh; overflow: auto; border-radius: 14px; background: var(--h-lift); font: inherit; font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.nh-toast { width: max-content; max-width: calc(100vw - 48px); position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 300; padding: 12px 18px; border-radius: 22px; background: var(--h-act); color: var(--h-on); font: 500 14px/1.3 var(--font); box-shadow: 0 10px 30px rgba(0,0,0,.25); animation: nh-in .2s ease; }
+
+@keyframes nh-up { from { transform: translateY(40px); opacity: .4; } }
+/* ── Экран «Таргет» ── */
+.nh .nh-look:disabled { opacity: .55; }
+.nh-spin { animation: nh-turn 1s linear infinite; }
+@keyframes nh-turn { to { transform: rotate(360deg); } }
+.nh > .nh-period { margin-top: 18px; }
+.nh > .nh-chosen + .nh-period { margin-top: 10px; }
+.nh .nh-period button { flex: 1 1 auto; padding: 0 4px; white-space: nowrap; font-size: 12.5px; }
+.nh section.nh-spend { margin-top: 12px; padding: 15px 18px 6px; }
+.nh .nh-spend h2 { font-size: 14px; font-weight: 500; letter-spacing: -.01em; }
+.nh-spend .sum { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; }
+.nh-spend .sum b { font-size: 36px; line-height: 1.25; font-weight: 600; letter-spacing: -.045em; }
+.nh-spend .sum span, .nh-spend .none { font-size: 13px; color: var(--h-mut); }
+.nh-spend .none { margin: 2px 0 11px; }
+.nh-days { margin-top: 10px; }
+.nh-days .plot { height: 52px; display: flex; align-items: flex-end; touch-action: pan-y; cursor: pointer; outline-offset: 4px; }
+.nh-days i { flex: 1 1 0; min-width: 0; height: 100%; padding: 0 1px; display: flex; align-items: flex-end; justify-content: center; }
+.nh-days u { width: 100%; max-width: 24px; min-height: 2px; border-radius: 4px 4px 0 0; background: var(--h-ring); }
+.nh-days .dim u { opacity: .38; }
+.nh-days p { display: flex; justify-content: space-between; margin: 6px 0 0; font-size: 12px; line-height: 18px; color: var(--h-mut); }
+.nh-days p b { font-size: 13px; font-weight: 600; color: var(--h-ink); }
+.goals { margin-top: 10px; }
+.goals > * { border-top: 1px solid var(--h-line); }
+.goals > div { min-height: 58px; padding: 9px 0; display: flex; align-items: center; gap: 12px; }
+.nh .goals .more { width: 100%; min-height: 46px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: var(--h-mut); }
+.nh .goals .more { border-top: 1px solid var(--h-line); }
+:is(.nh, .nh-sheet) .cost { flex: none; text-align: right; }
+:is(.nh, .nh-sheet) .cost b { display: block; font-size: 16px; font-weight: 600; letter-spacing: -.03em; }
+:is(.nh, .nh-sheet) .cost small { display: block; margin-top: 2px; font-size: 12px; letter-spacing: -.02em; color: var(--h-mut); }
+:is(.nh, .nh-sheet) .cost em { font-style: normal; }
+:is(.nh, .nh-sheet) :is(.up, .cost small.up) { color: var(--h-acc); }
+.nh .nh-list .cost { padding-right: 6px; }
+.nh .nh-ai { width: 100%; min-height: 64px; margin-top: 12px; padding: 10px 16px; display: flex; align-items: center; gap: 14px; }
+.nh-ai > svg { flex: none; color: var(--h-acc); }
+.nh-ai > svg:last-child { color: var(--h-mut); }
+.nh-note .miss { color: var(--h-acc); }
+.nh-note div + .miss { margin-top: 6px; }
+.nh-who .nh-ava svg { color: var(--h-ink); }
+.nh-sheet .nh-tophead + .nh-lead { margin: 2px 0 0; }
+.nh-metrics { margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); padding: 4px 0; border-radius: 16px; background: var(--h-lift); }
+.nh-metrics div { min-width: 0; padding: 8px 4px 8px 14px; display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.nh-metrics dt { margin-top: 2px; font-size: 11.5px; line-height: 1.25; letter-spacing: -.02em; color: var(--h-mut); }
+.nh-metrics dd { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.03em; }
+.nh-spend .nh-metrics { margin: 2px 0 12px; }
+.nh-list .camp + .camp { border-top: 1px solid var(--h-line); }
+.nh-list .camp .nh-metrics { margin: 0 12px 12px; }
+.nh-chosen { margin-top: 18px; display: flex; align-items: center; }
+.nh .nh-chosen .who { flex: 1; min-width: 0; min-height: 56px; padding: 8px 16px 8px 12px; display: flex; align-items: center; gap: 12px; }
+.nh-chosen .nh-ava { width: 38px; height: 38px; font-size: 15px; }
+.nh-chosen small { flex: none; font-size: 13px; color: var(--h-mut); }
+.nh-chosen svg { flex: none; }
+.nh-chosen .who > svg, .nh-chosen .all { color: var(--h-mut); }
+.nh .nh-chosen .all { width: 52px; height: 40px; display: grid; place-items: center; border-left: 1px solid var(--h-line); }
+.nh-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.nh-dates .nh-in { min-width: 0; padding: 0 12px; -webkit-appearance: none; appearance: none; color-scheme: var(--h-scheme); }
+.nh-reading { min-height: 30dvh; display: grid; place-content: center; justify-items: center; gap: 14px; font-size: 14px; color: var(--h-mut); }
+.nh-text.tall { max-height: 54dvh; font-size: 14px; }
+.nh-sheet .nh-cta + .nh-cta { margin-top: 8px; }
+
+/* ── Экран «Профиль» ── */
+.nh-person { margin-top: 14px; display: flex; align-items: center; gap: 14px; }
+.nh-person > div { flex: 1; min-width: 0; }
+.nh-person p { margin: 2px 0 0; font-size: 13px; color: var(--h-mut); }
+.nh-person .nh-ava { width: 60px; height: 60px; font-size: 23px; box-shadow: 0 0 0 1px var(--h-track); }
+.nh-person h1 { margin: 0; font-size: 23px; line-height: 1.25; font-weight: 600; letter-spacing: -.02em; }
+:is(.nh-person, .nh-app .nh-top) h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nh section.nh-month { padding-top: 6px; }
+.nh-month header { display: flex; align-items: center; margin-right: -10px; }
+.nh-month header h2 { flex: 1; }
+.nh .nh-month header button { width: 40px; height: 40px; display: grid; place-items: center; color: var(--h-mut); }
+.nh-month header button:disabled { opacity: .35; }
+.nh .nh-month > div { margin-top: 2px; }
+.nh-month p { margin: 2px 0 0; font-size: 14px; line-height: 1.45; color: var(--h-mut); }
+.nh .nh-prefs .row { min-height: 54px; padding: 6px 14px 6px 16px; }
+.nh-prefs .row svg { flex: none; color: var(--h-mut); }
+.nh-prefs small { flex: none; font-size: 13px; color: var(--h-mut); }
+.nh .nh-prefs .exit, .nh-prefs .exit svg { color: var(--h-bad); }
+.nh-score { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+.nh-score b { font-size: 36px; line-height: 1.25; font-weight: 600; letter-spacing: -.045em; }
+.nh-score span { font-size: 13px; line-height: 1.4; color: var(--h-mut); }
+.nh-lines { margin-top: 10px; }
+.nh-lines > * { width: 100%; min-height: 58px; padding: 9px 0; display: flex; align-items: center; gap: 12px; }
+.nh-sheet .nh-lines > * + * { border-top: 1px solid var(--h-line); }
+.nh-sheet .nh-lines .nh-ava { width: 34px; height: 34px; font-size: 14px; }
+.nh-lines .txt > span { white-space: normal; line-height: 1.35; }
+.nh-lines > div > b { flex: none; font-size: 14px; font-weight: 600; letter-spacing: -.02em; }
+.nh-sheet .nh-lines .more { min-height: 48px; justify-content: center; gap: 6px; font-size: 14px; color: var(--h-mut); }
+:is(.nh, .nh-sheet) .nh-switch { flex: none; width: 50px; height: 30px; padding: 3px; border-radius: 15px; background: var(--h-track); transition: background .16s; }
+.nh-switch i { display: block; width: 24px; height: 24px; border-radius: 50%; background: var(--h-ink); opacity: .55; transition: transform .16s; }
+:is(.nh, .nh-sheet) .nh-switch[aria-checked="true"] { background: var(--h-act); }
+.nh-switch[aria-checked="true"] i { background: var(--h-on); opacity: 1; transform: translateX(20px); }
+.nh-switch:disabled { opacity: .55; }
+.nh-photo { display: flex; align-items: center; gap: 16px; margin-top: 14px; cursor: pointer; }
+.nh-sheet .nh-photo .nh-ava { width: 72px; height: 72px; font-size: 26px; }
+.nh-photo span:last-of-type { font-size: 15px; font-weight: 500; color: var(--h-acc); }
+.nh-photo input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.nh-photo:focus-within { outline: 2px solid var(--h-acc); outline-offset: 4px; border-radius: 16px; }
+
+/* ── Меню и подсказка ── */
+.nh-menu { margin-top: 8px; }
+.nh-sheet .nh-menu .row { position: relative; width: 100%; min-height: 56px; padding: 6px 2px; display: flex; align-items: center; gap: 14px; }
+.nh-sheet .nh-menu .row::before { left: 0; }
+.nh-menu .row > svg:first-child { color: var(--h-acc); }
+.nh-menu [aria-current] strong { font-weight: 600; color: var(--h-acc); }
+.nh-menu em { font-style: normal; color: var(--h-acc); }
+.nh-install { margin-top: 14px; padding: 8px 6px 8px 16px; display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.4; }
+.nh-install b { font-weight: 600; }
+.nh .nh-install button { flex: none; width: 44px; height: 44px; display: grid; place-items: center; color: var(--h-mut); }
+
+/* ── Посты: строка ── */
+.st { flex: none; display: flex; align-items: center; gap: 4px; padding-right: 4px; font-size: 12.5px; letter-spacing: -.02em; color: var(--h-mut); }
+.st.review { font-weight: 500; color: var(--h-acc); }
+.nh-post em, .txt em { font-style: normal; }
+.nh-post em { color: var(--h-mut); }
+.txt.two strong, .nh-post .txt strong { text-wrap: pretty; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+.txt.two > span { white-space: normal; line-height: 1.35; }
+.nh-post .nh-ava svg, .nh-list .row > .nh-ava svg, .nh-chosen .nh-ava svg { color: var(--h-ink); }
+.nh .nh-month header .back { width: auto; padding: 0 6px; font-size: 13px; color: var(--h-acc); }
+.nh .nh-day > p { margin: 12px 0 0; font-size: 13px; line-height: 1.4; color: var(--h-mut); }
+.nh .nh-fold { width: 100%; min-height: 48px; margin-top: 14px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: var(--h-mut); }
+.nh .nh-fold + section { margin-top: 10px; }
+.nh-sheet .nh-link { margin-top: 14px; color: inherit; text-decoration: none; }
+
+/* ── Контент-план: пустые дни, загрузка КП, вопросы клиенту ── */
+.nh > .nh-ai + .nh-ai, .nh > .nh-duo + .nh-ai { margin-top: 10px; }
+.nh-list .blank input { width: 100%; height: 44px; padding: 0; border: 0; background: none; color: var(--h-ink); font: inherit; font-size: 16px; letter-spacing: inherit; outline: 0; }
+.nh-list .blank input::placeholder { color: var(--h-acc); opacity: 1; }
+.nh-list .blank .day b { color: var(--h-mut); }
+.nh-list .blank:focus-within { background: var(--h-lift); }
+.nh .nh-late .one { position: relative; display: flex; align-items: center; padding-right: 14px; }
+.nh-late .one + .one::before { content: ''; position: absolute; top: 0; right: 0; left: 14px; border-top: 1px solid var(--h-line); }
+.nh .nh-late .row { flex: 1; min-width: 0; width: auto; }
+.nh .nh-undo { margin-top: 12px; padding: 4px 4px 4px 16px; display: flex; align-items: center; color: var(--h-ink); }
+.nh-undo span { flex: 1; min-width: 0; }
+.nh .nh-undo button { min-width: 44px; min-height: 44px; padding: 0 8px; display: grid; place-items: center; font-weight: 500; color: var(--h-acc); }
+.nh .nh-undo button:last-child { color: var(--h-mut); }
+.nh-drop { position: relative; margin-top: 14px; min-height: 132px; display: grid; place-content: center; justify-items: center; gap: 4px; border-radius: 20px; background: var(--h-lift); text-align: center; cursor: pointer; }
+.nh-drop svg { margin-bottom: 6px; color: var(--h-acc); }
+.nh-drop strong { font-size: 16px; font-weight: 600; }
+.nh-drop span { font-size: 13px; color: var(--h-mut); }
+.nh-drop input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.nh-drop:focus-within { outline: 2px solid var(--h-acc); outline-offset: 2px; }
+.nh-kp .nh-list { margin-top: 12px; border-radius: 20px; background: var(--h-lift); }
+.nh-kp h3 + .nh-list { margin-top: 0; }
+.nh-sheet .nh-kp .row { position: relative; width: 100%; min-height: 62px; padding: 10px 8px 10px 6px; display: flex; align-items: center; gap: 8px; }
+.nh-kp .row + .row::before { left: 58px; }
+.nh-kp em, .nh-text mark { font-style: normal; color: var(--h-acc); }
+.nh-text mark { background: none; }
+.nh-sheet .nh-kp .more { width: 100%; min-height: 48px; text-align: center; font-size: 14px; font-weight: 500; color: var(--h-acc); border-top: 1px solid var(--h-line); }
+.nh-kp .had { margin: 0; padding: 7px 4px; display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 1.35; color: var(--h-mut); }
+.nh-kp .had svg { flex: none; }
+.nh-sheet .nh-kp .had button { min-height: 36px; margin: -7px 0 -7px auto; padding-left: 12px; color: var(--h-acc); }
+.nh-sheet .nh-seg + .nh-list { margin-top: 12px; }
+.nh-sheet .nh-kp .nh-seg { margin-top: 0; }
+/* Список бывает длинным: главная кнопка остаётся под пальцем. */
+.nh-sheet .nh-cta.stick { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 0 0 6px var(--h-solid), 0 14px 0 14px var(--h-solid); }
+.nh-sheet .nh-more { min-height: 44px; margin: -12px 0; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+.nh-asks h3 { line-height: 1.35; }
+.nh-asks label { display: block; }
+.nh-asks label + label { margin-top: 12px; }
+.nh-asks label span { display: block; margin-bottom: 6px; font-size: 14px; line-height: 1.4; }
+textarea.nh-in.short { min-height: 0; }
+
+/* ── Клиенты и карточка клиента ── */
+.nh .nh-search { height: 52px; margin-top: 18px; border-radius: 26px; background: var(--h-glass); }
+.nh-search button { width: 40px; height: 40px; margin-right: -10px; display: grid; place-items: center; }
+.nh .nh-search ~ .nh-chosen { margin-top: 10px; }
+.nh-client { gap: 12px; }
+.nh .nh-client .nh-ava { width: 50px; height: 50px; font-size: 19px; }
+.nh-client h1 { font-size: 20px; }
+.nh-duo { margin-top: 12px; display: flex; gap: 10px; }
+.nh .nh-duo button { flex: 1; min-width: 0; min-height: 52px; padding: 0 10px; border-radius: 20px; display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 14px; font-weight: 500; }
+.nh-duo svg { flex: none; color: var(--h-acc); }
+.nh-duo button:disabled { opacity: .5; }
+.nh-lead.under { margin: 8px 0 0; font-size: 12.5px; }
+.nh-lead.in { margin: 0; padding: 14px 16px 10px; }
+.nh-lead.in.up { padding-top: 0; }
+.nh-lead.tail { margin: 12px 4px 0; }
+.nh-nums { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.nh-nums + .nh-nums { margin-top: 12px; }
+.nh-nums label > span { display: block; margin-bottom: 6px; font-size: 12.5px; color: var(--h-mut); }
+.nh-lead + .nh-nums { margin-top: 14px; }
+.nh-colors { display: flex; justify-content: space-between; }
+.nh-sheet .nh-colors button { width: 34px; height: 34px; border-radius: 50%; }
+.nh-colors [aria-pressed="true"] { box-shadow: 0 0 0 3px var(--h-solid), 0 0 0 5px var(--h-ink); }
+.nh .nh-list .quiet { flex: none; min-height: 44px; padding: 0 6px; font-size: 13px; color: var(--h-acc); }
+.nh-list .made { padding: 14px 16px; border-top: 1px solid var(--h-line); }
+.nh-list .made p { margin: 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.nh-list .made .nh-cta { margin: 12px 0 10px; }
+.nh-list .made small { font-size: 12px; color: var(--h-mut); }
+.nh-list a.row { color: inherit; text-decoration: none; }
+.nh .nh-insta { margin-top: 10px; padding: 14px 18px; }
+.nh .nh-insta h3 { margin: 0; font-size: 14px; color: var(--h-ink); }
+.nh .nh-insta .nh-metrics { margin: 12px 0 0; }
+.nh-insta > p { margin: 12px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--h-mut); }
+.nh-says { padding: 6px 18px; font-size: 14px; line-height: 1.5; }
+.nh-says p { margin: 0; padding: 12px 0; }
+.nh-says p + p { border-top: 1px solid var(--h-line); }
+.nh-says .bad { color: var(--h-bad); }
+
+/* ── Настройки и сверка ── */
+.nh-tabs i { margin-left: 6px; padding: 1px 7px; border-radius: 9px; font-style: normal; font-weight: 600; font-size: 12px; background: var(--h-ring); color: #fff; }
+.nh > .nh-tabs { margin-top: 18px; }
+.nh .nh-tabs ~ section.nh-card { margin-top: 12px; }
+.nh .nh-list .row > .nh-switch { margin-right: 4px; }
+.nh-two { display: flex; border-top: 1px solid var(--h-line); }
+.nh .nh-two button { flex: 1; min-height: 50px; text-align: center; font-size: 14px; font-weight: 500; color: var(--h-acc); }
+.nh-two button + button { border-left: 1px solid var(--h-line) !important; }
+.nh-two button:disabled { opacity: .5; }
+.nh-list .chat { padding: 14px 16px; }
+.nh-list .chat + .chat { border-top: 1px solid var(--h-line); }
+.chat strong { display: block; margin-bottom: 10px; font-size: 15px; font-weight: 500; }
+.nh .chat .nh-crew button { min-height: 40px; font-size: 13px; }
+.nh-note .nh-cta { margin-top: 14px; }
+.nh-sync .one + .one { border-top: 1px solid var(--h-line); }
+.nh-sync .off { opacity: .6; }
+.nh-sync .say { margin: 0; padding: 0 16px 12px; font-size: 12.5px; line-height: 1.45; color: var(--h-mut); }
+.nh-sync .say.up { color: var(--h-acc); }
+.nh-sync .more-in { padding: 0 16px 16px; }
+.nh-sync .more-in p { margin: 10px 0 0; font-size: 13px; line-height: 1.5; }
+.nh-sync .more-in .nh-line { margin-top: 10px; font-size: 13px; }
+.nh .nh-sync h3 { margin: 20px 0 0; font-size: 14px; color: var(--h-ink); }
+.nh-sync .pair { margin-top: 12px; display: flex; gap: 12px; font-size: 13px; line-height: 1.4; }
+.nh-sync .pair > span { flex: 1; min-width: 0; }
+.nh-sync .pair time { flex: none; width: 40px; font-weight: 500; }
+.nh-sync .pair time small { display: block; font-size: 12px; font-weight: 400; color: var(--h-mut); }
+.nh-sync .pair b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 500; overflow-wrap: anywhere; }
+.nh-sync .pair b + span, .nh-sync .pair b ~ span { display: block; color: var(--h-mut); }
+.nh-sync .pair em { font-style: normal; }
+.nh-sync .pair a { flex: none; align-self: flex-start; padding: 12px 0 12px 8px; margin-top: -12px; color: var(--h-acc); text-decoration: none; }
+
+/* ── Длинные поля и строки истории ── */
+textarea.nh-in { display: block; height: auto; min-height: 108px; padding: 13px 15px; line-height: 1.45; resize: none; }
+.nh-sheet .nh-recent > div { padding: 4px 0; gap: 4px; }
+.nh-sheet .nh-recent .open { flex: 1; min-width: 0; min-height: 52px; display: flex; align-items: center; gap: 12px; }
+.nh-recent .txt > span { white-space: nowrap; }
+.nh-sheet .nh-recent .kill { flex: none; min-width: 44px; min-height: 44px; display: grid; place-items: center; font-size: 13px; font-weight: 500; color: var(--h-bad); }
+.nh-sheet .nh-recent .kill:has(svg) { color: var(--h-mut); }
+.nh-who strong { font-size: 15px; font-weight: 500; }
+.nh-sheet .nh-who .bad { color: var(--h-bad); }
+
+/* На компьютере эти экраны стоят в прежней оболочке: колонка по центру, фон ровный. */
+.nh-desk { background: var(--h-bg); }
+.nh-desk .nh { max-width: 640px; min-height: 100%; margin: 0 auto; padding: 24px 16px 40px; }
+@media (min-width: 769px) { .nh-over { justify-content: center; } .nh-sheet { max-width: 560px; } }
+
+@media (prefers-reduced-motion: reduce) { .nh-switch, .nh-switch i { transition: none; } .nh-sheet, .nh-spin, .nh-ring.wait svg, .nh-wait i { animation: none; } .nh-ring circle, .nh-day .num u { transition: none; } }
+
+@media (max-width: 374px) {
+  .nh-list .go { display: none; }
+  .nh-day > div { gap: 14px; }
+  .nh-week .r { grid-template-columns: minmax(0, 1fr) repeat(7, 29px); }
+  .nh-week i { width: 24px; height: 24px; }
+  .nh-bar .tab { width: 48px; }
+  .nh-bar .tab.on { padding: 0 15px 0 13px; }
+}
+
+/* ── Логотип и загрузка ──
+ * Форма логотипа — маска, цвет — слой под ней: бледный целиком, яркий поднимается
+ * снизу, стоит и тает. Движется только слой, поэтому телефон не греется. */
+.nh-logo {
+  position: relative; display: block; width: 80px; aspect-ratio: 419 / 625; overflow: hidden; background: var(--h-ink);
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 419 625'%3E%3Cpath d='M0 15 43 0h73v625H28L30 75 1 85zM140 0h115l22 447h5L304 0h115v625h-79l13-437h-5l-36 437h-65L209 187h-5l15 438h-79z'/%3E%3C/svg%3E");
+  -webkit-mask: var(--mark) center / contain no-repeat; mask: var(--mark) center / contain no-repeat;
+}
+.nh-logo.run { background: color-mix(in srgb, var(--h-ink) 17%, transparent); }
+.nh-logo.run::after { content: ''; position: absolute; inset: 0; background: var(--h-ink); animation: nh-fill 2s infinite; }
+@keyframes nh-fill { 0% { transform: translateY(101%); opacity: 1; animation-timing-function: cubic-bezier(.45,.05,.3,1); } 60%, 80% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
+.nh-load { min-height: 60vh; display: grid; place-items: center; animation: nh-in .3s ease .2s backwards; }
+.nh-load .nh-logo { width: 54px; }
+:root[data-skin] { --h-pic: url(./bg-dark.webp); }
+:root[data-skin="burgundy"] { --h-pic: url(./bg-burgundy.webp); }
+:root[data-skin="light"] { --h-pic: url(./bg-light.webp); }
+/* ── Заставка ──
+ * Слои снизу вверх: фон темы, копия формы входа (.ghost), логотип. Классы ставит
+ * lib/splash.js: out — уходим в приложение, land — садимся на экран входа,
+ * door — только что улетели с него. */
+#splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; overflow: hidden; }
+#splash[hidden] { display: none; }
+#splash::before { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; background: var(--h-bg) var(--h-pic) 50% 0 / cover; }
+#splash > .nh-logo, #splash > .nh-logo::after { transition: background-color .4s .1s; }
+#splash.out, #splash.land { pointer-events: none; }
+
+/* В приложение: логотип чуть отходит и летит на зрителя, фон тает следом. */
+#splash.out > .nh-logo { animation: nh-through .72s forwards; }
+#splash.out::before { animation: nh-gone .42s ease .26s forwards; }
+@keyframes nh-through {
+  0% { transform: none; opacity: 1; animation-timing-function: cubic-bezier(.3,0,.4,1); }
+  28% { transform: scale(.88); opacity: 1; animation-timing-function: cubic-bezier(.6,0,.9,.6); }
+  100% { transform: scale(15); opacity: 0; }
+}
+@keyframes nh-gone { to { opacity: 0; } }
+/* Экран под ним поднимается по частям, сверху вниз. translate и opacity, не
+   transform: у частей экрана он бывает свой. */
+.nh-open .nh:not(.nh-welcome) > * { animation: nh-rise .62s cubic-bezier(.2,.8,.2,1) .3s backwards; }
+.nh-open .nh > :nth-child(2) { animation-delay: .35s; }
+.nh-open .nh > :nth-child(3) { animation-delay: .4s; }
+.nh-open .nh > :nth-child(n+4) { animation-delay: .45s; }
+.nh-open .nh-me { animation: nh-rise .62s cubic-bezier(.2,.8,.2,1) .3s backwards; }
+.nh-open .nh-bar { animation: nh-dock .6s cubic-bezier(.2,.8,.2,1) .4s backwards; }
+@keyframes nh-rise { from { opacity: 0; translate: 0 26px; } }
+@keyframes nh-dock { from { opacity: 0; translate: 0 90px; } }
+
+/* На экран входа: свой логотип там ждёт, пока прилетит этот. */
+#splash.land::before { animation: nh-gone .4s ease forwards; }
+.nh-landing .nh-welcome .mark .nh-logo { visibility: hidden; }
+.nh-landing .nh-welcome section { animation: nh-rise .56s cubic-bezier(.2,.8,.2,1) .1s backwards; }
+
+/* С экрана входа: форма опускается, её фон переходит в фон заставки. */
+#splash .ghost { position: absolute; inset: 0; pointer-events: none; }
+#splash .ghost .nh-bg { animation: nh-gone .45s ease .05s forwards; }
+#splash .ghost .nh-welcome { margin-top: var(--up, 0); }
+#splash .ghost .mark .nh-logo { visibility: hidden; }
+#splash .ghost section { animation: nh-drop .4s cubic-bezier(.5,0,.8,.4) forwards; }
+@keyframes nh-drop { to { opacity: 0; translate: 0 60px; } }
+
+/* На компьютере приложение чёрное в любой теме, загрузка тоже. Экран входа и
+   кабинет клиента цветные, поэтому на пути к ним и от них логотип меняет цвет. */
+@media (min-width: 769px) {
+  .nh-load, #splash:not(.door, .land) > .nh-logo { --h-ink: #fff; }
+  #splash::before { background: #070707; }
+  .nh-desk .nh-load { --h-ink: inherit; }
+}
+
+/* ── Вход, приглашение, заявка ── */
+.nh.nh-welcome { max-width: 452px; margin: 0 auto; padding-bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; z-index: 1; }
+.nh-welcome .mark { flex: 1; min-height: 190px; display: grid; place-items: center; }
+.nh-welcome .mark .nh-logo { width: 96px; }
+.nh.nh-welcome section { margin: 0; padding: 20px 18px 10px; }
+.nh-welcome h1 { margin: 0; font-size: 23px; line-height: 1.25; font-weight: 600; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.nh-welcome section > p { margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: var(--h-mut); overflow-wrap: anywhere; }
+.nh-welcome p b { font-weight: 500; color: var(--h-ink); }
+.nh-field { position: relative; display: block; margin-top: 14px; }
+.nh-field > span { display: block; margin-bottom: 7px; font-size: 13px; color: var(--h-mut); }
+.nh .nh-field button { position: absolute; right: 3px; bottom: 3px; width: 44px; height: 44px; display: grid; place-items: center; color: var(--h-mut); }
+.nh-field:has(button) .nh-in { padding-right: 50px; }
+.nh-field .nh-in:-webkit-autofill { -webkit-text-fill-color: var(--h-ink); transition: background-color 9999s; }
+.nh-welcome .say { margin: 14px 0 0; font-size: 14px; line-height: 1.45; }
+.nh-welcome section > .say.bad, .nh-welcome .say.bad { color: var(--h-bad); }
+.nh-welcome .nh-seg { margin-top: 16px; }
+.nh .turn { width: 100%; min-height: 52px; margin-top: 4px; text-align: center; font-size: 14px; color: var(--h-mut); }
+.turn b { font-weight: 500; color: var(--h-ink); }
+.nh-welcome section > .nh-cta:last-child { margin-bottom: 10px; }
+@media (min-width: 769px) { .nh.nh-welcome { justify-content: center; } .nh-welcome .mark { flex: none; min-height: 0; padding-bottom: 44px; } }
+
+/* ── Кабинет клиента ── */
+.nh.nh-cabinet { max-width: 672px; margin-left: auto; margin-right: auto; }
+.nh-cabinet .nh-top h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nh-day dl { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--h-line); display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; font-size: 14px; }
+.nh-day dt { color: var(--h-mut); }
+.nh-day dd { margin: 0; font-weight: 500; text-align: right; }
+.nh .nh-day p + p { margin-top: 4px; }
+.nh-list .day { flex: none; width: 48px; text-align: center; }
+.nh-list .day b { display: block; font-size: 19px; line-height: 1.15; font-weight: 600; letter-spacing: -.03em; }
+.nh-list .day small { display: block; margin-top: 1px; font-size: 11.5px; letter-spacing: -.02em; color: var(--h-mut); }
+.nh-list .day.now :is(b, small) { color: var(--h-acc); }
+@media (min-width: 769px) { .nh.nh-cabinet { padding-top: 28px; } }
+@media (prefers-reduced-motion: reduce) {
+  .nh-logo.run::after { animation: nh-pulse 2s ease-in-out infinite; }
+  #splash.out > .nh-logo, #splash.out::before { animation: nh-gone .25s ease forwards; }
+  .nh-open :is(.nh > *, .nh-me, .nh-bar) { animation: none !important; }
+  .nh-bar .tab, .nh-bar .tab b { transition: none; }
+}
+
+/* ── Отметка в офисе ── */
+.nh .nh-door { min-height: 72px; margin-top: 18px; padding-right: 12px; }
+.nh-door .pill { flex: none; padding: 9px 15px; border-radius: 18px; font-size: 13px; font-weight: 500; background: var(--h-act); color: var(--h-on); }
+.nh-cam { position: relative; aspect-ratio: 1; max-height: 56dvh; width: 100%; margin-top: 12px; border-radius: 24px; overflow: hidden; background: #000; }
+.nh-cam video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* Рамка: четыре угла. Затемнения вокруг нет, код читается во всём кадре. */
+.nh-cam span { position: absolute; inset: 17%; border-radius: 22px; border: 3px solid #fff; -webkit-mask: conic-gradient(#000 0 0) 0 0/34px 34px no-repeat, conic-gradient(#000 0 0) 100% 0/34px 34px no-repeat, conic-gradient(#000 0 0) 0 100%/34px 34px no-repeat, conic-gradient(#000 0 0) 100% 100%/34px 34px no-repeat; mask: conic-gradient(#000 0 0) 0 0/34px 34px no-repeat, conic-gradient(#000 0 0) 100% 0/34px 34px no-repeat, conic-gradient(#000 0 0) 0 100%/34px 34px no-repeat, conic-gradient(#000 0 0) 100% 100%/34px 34px no-repeat; }
+.nh-cam p { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; font-size: 16px; font-weight: 500; color: #fff; background: rgba(0,0,0,.55); }
+.nh-camtip { min-height: 38px; margin: 12px 0 6px; font-size: 14px; line-height: 1.35; text-align: center; color: var(--h-mut); }
+.nh-sheet .nh-shot { position: relative; display: flex; align-items: center; justify-content: center; gap: 9px; overflow: hidden; }
+.nh-shot input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.nh-shot:focus-within { outline: 2px solid var(--h-acc); outline-offset: 2px; }
+.nh-came { padding: 14px 0 2px; text-align: center; }
+.nh-came i { width: 64px; height: 64px; margin: 0 auto 10px; border-radius: 50%; display: grid; place-items: center; background: var(--h-act); color: var(--h-on); }
+.nh-came i.late { background: var(--h-lift); color: var(--h-acc); }
+.nh-came b { font-size: 40px; line-height: 1.2; font-weight: 600; letter-spacing: -.045em; }
+.nh-came p { margin: 6px auto 0; max-width: 320px; font-size: 14px; line-height: 1.45; color: var(--h-mut); }
+.nh-lines > button > b { flex: none; font-size: 14px; font-weight: 600; letter-spacing: -.02em; }
+.nh-lines .up { color: var(--h-acc); }
+.nh .nh-close { width: 100%; min-height: 48px; margin-top: 10px; text-align: center; font-size: 14px; color: var(--h-mut); }
+.nh-setup .row > svg { flex: none; color: var(--h-acc); }
+.nh-sheet .nh-setup { margin-top: 12px; background: var(--h-lift); box-shadow: none; }
+.nh-sheet .nh-setup::before { display: none; }
+.nh-sheet .nh-setup .row { position: relative; width: 100%; min-height: 64px; padding: 10px 10px 10px 14px; display: flex; align-items: center; gap: 12px; }
+/* Четыре метрики в профиле: цифры чуть меньше, чтобы 100% помещалось в каждую. */
+.nh-month > div:has(> .num:nth-child(4)) { gap: 12px; }
+.nh-month > div:has(> .num:nth-child(4)) b { font-size: 25px; line-height: 1.35; }
+@media (max-width: 359px) { .nh-month > div:has(> .num:nth-child(4)) { gap: 10px; } .nh-month > div:has(> .num:nth-child(4)) b { font-size: 20px; line-height: 1.5; } }
+
+/* ── Колокольчик и «Что нового» ── */
+.nh-count { position: absolute; top: -3px; right: -3px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; display: grid; place-items: center; font-style: normal; font-size: 12px; line-height: 1; font-weight: 600; letter-spacing: 0; background: var(--h-act); color: var(--h-on); }
+.nh-bell > * > svg { flex: none; color: var(--h-acc); }
+.nh-bell > * > svg.go { color: var(--h-mut); }
+.nh-bell .txt { flex: 1; min-width: 0; }
+.nh-bell .txt strong { white-space: normal; }
+.nh-bell > p { margin: 0; min-height: 48px; font-size: 14px; color: var(--h-mut); }
+.nh-fresh { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--h-ring); }
+.nh-over.mid { align-items: center; justify-content: center; padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); }
+.nh-sheet.nh-pop { max-width: 400px; max-height: 100%; padding: 0; border-radius: 30px; display: flex; flex-direction: column; overflow: hidden; animation: nh-popin .28s cubic-bezier(.2,.8,.3,1); }
+.nh-pop .pic { position: relative; flex: none; height: 116px; display: grid; place-items: center; overflow: hidden; }
+.nh-pop .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
+.nh-pop .pic .nh-logo { position: relative; width: 50px; }
+.nh-pop .body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 18px 4px; }
+.nh-pop .nh-lines { margin-top: 6px; }
+.nh-sheet.nh-pop .nh-cta { flex: none; width: auto; margin: 8px 18px 18px; }
+@keyframes nh-popin { from { opacity: 0; transform: scale(.94); } }
+@media (max-height: 640px) { .nh-pop .pic { height: 72px; } .nh-pop .pic .nh-logo { width: 34px; } }
+@media (prefers-reduced-motion: reduce) { .nh-sheet.nh-pop { animation: none; } }

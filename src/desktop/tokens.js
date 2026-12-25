@@ -1,7 +1,7 @@
 // Токены десктопного редизайна.
 //
 // Отдельный набор от мобильного: у макетов разные палитры (лайм #cdfa50 против
-// #D6F53E) и разная типографика (Archivo против Oswald). Смешивать их в одних
+// #D6F53E). Смешивать их в одних
 // переменных нельзя — на стыке экранов получилась бы каша, поэтому десктоп
 // живёт на своих значениях, мобильный на своих.
 //
@@ -81,8 +81,8 @@ export const D = {
   opDim: '#6fb583',
 }
 
-export const ARCHIVO = "'Archivo', system-ui, sans-serif"
-export const GROTESK = "'Space Grotesk', system-ui, sans-serif"
+// Шрифт один на всё приложение, задан в index.css
+export const FONT = 'var(--font)'
 
 // Все числа в макете — табличными цифрами, чтобы не прыгали при изменении.
 export const NUM = { fontVariantNumeric: 'tabular-nums' }

@@ -4,7 +4,7 @@
 // в две колонки, а не рядом, как было бы на широком экране.
 
 import { useState, useEffect } from 'react'
-import { D, ARCHIVO, GROTESK, NUM } from './tokens'
+import { D, FONT, NUM } from './tokens'
 import {
   fetchInstagramAnalytics, saveInstagramSnapshot, fetchInstagramSnapshots,
 } from './data'
@@ -57,11 +57,11 @@ export default function OrganicBlock({ accountId, since, until, days, plan }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       {loading ? (
-        <div style={{ fontFamily: GROTESK, fontSize: 12.5, color: D.mut2 }}>Загружаем статистику…</div>
+        <div style={{ fontFamily: FONT, fontSize: 12.5, color: D.mut2 }}>Загружаем статистику…</div>
       ) : err ? (
         <div style={{
           padding: '10px 12px', borderRadius: 9, background: D.errBg, color: D.err,
-          fontFamily: GROTESK, fontSize: 12, lineHeight: 1.5,
+          fontFamily: FONT, fontSize: 12, lineHeight: 1.5,
         }}>
           {err}
         </div>
@@ -106,8 +106,8 @@ export default function OrganicBlock({ accountId, since, until, days, plan }) {
 
           {data.top.length > 0 && (
             <div style={{ borderRadius: 11, background: D.card, boxShadow: `inset 0 0 0 1px ${D.b4}`, padding: '12px 14px' }}>
-              <div style={{ fontFamily: GROTESK, fontSize: 9.5, letterSpacing: '0.16em', color: D.mut2, marginBottom: 8 }}>
-                ЛУЧШИЕ ПУБЛИКАЦИИ ПЕРИОДА
+              <div style={{ fontFamily: FONT, fontSize: 11.5, color: D.mut2, marginBottom: 8 }}>
+                Лучшие публикации периода
               </div>
               {data.top.map((p, i) => (
                 <a
@@ -121,19 +121,19 @@ export default function OrganicBlock({ accountId, since, until, days, plan }) {
                     boxShadow: i === 0 ? 'none' : `inset 0 1px 0 ${D.b2}`,
                   }}
                 >
-                  <span style={{ width: 40, flex: 'none', fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, ...NUM }}>
+                  <span style={{ width: 40, flex: 'none', fontFamily: FONT, fontSize: 11.5, color: D.mut2, ...NUM }}>
                     {dm(p.date)}
                   </span>
                   <span style={{
-                    flex: 1, minWidth: 0, fontFamily: GROTESK, fontSize: 12, color: D.t4,
+                    flex: 1, minWidth: 0, fontFamily: FONT, fontSize: 12, color: D.t4,
                     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                   }}>
                     {p.caption || TYPE_LABEL[p.type] || p.type}
                   </span>
-                  <span style={{ flex: 'none', fontFamily: GROTESK, fontSize: 11.5, color: D.t3, ...NUM }}>
+                  <span style={{ flex: 'none', fontFamily: FONT, fontSize: 11.5, color: D.t3, ...NUM }}>
                     ♥ {p.likes}
                   </span>
-                  <span style={{ width: 40, textAlign: 'right', flex: 'none', fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, ...NUM }}>
+                  <span style={{ width: 40, textAlign: 'right', flex: 'none', fontFamily: FONT, fontSize: 11.5, color: D.mut2, ...NUM }}>
                     {p.comments} к.
                   </span>
                 </a>
@@ -157,8 +157,8 @@ function Insights({ items }) {
       borderRadius: 11, background: D.card, boxShadow: `inset 0 0 0 1px ${D.b4}`,
       padding: '13px 15px', display: 'flex', flexDirection: 'column', gap: 10,
     }}>
-      <div style={{ fontFamily: GROTESK, fontSize: 9.5, letterSpacing: '0.16em', color: D.mut2 }}>
-        ЧТО ГОВОРЯТ ЦИФРЫ
+      <div style={{ fontFamily: FONT, fontSize: 11.5, color: D.mut2 }}>
+        Что говорят цифры
       </div>
       {items.map(i => (
         <div key={i.id} style={{ display: 'flex', gap: 9 }}>
@@ -166,7 +166,7 @@ function Insights({ items }) {
             width: 5, height: 5, borderRadius: 3, flex: 'none', marginTop: 6,
             background: TONE[i.tone] || D.quiet,
           }} />
-          <span style={{ fontFamily: GROTESK, fontSize: 12.5, lineHeight: 1.55, color: D.t4 }}>{i.text}</span>
+          <span style={{ fontFamily: FONT, fontSize: 12.5, lineHeight: 1.55, color: D.t4 }}>{i.text}</span>
         </div>
       ))}
     </div>
@@ -176,11 +176,11 @@ function Insights({ items }) {
 function Stat({ value, label, hint, hintColor, small }) {
   return (
     <div>
-      <div style={{ fontFamily: small ? GROTESK : ARCHIVO, fontWeight: small ? 600 : 800, fontSize: small ? 12.5 : 20, color: D.white, lineHeight: small ? 1.4 : 1.1, ...NUM }}>
+      <div style={{ fontFamily: FONT, fontWeight: small ? 600 : 800, fontSize: small ? 12.5 : 20, color: D.white, lineHeight: small ? 1.4 : 1.1, ...NUM }}>
         {value ?? '—'}
       </div>
-      <div style={{ fontFamily: GROTESK, fontSize: 10.5, color: D.mut2, marginTop: 3 }}>{label}</div>
-      {hint && <div style={{ fontFamily: GROTESK, fontSize: 10.5, color: hintColor || D.mut2, marginTop: 2 }}>{hint}</div>}
+      <div style={{ fontFamily: FONT, fontSize: 10.5, color: D.mut2, marginTop: 3 }}>{label}</div>
+      {hint && <div style={{ fontFamily: FONT, fontSize: 10.5, color: hintColor || D.mut2, marginTop: 2 }}>{hint}</div>}
     </div>
   )
 }
@@ -198,8 +198,8 @@ function FollowerChart({ history }) {
   return (
     <div style={{ borderRadius: 11, background: D.card, boxShadow: `inset 0 0 0 1px ${D.b4}`, padding: '12px 14px' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 8 }}>
-        <span style={{ fontFamily: GROTESK, fontSize: 11, color: D.mut2 }}>Подписчики по дням</span>
-        <span style={{ fontFamily: GROTESK, fontSize: 10.5, color: D.quiet, ...NUM }}>{min} — {max}</span>
+        <span style={{ fontFamily: FONT, fontSize: 11, color: D.mut2 }}>Подписчики по дням</span>
+        <span style={{ fontFamily: FONT, fontSize: 10.5, color: D.quiet, ...NUM }}>{min} — {max}</span>
       </div>
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 40 }}>
         {history.map((h, i) => (

@@ -20,7 +20,7 @@ import {
   SHOOT_GAP_DAYS, SHOOT_LOOKBACK_DAYS,
 } from '../lib/staffKpi'
 import { useStaffProfile } from '../lib/useStaffProfile'
-import { D, ARCHIVO, GROTESK, NUM, SHOOT_STATUS } from './tokens'
+import { D, FONT, NUM, SHOOT_STATUS } from './tokens'
 import { Icon, LimeButton, Input, Toggle } from './ui'
 import { createShoot } from './data'
 import { usePush, forgetPushDevice, PUSH_PREFS } from '../lib/usePush'
@@ -28,14 +28,14 @@ import { AdjustModal, KpiReview } from './KpiAdjust'
 
 const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь']
 const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
-const DOW = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
+const DOW = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб']
 const ROLE_LABEL = { admin: 'Владелец', smm: 'SMM-менеджер', operator: 'Оператор', client: 'Клиент' }
 const ROLE_COLOR = { smm: '#b78cff', operator: D.lime }
 
 const GRADE_COLOR = { ok: D.ok, warn: D.warn, bad: D.err, none: D.mut }
 const RED = '#ff6a55'
-const LABEL = { fontFamily: GROTESK, fontSize: 10.5, fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: D.quiet }
-const TEAM_COLS = '200px 64px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 96px'
+const LABEL = { fontFamily: FONT, fontSize: 12, fontWeight: 600, color: D.quiet }
+const teamCols = office => `200px 64px repeat(${office ? 4 : 3}, minmax(0,1fr)) 96px`
 
 const dm = iso => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}` : '')
 const ellipsis = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
@@ -56,10 +56,11 @@ function initials(name) {
 // Сводка KPI по команде: складываем дни и посты, а не средние проценты, иначе
 // человек с двумя днями весил бы столько же, сколько человек с тридцатью.
 function sumKpi(team) {
-  const acc = { stories: [0, 0], plan: [0, 0, 0], onTime: [0, 0] }
+  const acc = { stories: [0, 0], plan: [0, 0, 0], onTime: [0, 0], office: [0, 0] }
   for (const e of team) {
     if (e.kpi.stories) { acc.stories[0] += e.kpi.stories.hit; acc.stories[1] += e.kpi.stories.total }
     if (e.kpi.plan) { acc.plan[0] += e.kpi.plan.done; acc.plan[1] += e.kpi.plan.plan; acc.plan[2] += e.kpi.plan.expected }
+    if (e.kpi.office) { acc.office[0] += e.kpi.office.hit; acc.office[1] += e.kpi.office.total }
     if (e.kpi.onTime) { acc.onTime[0] += e.kpi.onTime.hit; acc.onTime[1] += e.kpi.onTime.total }
   }
   const pct = (a, b) => (b ? Math.round((a / b) * 100) : null)
@@ -67,6 +68,7 @@ function sumKpi(team) {
     stories: { hit: acc.stories[0], total: acc.stories[1], pct: pct(...acc.stories) },
     plan: { done: acc.plan[0], plan: acc.plan[1], expected: acc.plan[2], pct: pct(acc.plan[0], acc.plan[1]) },
     onTime: { hit: acc.onTime[0], total: acc.onTime[1], pct: pct(...acc.onTime) },
+    office: team.some(e => e.kpi.office) ? { hit: acc.office[0], total: acc.office[1], pct: pct(...acc.office) } : null,
   }
 }
 
@@ -174,7 +176,7 @@ export default function ScreenProfile() {
 
   if (!base) {
     return (
-      <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: D.mut, fontFamily: GROTESK }}>
+      <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: D.mut, fontFamily: FONT }}>
         Загружаем профиль…
       </div>
     )
@@ -218,7 +220,7 @@ export default function ScreenProfile() {
         {!own && (
           <button
             onClick={() => setParams({}, { replace: true })}
-            style={{ alignSelf: 'flex-start', background: 'none', border: 'none', padding: 0, color: D.lime, fontFamily: GROTESK, fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
+            style={{ alignSelf: 'flex-start', background: 'none', border: 'none', padding: 0, color: D.lime, fontFamily: FONT, fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
           >
             ← Мой профиль
           </button>
@@ -233,7 +235,7 @@ export default function ScreenProfile() {
               <span style={{
                 width: 64, height: 64, borderRadius: 18, background: D.lime, color: D.onLime,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontFamily: ARCHIVO, fontWeight: 900, fontSize: 24,
+                fontFamily: FONT, fontWeight: 700, fontSize: 24,
               }}>
                 {initials(name)}
               </span>
@@ -256,12 +258,12 @@ export default function ScreenProfile() {
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
             {nameDraft === null ? (
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-                <h1 style={{ margin: 0, fontFamily: ARCHIVO, fontWeight: 900, fontSize: 30, letterSpacing: '-0.02em', color: D.t1 }}>
+                <h1 style={{ margin: 0, fontFamily: FONT, fontWeight: 700, fontSize: 30, letterSpacing: '-0.02em', color: D.t1 }}>
                   {name || 'Без имени'}
                 </h1>
                 {own && me && (
                   <button onClick={() => setNameDraft(me.name || '')}
-                    style={{ background: 'none', border: 'none', padding: 0, color: D.mut, fontFamily: GROTESK, fontSize: 12, cursor: 'pointer' }}>
+                    style={{ background: 'none', border: 'none', padding: 0, color: D.mut, fontFamily: FONT, fontSize: 12, cursor: 'pointer' }}>
                     изменить
                   </button>
                 )}
@@ -274,12 +276,12 @@ export default function ScreenProfile() {
                 <Input value={nameDraft} onChange={setNameDraft} maxLength={24} autoFocus />
                 <LimeButton type="submit" height={38}>Сохранить</LimeButton>
                 <button type="button" onClick={() => setNameDraft(null)}
-                  style={{ height: 38, padding: '0 12px', borderRadius: 9, border: 'none', background: D.ctrl, color: D.mut, fontFamily: GROTESK, fontSize: 13 }}>
+                  style={{ height: 38, padding: '0 12px', borderRadius: 9, border: 'none', background: D.ctrl, color: D.mut, fontFamily: FONT, fontSize: 13 }}>
                   Отмена
                 </button>
               </form>
             )}
-            <span style={{ fontFamily: GROTESK, fontSize: 13, color: D.quiet }}>{subline}</span>
+            <span style={{ fontFamily: FONT, fontSize: 13, color: D.quiet }}>{subline}</span>
           </div>
 
           {(kpi || seeAll) && (
@@ -287,7 +289,7 @@ export default function ScreenProfile() {
               <span style={LABEL}>KPI за</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 <NavButton dir={-1} onClick={() => shiftMonth(-1)} />
-                <span style={{ minWidth: 124, textAlign: 'center', fontFamily: GROTESK, fontWeight: 800, fontSize: 15, color: D.t1 }}>
+                <span style={{ minWidth: 124, textAlign: 'center', fontFamily: FONT, fontWeight: 700, fontSize: 15, color: D.t1 }}>
                   {MONTHS[ym[1]]} {ym[0]}
                 </span>
                 <NavButton dir={1} onClick={() => shiftMonth(1)} disabled={isCurrentMonth} />
@@ -297,12 +299,12 @@ export default function ScreenProfile() {
         </div>
 
         {msg && (
-          <div style={{ padding: '10px 14px', borderRadius: 10, background: D.ctrl, color: D.t3, fontFamily: GROTESK, fontSize: 13 }}>{msg}</div>
+          <div style={{ padding: '10px 14px', borderRadius: 10, background: D.ctrl, color: D.t3, fontFamily: FONT, fontSize: 13 }}>{msg}</div>
         )}
 
         {!linked && (
           <Card>
-            <div style={{ fontFamily: GROTESK, fontSize: 13, color: D.mut2 }}>
+            <div style={{ fontFamily: FONT, fontSize: 13, color: D.mut2 }}>
               Профиль не связан с карточкой сотрудника, поэтому съёмки и KPI не считаются. Это делает владелец в настройках.
             </div>
           </Card>
@@ -310,21 +312,22 @@ export default function ScreenProfile() {
 
         {monthData?.kpiError && (
           <Card>
-            <div style={{ fontFamily: GROTESK, fontSize: 13, color: D.mut2 }}>KPI не загрузился: {monthData.kpiError}. Обновите страницу.</div>
+            <div style={{ fontFamily: FONT, fontSize: 13, color: D.mut2 }}>KPI не загрузился: {monthData.kpiError}. Обновите страницу.</div>
           </Card>
         )}
 
         {/* Сводка KPI. total и plan пустые, когда показывать можно только итог (staffView). */}
-        {summary && (summary.stories || summary.plan || summary.onTime) && (
-          <div style={{ display: 'grid', gridTemplateColumns: '1.6fr repeat(4, minmax(0,1fr))', gap: 10 }}>
+        {summary && (summary.stories || summary.plan || summary.onTime || summary.office) && (
+          <div style={{ display: 'grid', gridTemplateColumns: `1.6fr repeat(${summary.office ? 5 : 4}, minmax(0,1fr))`, gap: 10 }}>
             <ReleaseTile plan={summary.plan} isCurrentMonth={isCurrentMonth} />
             <KpiTile label="Норма сторис" k={summary.stories} sub={summary.stories?.total ? `${summary.stories.hit} из ${summary.stories.total} дней` : summary.stories?.total === null ? 'за месяц' : 'замеров нет'} />
             <KpiTile label="План постов" k={summary.plan} sub={!summary.plan ? '' : summary.plan.plan === null ? 'за месяц' : `${summary.plan.done} из ${summary.plan.plan}`} />
             <KpiTile label="Выкладка в срок" k={summary.onTime} sub={summary.onTime?.total ? `${summary.onTime.hit} из ${summary.onTime.total} · вт, пт, вс` : summary.onTime?.total === null ? 'за месяц' : 'дней выкладки не было'} />
+            {summary.office && <KpiTile label="Приход вовремя" k={summary.office} sub={summary.office.total ? `${summary.office.hit} из ${summary.office.total} дней` : summary.office.total === null ? 'за месяц' : 'рабочих дней не было'} />}
             <div style={tileStyle}>
               <span style={LABEL}>Нужна съёмка</span>
-              <span style={{ fontFamily: ARCHIVO, fontSize: 34, fontWeight: 900, lineHeight: 1, color: alarm.length ? RED : D.ok, ...NUM }}>{alarm.length}</span>
-              <span style={{ fontFamily: GROTESK, fontSize: 12, color: D.quiet }}>не снимали дольше {SHOOT_GAP_DAYS} дн.</span>
+              <span style={{ fontFamily: FONT, fontSize: 34, fontWeight: 700, lineHeight: 1, color: alarm.length ? RED : D.ok, ...NUM }}>{alarm.length}</span>
+              <span style={{ fontFamily: FONT, fontSize: 12, color: D.quiet }}>не снимали дольше {SHOOT_GAP_DAYS} дн.</span>
             </div>
           </div>
         )}
@@ -339,9 +342,10 @@ export default function ScreenProfile() {
                 <section style={{ ...sectionStyle, padding: 0, overflow: 'hidden' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '18px 20px 14px' }}>
                     <span style={titleStyle}>Команда</span>
+                    <button onClick={() => navigate('/office')} style={{ ...linkStyle, marginLeft: 0, order: 1 }}>Отметки в офисе</button>
                     <span
                       title="Сторис засчитываются тому, кто их делает по пакету: в Standart и Ultra SMM, в Mini и TikTok ведущему проект. Посты оператору, в Mini и TikTok ему же. Если на проекте один человек, он делает всё."
-                      style={{ width: 20, height: 20, borderRadius: '50%', background: D.active, color: D.mut2, fontFamily: GROTESK, fontSize: 11, fontWeight: 800, display: 'grid', placeItems: 'center', cursor: 'help' }}
+                      style={{ width: 20, height: 20, borderRadius: '50%', background: D.active, color: D.mut2, fontFamily: FONT, fontSize: 11, fontWeight: 700, display: 'grid', placeItems: 'center', cursor: 'help' }}
                     >
                       ?
                     </span>
@@ -354,7 +358,7 @@ export default function ScreenProfile() {
                           style={{
                             border: 'none', height: 28, padding: '0 12px', borderRadius: 8, cursor: 'pointer',
                             background: roleFilter === k ? D.lime : 'transparent', color: roleFilter === k ? D.onLime : D.t4,
-                            fontFamily: GROTESK, fontSize: 12.5, fontWeight: 700,
+                            fontFamily: FONT, fontSize: 12.5, fontWeight: 700,
                           }}
                         >
                           {l}
@@ -362,23 +366,23 @@ export default function ScreenProfile() {
                       ))}
                     </div>
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: TEAM_COLS, gap: 18, padding: '10px 20px', borderTop: `1px solid ${D.b4}`, borderBottom: `1px solid ${D.b4}`, ...LABEL, fontSize: 10, color: D.quiet2 }}>
-                    <span>Сотрудник</span><span>Клиенты</span><span>Норма сторис</span><span>План постов</span><span>Выкладка в срок</span><span>Нужна съёмка</span>
+                  <div style={{ display: 'grid', gridTemplateColumns: teamCols(summary?.office), gap: 18, padding: '10px 20px', borderTop: `1px solid ${D.b4}`, borderBottom: `1px solid ${D.b4}`, ...LABEL, fontSize: 12, color: D.quiet2 }}>
+                    <span>Сотрудник</span><span>Клиенты</span><span>Норма сторис</span><span>План постов</span><span>Выкладка в срок</span>{summary?.office && <span>Приход вовремя</span>}<span>Нужна съёмка</span>
                   </div>
                   {!monthData ? (
-                    <div style={{ padding: '14px 20px', fontFamily: GROTESK, fontSize: 13, color: D.quiet }}>Считаем…</div>
+                    <div style={{ padding: '14px 20px', fontFamily: FONT, fontSize: 13, color: D.quiet }}>Считаем…</div>
                   ) : (
-                    working.map(e => <TeamRow key={e.id} e={e} onOpen={() => setParams({ emp: e.id })} />)
+                    working.map(e => <TeamRow key={e.id} e={e} office={Boolean(summary?.office)} onOpen={() => setParams({ emp: e.id })} />)
                   )}
-                  <div style={{ padding: '12px 20px', fontFamily: GROTESK, fontSize: 12.5, color: D.quiet2 }}>
+                  <div style={{ padding: '12px 20px', fontFamily: FONT, fontSize: 12.5, color: D.quiet2 }}>
                     {idle.length ? `Без клиентов: ${idle.map(e => e.name).join(', ')} · ` : ''}отметка на шкале постов — сколько должно выйти к сегодня
                   </div>
                 </section>
               )}
 
               {/* KPI по клиентам: в профиле конкретного человека */}
-              {kpi && monthData && (kpi.stories || kpi.plan || kpi.onTime) && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+              {kpi && monthData && (kpi.stories || kpi.plan || kpi.onTime || kpi.office) && (
+                <div style={{ display: 'grid', gridTemplateColumns: kpi.office ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
                   {kpi.stories && (
                     <KpiCard
                       title="Норма сторис"
@@ -423,12 +427,26 @@ export default function ScreenProfile() {
                       }))}
                     />
                   )}
+                  {kpi.office && (
+                    <KpiCard
+                      title="Приход вовремя"
+                      value={kpi.office.pct}
+                      override={kpi.office.override} auto={kpi.office.auto}
+                      onAdjust={canAdjust ? () => setAdjusting('office') : null}
+                      sub={kpi.office.total ? `${kpi.office.hit} из ${kpi.office.total} дней вовремя` : kpi.office.total === null ? 'Итог за месяц' : 'Рабочих дней в офисе ещё не было'}
+                      rows={[...kpi.office.days].reverse().filter(d => ['late', 'absent', 'excused'].includes(d.state)).slice(0, 5).map(d => ({
+                        id: d.day, name: dm(d.day), value: d.at || 'нет', p: d.state === 'excused' ? null : 0,
+                        note: d.state === 'late' ? `опоздание ${d.late} мин` : d.state === 'absent' ? 'отметки нет' : '',
+                        excused: d.excuse ? [d.excuse.reason] : [],
+                      }))}
+                    />
+                  )}
                 </div>
               )}
 
               {/* Разбор ИИ: только владелец, в профиле сотрудника. Держится
                   смонтированным при перезагрузке месяца, чтобы не терять ответ. */}
-              {isAdmin && viewing && (kpi?.stories || kpi?.plan || kpi?.onTime) && (
+              {isAdmin && viewing && (kpi?.stories || kpi?.plan || kpi?.onTime || kpi?.office) && (
                 <KpiReview
                   emp={empId} empName={me?.name || ''} role={ROLE_LABEL[role] || role || ''}
                   kpi={kpi} base={base} month={month} monthData={monthData}
@@ -444,7 +462,7 @@ export default function ScreenProfile() {
                   <button onClick={() => navigate('/')} style={linkStyle}>Открыть таблицу →</button>
                 </div>
                 {myClients.length === 0 ? (
-                  <div style={{ fontFamily: GROTESK, fontSize: 12.5, color: D.mut2, padding: '8px 0 12px' }}>Клиенты за вами не закреплены.</div>
+                  <div style={{ fontFamily: FONT, fontSize: 12.5, color: D.mut2, padding: '8px 0 12px' }}>Клиенты за вами не закреплены.</div>
                 ) : (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', columnGap: 28 }}>
                     {myClients.map(c => (
@@ -465,21 +483,21 @@ export default function ScreenProfile() {
                   <button onClick={() => navigate('/shoots')} style={linkStyle}>Расписание →</button>
                 </div>
                 {byDay.length === 0 && (
-                  <div style={{ fontFamily: GROTESK, fontSize: 12.5, color: D.mut2, padding: '8px 0 10px' }}>Съёмок в ближайшие две недели нет.</div>
+                  <div style={{ fontFamily: FONT, fontSize: 12.5, color: D.mut2, padding: '8px 0 10px' }}>Съёмок в ближайшие две недели нет.</div>
                 )}
                 {byDay.map(g => {
                   const d = parseYmd(g.date)
                   const isToday = g.date === today
                   return (
                     <div key={g.date} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '10px 0 6px', borderTop: `1px solid ${D.b4}` }}>
-                      <span style={{ ...LABEL, fontSize: 10.5, color: isToday ? D.lime : D.quiet, marginBottom: 4 }}>
+                      <span style={{ ...LABEL, fontSize: 12, color: isToday ? D.lime : D.quiet, marginBottom: 4 }}>
                         {isToday ? 'Сегодня' : g.date === addDaysIso(today, 1) ? 'Завтра' : DOW[d.getDay()]} · {dm(g.date)}
                       </span>
                       {g.items.map(s => {
                         const c = clientRow.get(s.client_id)
                         const st = SHOOT_STATUS[s.status] || SHOOT_STATUS.planned
                         const who = seeAll
-                          ? empName.get(s.operator_id) || 'без оператора'
+                          ? empName.get(s.operator_id || s.smm_id) || 'никто не назначен'
                           : s.operator_id === empId ? 'оператор' : s.smm_id === empId ? 'SMM' : ''
                         return (
                           <button
@@ -487,10 +505,10 @@ export default function ScreenProfile() {
                             onClick={() => navigate(`/shoots?date=${s.shoot_date}`)}
                             style={{ display: 'grid', gridTemplateColumns: '48px 8px minmax(0,1fr) auto', gap: 10, alignItems: 'center', padding: '5px 0', border: 'none', background: 'none', textAlign: 'left', cursor: 'pointer' }}
                           >
-                            <span style={{ fontFamily: GROTESK, fontSize: 12, fontWeight: 600, color: D.t4, ...NUM }}>{(s.time_start || '').slice(0, 5) || '—'}</span>
+                            <span style={{ fontFamily: FONT, fontSize: 12, fontWeight: 600, color: D.t4, ...NUM }}>{(s.time_start || '').slice(0, 5) || '—'}</span>
                             <span style={{ width: 6, height: 6, borderRadius: '50%', background: st.color }} />
-                            <span style={{ fontFamily: GROTESK, fontSize: 13.5, fontWeight: 700, color: D.t2, ...ellipsis }}>{c?.name || 'Без клиента'}</span>
-                            <span style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.quiet }}>{who}</span>
+                            <span style={{ fontFamily: FONT, fontSize: 13.5, fontWeight: 700, color: D.t2, ...ellipsis }}>{c?.name || 'Без клиента'}</span>
+                            <span style={{ fontFamily: FONT, fontSize: 11.5, color: D.quiet }}>{who}</span>
                           </button>
                         )
                       })}
@@ -511,7 +529,7 @@ export default function ScreenProfile() {
                   }}
                   style={{
                     alignSelf: 'flex-start', height: 36, padding: '0 16px', borderRadius: 10, border: 'none', cursor: 'pointer',
-                    background: D.errBg, color: D.err, fontFamily: GROTESK, fontSize: 13, fontWeight: 700,
+                    background: D.errBg, color: D.err, fontFamily: FONT, fontSize: 13, fontWeight: 700,
                   }}
                 >
                   Выйти из аккаунта
@@ -523,7 +541,7 @@ export default function ScreenProfile() {
 
         {adjusting && kpi?.[adjusting] && (
           <AdjustModal
-            metric={adjusting} k={kpi[adjusting]} emp={empId} month={month}
+            metric={adjusting} k={adjusting === 'office' ? officeRows(kpi.office) : kpi[adjusting]} emp={empId} month={month}
             onClose={() => setAdjusting(null)} onChanged={reloadMonth}
           />
         )}
@@ -532,12 +550,22 @@ export default function ScreenProfile() {
   )
 }
 
+// Окно коррекции рисует строки по клиентам, а у прихода в офис клиентов нет.
+function officeRows(k) {
+  const days = [...k.days].reverse()
+  return { ...k, byClient: [{
+    id: null, name: 'Рабочие дни', hit: k.hit, total: k.total,
+    missed: days.filter(d => d.state === 'late' || d.state === 'absent'),
+    excused: days.filter(d => d.state === 'excused').map(d => ({ day: d.day, id: d.excuse.id, reason: d.excuse.reason })),
+  }] }
+}
+
 /* ─────────────────────────────── Стили ─────────────────────────────── */
 
 const sectionStyle = { background: '#101010', border: `1px solid ${D.b5}`, borderRadius: 18 }
 const tileStyle = { borderRadius: 16, background: '#101010', border: `1px solid ${D.b5}`, padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }
-const titleStyle = { fontFamily: ARCHIVO, fontSize: 18, fontWeight: 900, color: D.t1 }
-const linkStyle = { marginLeft: 'auto', border: 'none', background: 'none', color: D.lime, fontFamily: GROTESK, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', padding: 0 }
+const titleStyle = { fontFamily: FONT, fontSize: 18, fontWeight: 700, color: D.t1 }
+const linkStyle = { marginLeft: 'auto', border: 'none', background: 'none', color: D.lime, fontFamily: FONT, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', padding: 0 }
 
 /* ─────────────────────────────── Части ─────────────────────────────── */
 
@@ -546,14 +574,14 @@ function Card({ children }) {
 }
 
 function ReleaseTile({ plan, isCurrentMonth }) {
-  if (!plan) return <div style={tileStyle}><span style={LABEL}>Выпуск за месяц</span><span style={{ fontFamily: GROTESK, fontSize: 13, color: D.quiet }}>постов за человеком нет</span></div>
+  if (!plan) return <div style={tileStyle}><span style={LABEL}>Выпуск за месяц</span><span style={{ fontFamily: FONT, fontSize: 13, color: D.quiet }}>постов за человеком нет</span></div>
   if (plan.plan === null) {
     return (
       <div style={{ ...tileStyle, gap: 10 }}>
         <span style={LABEL}>Выпуск за месяц</span>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-          <span style={{ fontFamily: ARCHIVO, fontSize: 34, fontWeight: 900, lineHeight: 1, color: D.t1, ...NUM }}>{plan.pct}%</span>
-          <span style={{ fontFamily: GROTESK, fontSize: 14, color: D.quiet }}>плана</span>
+          <span style={{ fontFamily: FONT, fontSize: 34, fontWeight: 700, lineHeight: 1, color: D.t1, ...NUM }}>{plan.pct}%</span>
+          <span style={{ fontFamily: FONT, fontSize: 14, color: D.quiet }}>плана</span>
         </div>
         <div style={{ height: 8, borderRadius: 999, background: D.b6 }}>
           <div style={{ width: `${Math.min(100, plan.pct)}%`, height: '100%', borderRadius: 999, background: D.lime }} />
@@ -568,10 +596,10 @@ function ReleaseTile({ plan, isCurrentMonth }) {
     <div style={{ ...tileStyle, gap: 10 }}>
       <span style={LABEL}>Выпуск за месяц</span>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-        <span style={{ fontFamily: ARCHIVO, fontSize: 34, fontWeight: 900, lineHeight: 1, color: D.t1, ...NUM }}>{plan.done}</span>
-        <span style={{ fontFamily: GROTESK, fontSize: 14, color: D.quiet, ...NUM }}>из {plan.plan}</span>
+        <span style={{ fontFamily: FONT, fontSize: 34, fontWeight: 700, lineHeight: 1, color: D.t1, ...NUM }}>{plan.done}</span>
+        <span style={{ fontFamily: FONT, fontSize: 14, color: D.quiet, ...NUM }}>из {plan.plan}</span>
         {isCurrentMonth && (
-          <span style={{ marginLeft: 'auto', fontFamily: GROTESK, fontSize: 12.5, fontWeight: 700, color: behind < 0 ? '#ff9f43' : D.ok, ...NUM }}>
+          <span style={{ marginLeft: 'auto', fontFamily: FONT, fontSize: 12.5, fontWeight: 700, color: behind < 0 ? '#ff9f43' : D.ok, ...NUM }}>
             {behind < 0 ? `−${-behind} от графика` : behind > 0 ? `+${behind} к графику` : 'по графику'}
           </span>
         )}
@@ -588,17 +616,17 @@ function KpiTile({ label, k, sub }) {
   return (
     <div style={tileStyle}>
       <span style={LABEL}>{label}</span>
-      <span style={{ fontFamily: ARCHIVO, fontSize: 34, fontWeight: 900, lineHeight: 1, color: k ? GRADE_COLOR[grade(k.pct)] : D.off, ...NUM }}>
+      <span style={{ fontFamily: FONT, fontSize: 34, fontWeight: 700, lineHeight: 1, color: k ? GRADE_COLOR[grade(k.pct)] : D.off, ...NUM }}>
         {!k || k.pct === null || k.pct === undefined ? '—' : `${k.pct}%`}
       </span>
-      <span style={{ fontFamily: GROTESK, fontSize: 12, color: D.quiet, ...ellipsis }}>{k?.override ? 'итог выставлен владельцем' : sub}</span>
+      <span style={{ fontFamily: FONT, fontSize: 12, color: D.quiet, ...ellipsis }}>{k?.override ? 'итог выставлен владельцем' : sub}</span>
     </div>
   )
 }
 
 // Полоса KPI: ≥90 зелёная, ≥60 жёлтая, ниже красная (как в макете).
 function Bar({ k, mark = null }) {
-  if (!k) return <span style={{ fontFamily: GROTESK, fontSize: 12.5, color: D.off }}>—</span>
+  if (!k) return <span style={{ fontFamily: FONT, fontSize: 12.5, color: D.off }}>—</span>
   const p = k.pct
   const color = p === null || p === undefined ? D.mut : p >= 90 ? D.ok : p >= 60 ? '#ffd84a' : D.err
   return (
@@ -607,14 +635,14 @@ function Bar({ k, mark = null }) {
         <div style={{ width: `${Math.min(p || 0, 100)}%`, height: '100%', borderRadius: 999, background: color }} />
         {mark !== null && <div style={{ position: 'absolute', left: `${Math.min(mark, 100)}%`, top: -4, bottom: -4, width: 2, background: D.quiet2 }} />}
       </div>
-      <span style={{ width: 44, textAlign: 'right', fontFamily: ARCHIVO, fontSize: 13, fontWeight: 800, color, ...NUM }}>
+      <span style={{ width: 44, textAlign: 'right', fontFamily: FONT, fontSize: 13, fontWeight: 700, color, ...NUM }}>
         {p === null || p === undefined ? '·' : `${p}%`}
       </span>
     </div>
   )
 }
 
-function TeamRow({ e, onOpen }) {
+function TeamRow({ e, office, onOpen }) {
   const [h, setH] = useState(false)
   const rc = ROLE_COLOR[e.role] || D.t3
   const plan = e.kpi.plan
@@ -624,7 +652,7 @@ function TeamRow({ e, onOpen }) {
       onMouseEnter={() => setH(true)}
       onMouseLeave={() => setH(false)}
       style={{
-        display: 'grid', gridTemplateColumns: TEAM_COLS, gap: 18, alignItems: 'center', padding: '0 20px', height: 62,
+        display: 'grid', gridTemplateColumns: teamCols(office), gap: 18, alignItems: 'center', padding: '0 20px', height: 62,
         borderBottom: `1px solid ${D.b2}`, background: h ? '#141414' : 'transparent', cursor: 'pointer', transition: 'background 150ms ease',
       }}
     >
@@ -632,21 +660,22 @@ function TeamRow({ e, onOpen }) {
         {e.avatar_url ? (
           <img src={e.avatar_url} alt="" style={{ width: 34, height: 34, borderRadius: 10, objectFit: 'cover', flex: 'none' }} />
         ) : (
-          <div style={{ width: 34, height: 34, borderRadius: 10, background: D.active, flex: 'none', display: 'grid', placeItems: 'center', fontFamily: GROTESK, fontSize: 12, fontWeight: 800, color: rc }}>
+          <div style={{ width: 34, height: 34, borderRadius: 10, background: D.active, flex: 'none', display: 'grid', placeItems: 'center', fontFamily: FONT, fontSize: 12, fontWeight: 700, color: rc }}>
             {initials(e.name)}
           </div>
         )}
         <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.25, minWidth: 0 }}>
-          <span style={{ fontFamily: GROTESK, fontSize: 14, fontWeight: 700, color: D.t1, ...ellipsis }}>{e.name}</span>
-          <span style={{ fontFamily: GROTESK, fontSize: 11.5, color: rc }}>{e.role === 'smm' ? 'SMM' : 'оператор'}</span>
+          <span style={{ fontFamily: FONT, fontSize: 14, fontWeight: 700, color: D.t1, ...ellipsis }}>{e.name}</span>
+          <span style={{ fontFamily: FONT, fontSize: 11.5, color: rc }}>{e.role === 'smm' ? 'SMM' : 'оператор'}</span>
         </div>
       </div>
-      <span style={{ fontFamily: ARCHIVO, fontSize: 15, fontWeight: 800, color: D.t1, ...NUM }}>{e.clients}</span>
+      <span style={{ fontFamily: FONT, fontSize: 15, fontWeight: 700, color: D.t1, ...NUM }}>{e.clients}</span>
       <Bar k={e.kpi.stories} />
       <Bar k={plan} mark={plan && plan.plan ? (plan.expected / plan.plan) * 100 : null} />
       <Bar k={e.kpi.onTime} />
+      {office && <Bar k={e.kpi.office} />}
       <span style={{
-        justifySelf: 'start', fontFamily: GROTESK, fontSize: 12.5, fontWeight: 800, padding: '3px 9px', borderRadius: 6,
+        justifySelf: 'start', fontFamily: FONT, fontSize: 12.5, fontWeight: 700, padding: '3px 9px', borderRadius: 6,
         background: e.needShoot ? D.errBg : 'transparent', color: e.needShoot ? D.err : D.off, ...NUM,
       }}>
         {e.needShoot || '—'}
@@ -682,22 +711,22 @@ function ClientItem({ c, g, duty, onOpen }) {
     >
       <span style={{ width: 8, height: 8, borderRadius: '50%', background: dot }} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-        <span style={{ fontFamily: GROTESK, fontSize: 13.5, fontWeight: 700, color: D.t1, ...ellipsis }}>{c.name}</span>
+        <span style={{ fontFamily: FONT, fontSize: 13.5, fontWeight: 700, color: D.t1, ...ellipsis }}>{c.name}</span>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', minWidth: 0 }}>
-          <span style={{ fontFamily: GROTESK, fontSize: 9.5, fontWeight: 700, letterSpacing: '0.08em', padding: '2px 6px', borderRadius: 4, background: D.active, color: D.t4, flex: 'none' }}>
-            {packageLabel(c.package).toUpperCase()}
+          <span style={{ fontFamily: FONT, fontSize: 11.5, fontWeight: 700, padding: '2px 6px', borderRadius: 4, background: D.active, color: D.t4, flex: 'none' }}>
+            {packageLabel(c.package)}
           </span>
-          {duty && <span style={{ fontFamily: GROTESK, fontSize: 9.5, fontWeight: 700, padding: '2px 6px', borderRadius: 4, background: '#1d1624', color: D.smm, flex: 'none' }}>{duty}</span>}
-          <span style={{ fontFamily: GROTESK, fontSize: 11, color: g?.needs ? D.err : D.quiet, ...ellipsis }}>{shootNote(g)}</span>
+          {duty && <span style={{ fontFamily: FONT, fontSize: 9.5, fontWeight: 700, padding: '2px 6px', borderRadius: 4, background: '#1d1624', color: D.smm, flex: 'none' }}>{duty}</span>}
+          <span style={{ fontFamily: FONT, fontSize: 11, color: g?.needs ? D.err : D.quiet, ...ellipsis }}>{shootNote(g)}</span>
           {debt > 0 && (
-            <span style={{ fontFamily: GROTESK, fontSize: 9.5, fontWeight: 700, padding: '2px 6px', borderRadius: 4, background: '#2a1512', color: D.err, flex: 'none' }}>
-              ДОЛГ {debt}
+            <span style={{ fontFamily: FONT, fontSize: 9.5, fontWeight: 700, padding: '2px 6px', borderRadius: 4, background: '#2a1512', color: D.err, flex: 'none' }}>
+              Долг {debt}
             </span>
           )}
         </div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 5, alignItems: 'flex-end' }}>
-        <span style={{ fontFamily: ARCHIVO, fontSize: 13, fontWeight: 800, color: D.t1, ...NUM }}>{st.planDone}/{st.plan}</span>
+        <span style={{ fontFamily: FONT, fontSize: 13, fontWeight: 700, color: D.t1, ...NUM }}>{st.planDone}/{st.plan}</span>
         <div style={{ width: '100%', height: 4, borderRadius: 999, background: D.b6 }}>
           <div style={{ width: `${p}%`, height: '100%', borderRadius: 999, background: D.lime }} />
         </div>
@@ -740,20 +769,20 @@ function NeedShoot({ alarm, operators, today, onCreated }) {
   return (
     <section style={{ borderRadius: 18, background: 'linear-gradient(180deg, #1d0f0c, #120c0b)', border: '1px solid #3a1a14', padding: '18px 18px 8px' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-        <span style={{ fontFamily: ARCHIVO, fontSize: 18, fontWeight: 900, color: RED }}>Нужна съёмка</span>
-        <span style={{ fontFamily: ARCHIVO, fontSize: 18, fontWeight: 900, color: RED, ...NUM }}>{alarm.length}</span>
+        <span style={{ fontFamily: FONT, fontSize: 18, fontWeight: 700, color: RED }}>Нужна съёмка</span>
+        <span style={{ fontFamily: FONT, fontSize: 18, fontWeight: 700, color: RED, ...NUM }}>{alarm.length}</span>
       </div>
-      <span style={{ fontFamily: GROTESK, fontSize: 12, color: '#a8766c' }}>Не снимали больше {SHOOT_GAP_DAYS} дней, новая не назначена</span>
+      <span style={{ fontFamily: FONT, fontSize: 12, color: '#a8766c' }}>Не снимали больше {SHOOT_GAP_DAYS} дней, новая не назначена</span>
       <div style={{ marginTop: 10 }}>
         {rows.length === 0 && doneOnly.length === 0 && (
-          <div style={{ fontFamily: GROTESK, fontSize: 12.5, color: '#a8766c', padding: '10px 0 12px', borderTop: '1px solid #2a1612' }}>Всех клиентов снимают вовремя.</div>
+          <div style={{ fontFamily: FONT, fontSize: 12.5, color: '#a8766c', padding: '10px 0 12px', borderTop: '1px solid #2a1612' }}>Всех клиентов снимают вовремя.</div>
         )}
         {rows.map(g => (
           <div key={g.client.id} style={{ padding: '11px 0', borderTop: '1px solid #2a1612' }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 10, alignItems: 'center' }}>
               <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.3, minWidth: 0 }}>
-                <span style={{ fontFamily: GROTESK, fontSize: 14, fontWeight: 800, color: D.t1, ...ellipsis }}>{g.client.name}</span>
-                <span style={{ fontFamily: GROTESK, fontSize: 11.5, color: '#a8766c' }}>
+                <span style={{ fontFamily: FONT, fontSize: 14, fontWeight: 700, color: D.t1, ...ellipsis }}>{g.client.name}</span>
+                <span style={{ fontFamily: FONT, fontSize: 11.5, color: '#a8766c' }}>
                   {g.last ? `последняя ${dm(g.last)} · ` : ''}
                   <b style={{ color: RED }}>{g.gap === null ? `${SHOOT_LOOKBACK_DAYS}+ дн.` : `${g.gap} дн.`}</b>
                 </span>
@@ -761,7 +790,7 @@ function NeedShoot({ alarm, operators, today, onCreated }) {
               {open !== g.client.id && (
                 <button
                   onClick={() => start(g.client.id)}
-                  style={{ height: 32, padding: '0 12px', borderRadius: 9, border: 'none', background: '#ff5b4a', color: '#0b0b0b', fontFamily: GROTESK, fontSize: 12.5, fontWeight: 800, cursor: 'pointer' }}
+                  style={{ height: 32, padding: '0 12px', borderRadius: 9, border: 'none', background: '#ff5b4a', color: '#0b0b0b', fontFamily: FONT, fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
                 >
                   Назначить
                 </button>
@@ -777,15 +806,15 @@ function NeedShoot({ alarm, operators, today, onCreated }) {
                   <option value="">Оператор — потом</option>
                   {operators.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
                 </select>
-                {err && <span style={{ fontFamily: GROTESK, fontSize: 12, color: D.err }}>{err}</span>}
+                {err && <span style={{ fontFamily: FONT, fontSize: 12, color: D.err }}>{err}</span>}
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button
                     onClick={() => create(g.client)} disabled={busy || !form.date}
-                    style={{ flex: 1, height: 34, borderRadius: 9, border: 'none', background: '#ff5b4a', color: '#0b0b0b', fontFamily: GROTESK, fontSize: 12.5, fontWeight: 800, cursor: 'pointer', opacity: busy ? 0.6 : 1 }}
+                    style={{ flex: 1, height: 34, borderRadius: 9, border: 'none', background: '#ff5b4a', color: '#0b0b0b', fontFamily: FONT, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', opacity: busy ? 0.6 : 1 }}
                   >
                     {busy ? 'Ставим…' : 'Поставить в расписание'}
                   </button>
-                  <button onClick={() => setOpen(null)} style={{ height: 34, padding: '0 12px', borderRadius: 9, border: 'none', background: '#2a1612', color: '#e8b0a6', fontFamily: GROTESK, fontSize: 12.5, cursor: 'pointer' }}>
+                  <button onClick={() => setOpen(null)} style={{ height: 34, padding: '0 12px', borderRadius: 9, border: 'none', background: '#2a1612', color: '#e8b0a6', fontFamily: FONT, fontSize: 12.5, cursor: 'pointer' }}>
                     Отмена
                   </button>
                 </div>
@@ -794,9 +823,9 @@ function NeedShoot({ alarm, operators, today, onCreated }) {
           </div>
         ))}
         {doneOnly.map(id => (
-          <div key={id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '11px 0', borderTop: '1px solid #2a1612', fontFamily: GROTESK }}>
+          <div key={id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '11px 0', borderTop: '1px solid #2a1612', fontFamily: FONT }}>
             <span style={{ fontSize: 13, color: D.mut2 }}>Съёмка назначена</span>
-            <span style={{ fontSize: 12.5, fontWeight: 800, color: D.ok }}>✓ {DOW[parseYmd(done[id]).getDay()]} {dm(done[id])}</span>
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: D.ok }}>✓ {DOW[parseYmd(done[id]).getDay()]} {dm(done[id])}</span>
           </div>
         ))}
       </div>
@@ -806,7 +835,7 @@ function NeedShoot({ alarm, operators, today, onCreated }) {
 
 const redField = {
   height: 34, borderRadius: 9, border: '1px solid #3a1a14', outline: 'none', padding: '0 10px', minWidth: 0,
-  background: '#160c0a', color: D.t2, fontFamily: GROTESK, fontSize: 13,
+  background: '#160c0a', color: D.t2, fontFamily: FONT, fontSize: 13,
 }
 
 // Push в этом браузере. Настройки «о чём присылать» общие для всех устройств
@@ -821,12 +850,12 @@ function PushPanel() {
       ? 'Уведомления запрещены для сайта. Разрешите их в настройках браузера (значок замка у адреса) и обновите страницу.'
       : 'Приходят только вам: о ваших съёмках и клиентах, которых пора снимать. На телефоне включаются отдельно, в профиле приложения.'
 
-  const row = { display: 'flex', alignItems: 'center', gap: 11, padding: '10px 0', borderTop: `1px solid ${D.b4}`, fontFamily: GROTESK }
+  const row = { display: 'flex', alignItems: 'center', gap: 11, padding: '10px 0', borderTop: `1px solid ${D.b4}`, fontFamily: FONT }
 
   return (
     <section style={{ ...sectionStyle, padding: '18px 18px 10px' }}>
       <span style={titleStyle}>Уведомления</span>
-      <div style={{ fontFamily: GROTESK, fontSize: 12, color: D.mut2, margin: '4px 0 10px', lineHeight: 1.5 }}>{note}</div>
+      <div style={{ fontFamily: FONT, fontSize: 12, color: D.mut2, margin: '4px 0 10px', lineHeight: 1.5 }}>{note}</div>
       <div style={row}>
         <span style={{ flex: 1, fontSize: 13, fontWeight: 600, color: D.t2 }}>В этом браузере</span>
         <span style={{ fontSize: 12, color: D.mut2 }}>{p.loading ? 'проверяем…' : p.on ? 'включены' : 'выключены'}</span>
@@ -844,18 +873,18 @@ function PushPanel() {
         </div>
       ))}
       {p.on && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0 6px', fontFamily: GROTESK }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0 6px', fontFamily: FONT }}>
           <button
             disabled={p.busy}
             onClick={async () => { setDone(null); if (await p.test()) setDone('Отправили — уведомление появится через пару секунд.') }}
-            style={{ height: 30, padding: '0 14px', borderRadius: 8, border: 'none', background: D.ctrl2, color: D.t2, fontFamily: GROTESK, fontSize: 12.5, fontWeight: 700, opacity: p.busy ? 0.6 : 1, cursor: 'pointer' }}
+            style={{ height: 30, padding: '0 14px', borderRadius: 8, border: 'none', background: D.ctrl2, color: D.t2, fontFamily: FONT, fontSize: 12.5, fontWeight: 700, opacity: p.busy ? 0.6 : 1, cursor: 'pointer' }}
           >
             Проверить
           </button>
           {done && <span style={{ fontSize: 12, color: D.lime }}>{done}</span>}
         </div>
       )}
-      {p.error && <div style={{ paddingTop: 10, fontFamily: GROTESK, fontSize: 12, color: D.err, lineHeight: 1.5 }}>{p.error}</div>}
+      {p.error && <div style={{ paddingTop: 10, fontFamily: FONT, fontSize: 12, color: D.err, lineHeight: 1.5 }}>{p.error}</div>}
     </section>
   )
 }
@@ -883,29 +912,29 @@ function KpiCard({ title, value, sub, rows, override, auto, onAdjust }) {
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={LABEL}>{title}</div>
-          <div style={{ fontFamily: GROTESK, fontSize: 12, color: D.mut2, marginTop: 6, lineHeight: 1.45 }}>{sub}</div>
+          <div style={{ fontFamily: FONT, fontSize: 12, color: D.mut2, marginTop: 6, lineHeight: 1.45 }}>{sub}</div>
           {override && (
-            <div style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.warn, marginTop: 6, lineHeight: 1.45 }}>
+            <div style={{ fontFamily: FONT, fontSize: 11.5, color: D.warn, marginTop: 6, lineHeight: 1.45 }}>
               Итог выставлен владельцем (по данным {auto ?? '—'}%): {override.reason}
             </div>
           )}
           {onAdjust && (
             <button onClick={onAdjust} style={{
               marginTop: 8, height: 28, padding: '0 10px', borderRadius: 8, border: 'none', cursor: 'pointer',
-              background: D.active, color: D.t3, fontFamily: GROTESK, fontSize: 12,
+              background: D.active, color: D.t3, fontFamily: FONT, fontSize: 12,
             }}>
               Коррекция
             </button>
           )}
         </div>
-        <div style={{ fontFamily: ARCHIVO, fontWeight: 900, fontSize: 34, lineHeight: 1, color, ...NUM }}>
+        <div style={{ fontFamily: FONT, fontWeight: 700, fontSize: 34, lineHeight: 1, color, ...NUM }}>
           {value === null ? '—' : `${value}%`}
         </div>
       </div>
       {rows.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 10, borderTop: `1px solid ${D.b4}` }}>
           {rows.map(r => (
-            <div key={r.id} style={{ fontFamily: GROTESK }}>
+            <div key={r.id} style={{ fontFamily: FONT }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ width: 8, height: 8, borderRadius: 3, background: r.color || D.off, flex: 'none' }} />
                 <span style={{ flex: 1, minWidth: 0, fontSize: 12.5, color: D.t3, ...ellipsis }}>{r.name}</span>

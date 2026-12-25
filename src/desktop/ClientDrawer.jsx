@@ -6,7 +6,7 @@
 
 import { useState, useEffect } from 'react'
 import { today, parseYmd } from '../lib/tz'
-import { D, ARCHIVO, GROTESK, NUM } from './tokens'
+import { D, FONT, NUM } from './tokens'
 import { Icon, LimeButton } from './ui'
 import OrganicBlock from './OrganicBlock'
 import {
@@ -55,6 +55,10 @@ export default function ClientDrawer({ client, smms, ops, onPatch, onClose, onAr
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  const { profile } = useProfile()
+  // Команда решает, кто видит клиента, поэтому меняет её владелец.
+  const isAdmin = profile?.role === 'admin'
+
   if (!client) return null
 
   const plan = planState(client)
@@ -99,11 +103,11 @@ export default function ClientDrawer({ client, smms, ops, onPatch, onClose, onAr
               onChange={e => onPatch(client.id, { name: e.target.value })}
               style={{
                 width: '100%', border: 'none', outline: 'none', background: 'transparent',
-                fontFamily: ARCHIVO, fontWeight: 800, fontSize: 22, letterSpacing: '-0.02em', color: D.t1,
+                fontFamily: FONT, fontWeight: 700, fontSize: 22, letterSpacing: '-0.02em', color: D.t1,
                 padding: 0,
               }}
             />
-            <div style={{ fontFamily: GROTESK, fontSize: 12, color: D.mut2, marginTop: 4 }}>
+            <div style={{ fontFamily: FONT, fontSize: 12, color: D.mut2, marginTop: 4 }}>
               №{client.number} · {plan.planDone} из {plan.plan} постов
               {plan.debt > 0 ? ` · долг ${plan.debtDone}/${plan.debt}` : ''}
               {plan.extra > 0 ? ` · +${plan.extra}` : ''}
@@ -112,7 +116,7 @@ export default function ClientDrawer({ client, smms, ops, onPatch, onClose, onAr
             {/* Границы периода видны прямо в шапке: план считается от дня
                 договора, а не от первого числа, и без этой строки непонятно,
                 за какое окно показаны цифры. */}
-            <div style={{ fontFamily: GROTESK, fontSize: 11, color: D.quiet, marginTop: 2 }}>
+            <div style={{ fontFamily: FONT, fontSize: 11, color: D.quiet, marginTop: 2 }}>
               период {dm(period.since)} — {dm(period.endsOn)}
             </div>
           </div>
@@ -124,14 +128,14 @@ export default function ClientDrawer({ client, smms, ops, onPatch, onClose, onAr
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '18px 22px 26px', display: 'flex', flexDirection: 'column', gap: 22 }}>
 
           {err && (
-            <div style={{ padding: '10px 14px', borderRadius: 9, background: D.errBg, color: D.err, fontFamily: GROTESK, fontSize: 12.5 }}>
+            <div style={{ padding: '10px 14px', borderRadius: 9, background: D.errBg, color: D.err, fontFamily: FONT, fontSize: 12.5 }}>
               {err}
             </div>
           )}
 
           {/* Параметры */}
           <Section title="Параметры">
-            <Row label="ПАКЕТ">
+            <Row label="Пакет">
               <select value={client.pkg} onChange={e => onPatch(client.id, { pkg: e.target.value })} style={field}>
                 {PACKAGE_KEYS.map(k => (
                   <option key={k} value={k}>
@@ -143,12 +147,12 @@ export default function ClientDrawer({ client, smms, ops, onPatch, onClose, onAr
             </Row>
             {/* Норма сторис нигде не задаётся руками: её даёт пакет, и по ней
                 бот считает сводку в 10:30 и 12:00. */}
-            <div style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, lineHeight: 1.5, marginTop: -4 }}>
+            <div style={{ fontFamily: FONT, fontSize: 11.5, color: D.mut2, lineHeight: 1.5, marginTop: -4 }}>
               {storiesPlan(client.pkg) === null
                 ? `${packageLabel(client.pkg)} — сторис не входят, в сводке бота клиент идёт прочерком.`
                 : `${packageLabel(client.pkg)} — ${storiesPlan(client.pkg)} сторис в день, по этой норме бот считает сводку.`}
             </div>
-            <Row label="ПЛАН ПОСТОВ НА МЕСЯЦ">
+            <Row label="План постов на месяц">
               <input
                 type="number" min="0"
                 value={client.total}
@@ -157,16 +161,16 @@ export default function ClientDrawer({ client, smms, ops, onPatch, onClose, onAr
               />
             </Row>
             {postsOffPackage(client.pkg, client.total) && (
-              <div style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.warn, lineHeight: 1.5, marginTop: -4 }}>
+              <div style={{ fontFamily: FONT, fontSize: 11.5, color: D.warn, lineHeight: 1.5, marginTop: -4 }}>
                 В пакете {packageLabel(client.pkg)} это {postsLabel(client.pkg)} постов.
               </div>
             )}
             {client.periodPlan !== null && client.periodPlan !== client.total && (
-              <div style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, lineHeight: 1.5, marginTop: -4 }}>
+              <div style={{ fontFamily: FONT, fontSize: 11.5, color: D.mut2, lineHeight: 1.5, marginTop: -4 }}>
                 Текущий период считается по плану {client.periodPlan}, новый план {client.total} начнёт действовать с {dm(client.end)}.
               </div>
             )}
-            <Row label="ВЫПУЩЕНО">
+            <Row label="Выпущено">
               <input
                 type="number" min="0"
                 value={client.done}
@@ -174,7 +178,7 @@ export default function ClientDrawer({ client, smms, ops, onPatch, onClose, onAr
                 style={field}
               />
             </Row>
-            <Row label={plan.advance > 0 ? 'ДОЛГ · СЕЙЧАС АВАНС' : 'ДОЛГ'}>
+            <Row label={plan.advance > 0 ? 'Долг, сейчас аванс' : 'Долг'}>
               {client.carry === null ? (
                 <div style={{ ...field, display: 'flex', alignItems: 'center', color: D.mut2 }}>
                   появится после первой сверки
@@ -189,14 +193,14 @@ export default function ClientDrawer({ client, smms, ops, onPatch, onClose, onAr
               )}
             </Row>
             {client.carry !== null && (
-              <div style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, lineHeight: 1.5, marginTop: -4 }}>
+              <div style={{ fontFamily: FONT, fontSize: 11.5, color: D.mut2, lineHeight: 1.5, marginTop: -4 }}>
                 {plan.debt > 0
                   ? `Погашено ${plan.debtDone} из ${plan.debt}. `
                   : plan.advance > 0 ? `Аванс ${plan.advance} засчитан в план периода. ` : ''}
                 Минус в этом поле означает аванс.
               </div>
             )}
-            <Row label="ДАТА ПОСЛЕДНЕЙ ВЫКЛАДКИ">
+            <Row label="Дата последней выкладки">
               <input
                 type="date"
                 value={client.out || ''}
@@ -204,7 +208,7 @@ export default function ClientDrawer({ client, smms, ops, onPatch, onClose, onAr
                 style={{ ...field, colorScheme: 'dark' }}
               />
             </Row>
-            <Row label="ДОГОВОР ДО">
+            <Row label="Договор до">
               <input
                 type="date"
                 value={client.end || ''}
@@ -213,13 +217,13 @@ export default function ClientDrawer({ client, smms, ops, onPatch, onClose, onAr
               />
             </Row>
             {auto && (
-              <div style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, lineHeight: 1.5 }}>
+              <div style={{ fontFamily: FONT, fontSize: 11.5, color: D.mut2, lineHeight: 1.5 }}>
                 Выпущено, долг и «Договор до» ведёт сверка с Instagram: в дедлайн период закрывается сам,
                 недобор уходит в долг. Поправленное здесь она не затирает — запоминает правку и считает
                 дальше от неё, поэтому новые публикации по-прежнему приходят сами.
               </div>
             )}
-            <Row label="ЦВЕТОВАЯ МЕТКА">
+            <Row label="Цветовая метка">
               <input
                 type="color"
                 value={client.color}
@@ -232,13 +236,13 @@ export default function ClientDrawer({ client, smms, ops, onPatch, onClose, onAr
           {/* Команда */}
           <Section title="Команда">
             <Row label="СММ">
-              <select value={client.smmId || ''} onChange={e => onPatch(client.id, { smmId: e.target.value })} style={field}>
+              <select value={client.smmId || ''} disabled={!isAdmin} onChange={e => onPatch(client.id, { smmId: e.target.value })} style={field}>
                 <option value="">Не назначен</option>
                 {smms.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </Row>
-            <Row label="ОПЕРАТОР">
-              <select value={client.operatorId || ''} onChange={e => onPatch(client.id, { operatorId: e.target.value })} style={field}>
+            <Row label="Оператор">
+              <select value={client.operatorId || ''} disabled={!isAdmin} onChange={e => onPatch(client.id, { operatorId: e.target.value })} style={field}>
                 <option value="">Не назначен</option>
                 {ops.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
@@ -251,7 +255,7 @@ export default function ClientDrawer({ client, smms, ops, onPatch, onClose, onAr
 
           {/* Реклама */}
           <Section title="Реклама" subtitle="ID рекламного кабинета Meta — по нему подтягивается статистика во вкладке «Таргет».">
-            <Row label="META ADS ACCOUNT ID">
+            <Row label="ID рекламного кабинета Meta">
               <input
                 value={client.metaId || ''}
                 onChange={e => onPatch(client.id, { metaId: e.target.value.replace(/[^\d]/g, '') })}
@@ -269,7 +273,7 @@ export default function ClientDrawer({ client, smms, ops, onPatch, onClose, onAr
           {/* История периодов */}
           <Section title="История периодов">
             {months.length === 0 ? (
-              <div style={{ fontFamily: GROTESK, fontSize: 12.5, color: D.mut2 }}>
+              <div style={{ fontFamily: FONT, fontSize: 12.5, color: D.mut2 }}>
                 Закрытых периодов пока нет. Сверка запишет период сюда в день его дедлайна.
               </div>
             ) : (
@@ -284,17 +288,17 @@ export default function ClientDrawer({ client, smms, ops, onPatch, onClose, onAr
                       display: 'flex', alignItems: 'center', gap: 10, padding: '9px 0',
                       boxShadow: i === 0 ? 'none' : `inset 0 1px 0 ${D.b2}`,
                     }}>
-                      <span style={{ flex: 1, fontFamily: GROTESK, fontSize: 13, color: D.t3 }}>
+                      <span style={{ flex: 1, fontFamily: FONT, fontSize: 13, color: D.t3 }}>
                         {m.starts_on ? `${dm(m.starts_on)} — ${dm(m.ends_on)}` : `${MONTHS[d.getMonth()]} ${d.getFullYear()}`}
                       </span>
-                      <span style={{ fontFamily: ARCHIVO, fontWeight: 800, fontSize: 14, color: full ? D.lime : D.t2, ...NUM }}>
+                      <span style={{ fontFamily: FONT, fontWeight: 700, fontSize: 14, color: full ? D.lime : D.t2, ...NUM }}>
                         {m.done}
                       </span>
-                      <span style={{ fontFamily: GROTESK, fontSize: 12, color: D.quiet2, ...NUM }}>
+                      <span style={{ fontFamily: FONT, fontSize: 12, color: D.quiet2, ...NUM }}>
                         / {due}
                       </span>
                       {out !== null && out !== undefined && out !== 0 && (
-                        <span style={{ fontFamily: GROTESK, fontSize: 11, fontWeight: 700, color: out < 0 ? D.alert : D.lime, ...NUM }}>
+                        <span style={{ fontFamily: FONT, fontSize: 11, fontWeight: 700, color: out < 0 ? D.alert : D.lime, ...NUM }}>
                           {out < 0 ? `долг ${-out}` : `+${out}`}
                         </span>
                       )}
@@ -310,7 +314,7 @@ export default function ClientDrawer({ client, smms, ops, onPatch, onClose, onAr
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div>
                 <DangerButton onClick={remove} disabled={busy}>Удалить проект</DangerButton>
-                <div style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, marginTop: 6, lineHeight: 1.5 }}>
+                <div style={{ fontFamily: FONT, fontSize: 11.5, color: D.mut2, marginTop: 6, lineHeight: 1.5 }}>
                   Клиент пропадёт из списков. Посты, съёмки и история месяцев сохранятся —
                   удаление обратимо через базу.
                 </div>
@@ -349,10 +353,10 @@ function BriefSection({ client, onPatch }) {
       {BRIEF_GROUPS.map(g => (
         <div key={g.group} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{
-            fontFamily: GROTESK, fontSize: 9.5, letterSpacing: '0.16em',
+            fontFamily: FONT, fontSize: 11.5,
             color: D.quiet, marginTop: 4,
           }}>
-            {g.group.toUpperCase()}
+            {g.group}
           </div>
           {g.items.map(([key, label, hint]) => (
             <BriefField
@@ -367,10 +371,10 @@ function BriefSection({ client, onPatch }) {
       ))}
 
       <div style={{
-        fontFamily: GROTESK, fontSize: 9.5, letterSpacing: '0.16em',
+        fontFamily: FONT, fontSize: 11.5,
         color: D.quiet, marginTop: 4,
       }}>
-        ПРОЧЕЕ
+        Прочее
       </div>
       <BriefField
         label="Что не влезло в графы"
@@ -394,7 +398,7 @@ function BriefField({ label, hint, value, onCommit }) {
   return (
     <label style={{ display: 'block' }}>
       <span style={{
-        display: 'block', marginBottom: 4, fontFamily: GROTESK, fontSize: 12,
+        display: 'block', marginBottom: 4, fontFamily: FONT, fontSize: 12,
         color: local.trim() ? D.t3 : D.mut2,
       }}>
         {label}
@@ -453,7 +457,7 @@ function InstagramBlock({ client, onPatch, onError }) {
       title="Instagram"
       subtitle="Сверка раз в сутки и при открытии приложения пересчитывает выпущенное за текущий период по ленте: посты, карусели и reels, без сторис. Кнопка запускает её сейчас. Нажимать можно сколько угодно: результат не задвоится."
     >
-      <Row label="АККАУНТ">
+      <Row label="Аккаунт">
         <select
           value={client.igId || ''}
           onChange={e => {
@@ -473,7 +477,7 @@ function InstagramBlock({ client, onPatch, onError }) {
       </Row>
 
       {accounts.length === 0 && (
-        <div style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, lineHeight: 1.5 }}>
+        <div style={{ fontFamily: FONT, fontSize: 11.5, color: D.mut2, lineHeight: 1.5 }}>
           Список аккаунтов пуст. Нажмите «Обновить список» — это обход всех бизнес-портфолио,
           занимает пару минут, но делается один раз и сохраняется.
         </div>
@@ -485,7 +489,7 @@ function InstagramBlock({ client, onPatch, onError }) {
           disabled={busy !== null}
           style={{
             flex: 1, height: 38, borderRadius: 9, border: 'none',
-            background: D.input3, color: D.t4, fontFamily: GROTESK, fontSize: 13,
+            background: D.input3, color: D.t4, fontFamily: FONT, fontSize: 13,
             opacity: busy ? 0.5 : 1,
           }}
         >
@@ -497,7 +501,7 @@ function InstagramBlock({ client, onPatch, onError }) {
       </div>
 
       {picked && (
-        <div style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.mut2 }}>
+        <div style={{ fontFamily: FONT, fontSize: 11.5, color: D.mut2 }}>
           Привязан @{picked.username}
           {picked.business_name ? ` · портфолио ${picked.business_name}` : ''}
         </div>
@@ -514,7 +518,7 @@ function SyncResult({ result: r }) {
   return (
     <div style={{
       borderRadius: 9, background: bad ? D.errBg : D.limeBg, padding: '10px 12px',
-      fontFamily: GROTESK, fontSize: 12, color: bad ? D.err : D.lime, lineHeight: 1.6,
+      fontFamily: FONT, fontSize: 12, color: bad ? D.err : D.lime, lineHeight: 1.6,
     }}>
       {r.error ? (
         <>Сверка не выполнена: {r.error}</>
@@ -565,7 +569,7 @@ function StatsSection({ client }) {
           onClick={() => setOpen(true)}
           style={{
             width: '100%', height: 38, borderRadius: 9, border: 'none',
-            background: D.input3, color: D.t4, fontFamily: GROTESK, fontSize: 13,
+            background: D.input3, color: D.t4, fontFamily: FONT, fontSize: 13,
           }}
         >
           Показать статистику @{client.igUsername || '…'}
@@ -581,7 +585,7 @@ function StatsSection({ client }) {
                   flex: 1, height: 32, borderRadius: 8, border: 'none',
                   background: days === p.key ? D.lime : D.input3,
                   color: days === p.key ? '#0b0b0b' : D.t4,
-                  fontFamily: GROTESK, fontWeight: days === p.key ? 700 : 400, fontSize: 12.5,
+                  fontFamily: FONT, fontWeight: days === p.key ? 700 : 400, fontSize: 12.5,
                 }}
               >
                 {p.label}
@@ -624,32 +628,32 @@ function AccessSection({ clientId }) {
       title="Доступ клиента"
       subtitle="Кабинет, где клиент видит свой контент-план, съёмки, выполнение пакета и рекламу. Только просмотр. Ссылка-приглашение одноразовая и живёт 7 дней."
     >
-      {state?.error && <div style={{ fontFamily: GROTESK, fontSize: 12, color: D.err }}>{state.error}</div>}
+      {state?.error && <div style={{ fontFamily: FONT, fontSize: 12, color: D.err }}>{state.error}</div>}
 
       {(state?.people || []).map(p => (
-        <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, fontFamily: GROTESK }}>
+        <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, fontFamily: FONT }}>
           <span style={{ flex: 1, minWidth: 0 }}>
             <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: D.t2 }}>{p.full_name || p.email}</span>
             <span style={{ display: 'block', fontSize: 11.5, color: D.mut2 }}>{p.email} · с {dm(p.created_at.slice(0, 10))}</span>
           </span>
           <button
             onClick={() => window.confirm(`Отключить ${p.full_name || p.email} от кабинета?`) && run(() => disconnectPerson(p.id))}
-            style={{ height: 30, padding: '0 12px', borderRadius: 8, border: 'none', background: D.input3, color: D.t4, fontFamily: GROTESK, fontSize: 12 }}
+            style={{ height: 30, padding: '0 12px', borderRadius: 8, border: 'none', background: D.input3, color: D.t4, fontFamily: FONT, fontSize: 12 }}
           >
             Отключить
           </button>
         </div>
       ))}
       {state && !state.people.length && (
-        <div style={{ fontFamily: GROTESK, fontSize: 12.5, color: D.mut2 }}>Пока никто из клиента не подключён.</div>
+        <div style={{ fontFamily: FONT, fontSize: 12.5, color: D.mut2 }}>Пока никто из клиента не подключён.</div>
       )}
 
       {(state?.invites || []).map(i => (
-        <div key={i.id} style={{ display: 'flex', alignItems: 'center', gap: 10, fontFamily: GROTESK }}>
+        <div key={i.id} style={{ display: 'flex', alignItems: 'center', gap: 10, fontFamily: FONT }}>
           <span style={{ flex: 1, fontSize: 12, color: D.mut2 }}>Ссылка от {dm(i.created_at.slice(0, 10))}, действует до {dm(i.expires_at.slice(0, 10))}</span>
           <button
             onClick={() => run(() => revokeInvite(i.id))}
-            style={{ height: 28, padding: '0 10px', borderRadius: 8, border: 'none', background: 'transparent', color: D.mut2, fontFamily: GROTESK, fontSize: 12 }}
+            style={{ height: 28, padding: '0 10px', borderRadius: 8, border: 'none', background: 'transparent', color: D.mut2, fontFamily: FONT, fontSize: 12 }}
           >
             Отозвать
           </button>
@@ -663,7 +667,7 @@ function AccessSection({ clientId }) {
             <LimeButton onClick={() => navigator.clipboard?.writeText(link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) })}>
               {copied ? 'Скопировано' : 'Скопировать ссылку'}
             </LimeButton>
-            <span style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, lineHeight: 1.4 }}>
+            <span style={{ fontFamily: FONT, fontSize: 11.5, color: D.mut2, lineHeight: 1.4 }}>
               Видно только сейчас. Отправьте клиенту в WhatsApp или Telegram.
             </span>
           </div>
@@ -672,7 +676,7 @@ function AccessSection({ clientId }) {
         <LimeButton onClick={() => run(() => createInvite(clientId), r => setLink(r.link))}>Пригласить в кабинет</LimeButton>
       )}
 
-      {err && <div style={{ fontFamily: GROTESK, fontSize: 12, color: D.err }}>{err}</div>}
+      {err && <div style={{ fontFamily: FONT, fontSize: 12, color: D.err }}>{err}</div>}
     </Section>
   )
 }
@@ -680,11 +684,11 @@ function AccessSection({ clientId }) {
 function Section({ title, subtitle, children }) {
   return (
     <div>
-      <div style={{ fontFamily: ARCHIVO, fontWeight: 800, fontSize: 15, color: D.t1, marginBottom: subtitle ? 4 : 12 }}>
+      <div style={{ fontFamily: FONT, fontWeight: 700, fontSize: 15, color: D.t1, marginBottom: subtitle ? 4 : 12 }}>
         {title}
       </div>
       {subtitle && (
-        <div style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, marginBottom: 12, lineHeight: 1.5 }}>
+        <div style={{ fontFamily: FONT, fontSize: 11.5, color: D.mut2, marginBottom: 12, lineHeight: 1.5 }}>
           {subtitle}
         </div>
       )}
@@ -697,8 +701,7 @@ function Row({ label, children }) {
   return (
     <label style={{ display: 'block' }}>
       <span style={{
-        display: 'block', marginBottom: 5, fontFamily: GROTESK, fontSize: 10.5,
-        letterSpacing: '0.12em', color: D.mut2,
+        display: 'block', marginBottom: 5, fontFamily: FONT, fontSize: 12, color: D.mut2,
       }}>
         {label}
       </span>
@@ -719,7 +722,7 @@ function DangerButton({ onClick, disabled, children }) {
         width: '100%', height: 38, borderRadius: 9, border: 'none',
         background: h ? D.errBg2 : D.input3,
         color: h ? D.err : D.t4,
-        fontFamily: GROTESK, fontWeight: 700, fontSize: 13,
+        fontFamily: FONT, fontWeight: 700, fontSize: 13,
         opacity: disabled ? 0.5 : 1,
         transition: 'background 120ms ease, color 120ms ease',
       }}
@@ -731,5 +734,5 @@ function DangerButton({ onClick, disabled, children }) {
 
 const field = {
   width: '100%', height: 38, padding: '0 12px', borderRadius: 9, border: 'none', outline: 'none',
-  background: D.input2, color: D.t2, fontFamily: GROTESK, fontSize: 13.5,
+  background: D.input2, color: D.t2, fontFamily: FONT, fontSize: 13.5,
 }

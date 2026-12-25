@@ -21,6 +21,9 @@ export default class ErrorBoundary extends Component {
 
   componentDidCatch(error, info) {
     this.setState({ info })
+    // Заставка лежит поверх всего: убираем её, иначе ошибки не видно.
+    const splash = document.getElementById('splash')
+    if (splash) splash.style.display = 'none'
     console.error('Экран упал:', error, info?.componentStack)
   }
 

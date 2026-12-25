@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, Fragment } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ymd } from '../lib/tz'
-import { D, ARCHIVO, GROTESK, NUM } from './tokens'
+import { D, FONT, NUM } from './tokens'
 import { Icon, LimeButton, Toggle, SectionCard } from './ui'
 import { botStatus, botConnect, botTest, botStateText, saveChatTopics } from '../lib/telegramBot'
 import { TOPICS, chatTopics } from '../lib/tgTopics'
@@ -84,7 +84,7 @@ export default function ScreenSettings() {
     ['team', 'Команда', team.team.length],
     ['users', 'Пользователи и права', users.length],
     ['requests', 'Заявки', requests.length || null],
-    ['script', 'Сценарист', null],
+    ['script', 'Помощник', null],
     ['integrations', 'Интеграции', null],
     ['log', 'Журнал', null],
   ]
@@ -104,12 +104,12 @@ export default function ScreenSettings() {
                 background: on ? D.active : 'transparent',
                 boxShadow: on ? `inset 2px 0 0 ${D.lime}` : 'none',
                 color: on ? D.white : D.mut2,
-                fontFamily: GROTESK, fontSize: 13, fontWeight: on ? 700 : 500,
+                fontFamily: FONT, fontSize: 13, fontWeight: on ? 700 : 500,
                 transition: 'background 120ms ease',
               }}
             >
               <span style={{ flex: 1 }}>{label}</span>
-              {badge ? <span style={{ fontFamily: GROTESK, fontSize: 11, color: D.mut2, ...NUM }}>{badge}</span> : null}
+              {badge ? <span style={{ fontFamily: FONT, fontSize: 11, color: D.mut2, ...NUM }}>{badge}</span> : null}
             </button>
           )
         })}
@@ -117,7 +117,7 @@ export default function ScreenSettings() {
 
       <div style={{ flex: 1, minWidth: 0, overflowY: 'auto', padding: '22px 26px 30px' }}>
         {err && (
-          <div style={{ marginBottom: 14, padding: '10px 14px', borderRadius: 9, background: D.errBg, color: D.err, fontFamily: GROTESK, fontSize: 12.5 }}>
+          <div style={{ marginBottom: 14, padding: '10px 14px', borderRadius: 9, background: D.errBg, color: D.err, fontFamily: FONT, fontSize: 12.5 }}>
             {err}
           </div>
         )}
@@ -185,17 +185,17 @@ function ScriptPrompt({ settings, put, fail }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 860 }}>
       <SectionCard
         title="Инструкция сценариста"
-        subtitle="Блоки сценария и правила письма для вкладки «Сценарист». Меняется здесь и действует со следующего сценария, без выкладки новой версии."
+        subtitle="Блоки сценария и правила письма для помощника. Меняется здесь и действует со следующего сценария, без выкладки новой версии."
       >
         {loading ? (
-          <div style={{ fontFamily: GROTESK, fontSize: 12.5, color: D.mut2 }}>Загружаем шаблон…</div>
+          <div style={{ fontFamily: FONT, fontSize: 12.5, color: D.mut2 }}>Загружаем шаблон…</div>
         ) : (
           <>
             <div style={{
-              fontFamily: GROTESK, fontSize: 10, letterSpacing: '0.14em',
+              fontFamily: FONT, fontSize: 12,
               color: D.mut2, marginBottom: 6,
             }}>
-              БЛОКИ СЦЕНАРИЯ, ПО ОДНОМУ В СТРОКЕ
+              Блоки сценария, по одному в строке
             </div>
             <textarea
               value={blocks}
@@ -210,7 +210,7 @@ function ScriptPrompt({ settings, put, fail }) {
             />
             <div style={{
               marginTop: 6, marginBottom: 16,
-              fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, lineHeight: 1.6,
+              fontFamily: FONT, fontSize: 11.5, color: D.mut2, lineHeight: 1.6,
             }}>
               Модель выбирает блок для каждой реплики только из этого списка и пишет название
               дословно. Сценарий начинается первым блоком и заканчивается последним, остальные
@@ -219,10 +219,10 @@ function ScriptPrompt({ settings, put, fail }) {
             </div>
 
             <div style={{
-              fontFamily: GROTESK, fontSize: 10, letterSpacing: '0.14em',
+              fontFamily: FONT, fontSize: 12,
               color: D.mut2, marginBottom: 6,
             }}>
-              ПРАВИЛА ПИСЬМА
+              Правила письма
             </div>
             <textarea
               value={text}
@@ -245,20 +245,20 @@ function ScriptPrompt({ settings, put, fail }) {
                 disabled={text === base && blocks === baseBlocks}
                 style={{
                   height: 38, padding: '0 14px', borderRadius: 9, border: 'none',
-                  background: D.input3, color: D.t4, fontFamily: GROTESK, fontSize: 13,
+                  background: D.input3, color: D.t4, fontFamily: FONT, fontSize: 13,
                   opacity: text === base && blocks === baseBlocks ? 0.4 : 1,
                 }}
               >
                 Вернуть встроенный
               </button>
-              <span style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.mut2 }}>
+              <span style={{ fontFamily: FONT, fontSize: 11.5, color: D.mut2 }}>
                 {custom || (typeof settings.ai_script_blocks === 'string' && settings.ai_script_blocks.trim())
                   ? 'Действует ваш вариант'
                   : 'Действует встроенный шаблон'}
               </span>
             </div>
 
-            <div style={{ marginTop: 10, fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, lineHeight: 1.6 }}>
+            <div style={{ marginTop: 10, fontFamily: FONT, fontSize: 11.5, color: D.mut2, lineHeight: 1.6 }}>
               Если стереть всё и сохранить, вернётся встроенный набор: инструкция без правил
               и без блоков дала бы сценарии без структуры. Правка не трогает уже написанные
               сценарии, она действует со следующей генерации.
@@ -277,13 +277,13 @@ function General({ settings, put }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 760 }}>
       <SectionCard title="Агентство" subtitle="Общие параметры, которые видит вся команда.">
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <Field label="НАЗВАНИЕ">
+          <Field label="Название">
             <TextField value={settings.agency_name ?? ''} onCommit={v => put('agency_name', v)} />
           </Field>
-          <Field label="ГОРОД">
+          <Field label="Город">
             <TextField value={settings.agency_city ?? ''} onCommit={v => put('agency_city', v)} />
           </Field>
-          <Field label="ЧАСОВОЙ ПОЯС">
+          <Field label="Часовой пояс">
             <select
               value={settings.timezone ?? 'UTC+5'}
               onChange={e => put('timezone', e.target.value)}
@@ -292,7 +292,7 @@ function General({ settings, put }) {
               {TZ.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
             </select>
           </Field>
-          <Field label="ПЛАН ПОСТОВ ПО УМОЛЧАНИЮ">
+          <Field label="План постов по умолчанию">
             <input
               type="number" min="0"
               value={settings.default_plan ?? 12}
@@ -310,13 +310,13 @@ function General({ settings, put }) {
             boxShadow: i === NOTIF.length - 1 ? 'none' : `inset 0 -1px 0 ${D.b2}`,
           }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontFamily: GROTESK, fontSize: 13.5, fontWeight: 500, color: D.t2 }}>{name}</div>
-              <div style={{ fontFamily: GROTESK, fontSize: 12, color: D.mut2, marginTop: 3 }}>{desc}</div>
+              <div style={{ fontFamily: FONT, fontSize: 13.5, fontWeight: 500, color: D.t2 }}>{name}</div>
+              <div style={{ fontFamily: FONT, fontSize: 12, color: D.mut2, marginTop: 3 }}>{desc}</div>
             </div>
             <Toggle on={!!settings[key]} onChange={v => put(key, v)} />
           </div>
         ))}
-        <div style={{ marginTop: 12, fontFamily: GROTESK, fontSize: 11.5, color: D.quiet, lineHeight: 1.5 }}>
+        <div style={{ marginTop: 12, fontFamily: FONT, fontSize: 11.5, color: D.quiet, lineHeight: 1.5 }}>
           Первые четыре отправляет телеграм-бот в рабочий чат — он настраивается во вкладке
           «Интеграции». Перерасход по таргету пока не рассылается.
         </div>
@@ -360,10 +360,10 @@ function Team({ team, setTeam, fail }) {
             display: 'flex', gap: 8, alignItems: 'flex-end', padding: '16px 18px',
             borderRadius: 14, background: D.card, boxShadow: `inset 0 0 0 1px ${D.b4}`,
           }}>
-            <Field label="ИМЯ">
+            <Field label="Имя">
               <input autoFocus value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} style={{ ...fieldStyle, width: 200 }} />
             </Field>
-            <Field label="ПОЧТА">
+            <Field label="Почта">
               <input
                 type="email" value={draft.email}
                 onChange={e => setDraft({ ...draft, email: e.target.value })}
@@ -371,7 +371,7 @@ function Team({ team, setTeam, fail }) {
                 style={{ ...fieldStyle, width: 220 }}
               />
             </Field>
-            <Field label="РОЛЬ">
+            <Field label="Роль">
               <select value={draft.role} onChange={e => setDraft({ ...draft, role: e.target.value })} style={{ ...fieldStyle, width: 150, cursor: 'pointer' }}>
                 <option value="smm">СММ</option>
                 <option value="operator">Оператор</option>
@@ -380,7 +380,7 @@ function Team({ team, setTeam, fail }) {
             <LimeButton type="submit" height={38}>Добавить</LimeButton>
             <button
               type="button" onClick={() => setAdding(false)}
-              style={{ height: 38, padding: '0 14px', borderRadius: 9, border: 'none', background: D.input3, color: D.t4, fontFamily: GROTESK, fontSize: 13 }}
+              style={{ height: 38, padding: '0 14px', borderRadius: 9, border: 'none', background: D.input3, color: D.t4, fontFamily: FONT, fontSize: 13 }}
             >
               Отмена
             </button>
@@ -403,24 +403,24 @@ function Team({ team, setTeam, fail }) {
               <span style={{
                 width: 36, height: 36, borderRadius: 11, background: '#1b1b1b', flex: 'none',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontFamily: ARCHIVO, fontWeight: 900, fontSize: 14,
+                fontFamily: FONT, fontWeight: 700, fontSize: 14,
                 color: isSmm ? D.smm : D.op,
               }}>
                 {initial}
               </span>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontFamily: GROTESK, fontSize: 14, fontWeight: 700, color: D.t2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <div style={{ fontFamily: FONT, fontSize: 14, fontWeight: 700, color: D.t2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {e.name}
                 </div>
-                <div style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <div style={{ fontFamily: FONT, fontSize: 11.5, color: D.mut2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {e.email || '—'}
                 </div>
               </div>
               <span style={{
-                fontFamily: GROTESK, fontSize: 9.5, fontWeight: 700, letterSpacing: '0.1em', flex: 'none',
+                fontFamily: FONT, fontSize: 11.5, fontWeight: 700, flex: 'none',
                 color: isSmm ? D.smmDim : D.opDim,
               }}>
-                {(ROLE_LABEL[e.role] || e.role).toUpperCase()}
+                {ROLE_LABEL[e.role] || e.role}
               </span>
               <IconDelete onClick={() => remove(e)} title="Удалить сотрудника" />
             </div>
@@ -434,7 +434,7 @@ function Team({ team, setTeam, fail }) {
           )
         })}
         {team.team.length === 0 && (
-          <div style={{ fontFamily: GROTESK, fontSize: 13, color: D.mut2 }}>Сотрудников пока нет.</div>
+          <div style={{ fontFamily: FONT, fontSize: 13, color: D.mut2 }}>Сотрудников пока нет.</div>
         )}
       </div>
     </>
@@ -444,8 +444,8 @@ function Team({ team, setTeam, fail }) {
 function TeamMetric({ value, label }) {
   return (
     <div>
-      <div style={{ fontFamily: ARCHIVO, fontWeight: 800, fontSize: 17, color: D.t2, ...NUM }}>{value}</div>
-      <div style={{ fontFamily: GROTESK, fontSize: 10.5, color: D.mut2, marginTop: 2 }}>{label}</div>
+      <div style={{ fontFamily: FONT, fontWeight: 700, fontSize: 17, color: D.t2, ...NUM }}>{value}</div>
+      <div style={{ fontFamily: FONT, fontSize: 10.5, color: D.mut2, marginTop: 2 }}>{label}</div>
     </div>
   )
 }
@@ -537,10 +537,10 @@ function Users({ users, roles, setUsers, setRoles, fail }) {
             padding: '12px 0', boxShadow: i === users.length - 1 ? 'none' : `inset 0 -1px 0 ${D.b2}`,
           }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontFamily: GROTESK, fontSize: 13.5, fontWeight: 700, color: D.t2 }}>
+              <div style={{ fontFamily: FONT, fontSize: 13.5, fontWeight: 700, color: D.t2 }}>
                 {u.full_name || u.email?.split('@')[0]}
               </div>
-              <div style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, marginTop: 2 }}>{u.email}</div>
+              <div style={{ fontFamily: FONT, fontSize: 11.5, color: D.mut2, marginTop: 2 }}>{u.email}</div>
             </div>
             <select
               value={u.role || ''}
@@ -552,7 +552,7 @@ function Users({ users, roles, setUsers, setRoles, fail }) {
             <IconDelete onClick={() => removeUser(u)} title="Удалить пользователя" />
           </div>
         ))}
-        {users.length === 0 && <div style={{ fontFamily: GROTESK, fontSize: 13, color: D.mut2 }}>Пользователей нет.</div>}
+        {users.length === 0 && <div style={{ fontFamily: FONT, fontSize: 13, color: D.mut2 }}>Пользователей нет.</div>}
       </SectionCard>
 
       <SectionCard
@@ -612,14 +612,14 @@ function Users({ users, roles, setUsers, setRoles, fail }) {
 
         {adding ? (
           <form onSubmit={addRole} style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginTop: 14 }}>
-            <Field label="НАЗВАНИЕ">
+            <Field label="Название">
               <input
                 autoFocus value={draft.label}
                 onChange={e => setDraft({ ...draft, label: e.target.value })}
                 placeholder="Наблюдатель" style={{ ...fieldStyle, width: 200 }}
               />
             </Field>
-            <Field label="КОД">
+            <Field label="Код">
               <input
                 value={draft.name}
                 onChange={e => setDraft({ ...draft, name: e.target.value })}
@@ -630,7 +630,7 @@ function Users({ users, roles, setUsers, setRoles, fail }) {
             <button
               type="button"
               onClick={() => setAdding(false)}
-              style={{ height: 38, padding: '0 14px', borderRadius: 9, border: 'none', background: D.input3, color: D.t4, fontFamily: GROTESK, fontSize: 13 }}
+              style={{ height: 38, padding: '0 14px', borderRadius: 9, border: 'none', background: D.input3, color: D.t4, fontFamily: FONT, fontSize: 13 }}
             >
               Отмена
             </button>
@@ -640,7 +640,7 @@ function Users({ users, roles, setUsers, setRoles, fail }) {
             onClick={() => setAdding(true)}
             style={{
               marginTop: 14, height: 36, padding: '0 14px', borderRadius: 9, border: 'none',
-              background: D.input3, color: D.t4, fontFamily: GROTESK, fontSize: 13,
+              background: D.input3, color: D.t4, fontFamily: FONT, fontSize: 13,
             }}
           >
             + Роль
@@ -699,7 +699,7 @@ function Requests({ requests, setRequests, setUsers, fail }) {
   if (requests.length === 0) {
     return (
       <SectionCard>
-        <div style={{ fontFamily: GROTESK, fontSize: 13, color: D.mut2, textAlign: 'center', padding: '20px 0' }}>
+        <div style={{ fontFamily: FONT, fontSize: 13, color: D.mut2, textAlign: 'center', padding: '20px 0' }}>
           Новых заявок нет
         </div>
       </SectionCard>
@@ -716,16 +716,16 @@ function Requests({ requests, setRequests, setUsers, fail }) {
           <span style={{
             width: 36, height: 36, borderRadius: 11, background: '#1b1b1b', flex: 'none',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontFamily: ARCHIVO, fontWeight: 900, fontSize: 14, color: D.t3,
+            fontFamily: FONT, fontWeight: 700, fontSize: 14, color: D.t3,
           }}>
             {(u.full_name || u.email || '?').trim().charAt(0).toUpperCase()}
           </span>
 
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontFamily: GROTESK, fontSize: 13.5, fontWeight: 700, color: D.t2 }}>
+            <div style={{ fontFamily: FONT, fontSize: 13.5, fontWeight: 700, color: D.t2 }}>
               {u.full_name || u.email?.split('@')[0]}
             </div>
-            <div style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, marginTop: 2 }}>{u.email}</div>
+            <div style={{ fontFamily: FONT, fontSize: 11.5, color: D.mut2, marginTop: 2 }}>{u.email}</div>
           </div>
 
           <select
@@ -755,7 +755,7 @@ function DeclineButton({ onClick, disabled }) {
       style={{
         height: 36, padding: '0 16px', borderRadius: 9, border: 'none', flex: 'none',
         background: h ? D.errBg2 : D.input3, color: h ? D.err : D.t4,
-        fontFamily: GROTESK, fontWeight: 700, fontSize: 13,
+        fontFamily: FONT, fontWeight: 700, fontSize: 13,
         opacity: disabled ? 0.5 : 1, transition: 'background 120ms ease, color 120ms ease',
       }}
     >
@@ -789,24 +789,24 @@ function Integrations({ settings, put }) {
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
               <span style={{ width: 8, height: 8, borderRadius: '50%', background: on ? D.okSoft : D.off, flex: 'none' }} />
-              <span style={{ fontFamily: GROTESK, fontSize: 14, fontWeight: 700, color: D.t2 }}>{name}</span>
+              <span style={{ fontFamily: FONT, fontSize: 14, fontWeight: 700, color: D.t2 }}>{name}</span>
             </div>
-            <div style={{ fontFamily: GROTESK, fontSize: 12, color: D.mut2, marginTop: 8, minHeight: 32, lineHeight: 1.45 }}>
+            <div style={{ fontFamily: FONT, fontSize: 12, color: D.mut2, marginTop: 8, minHeight: 32, lineHeight: 1.45 }}>
               {desc}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 12 }}>
               <span style={{
-                flex: 1, fontFamily: GROTESK, fontSize: 10.5, letterSpacing: '0.1em', fontWeight: 700,
+                flex: 1, fontFamily: FONT, fontSize: 12, fontWeight: 700,
                 color: on ? D.okSoft : D.mut2,
               }}>
-                {on ? 'ПОДКЛЮЧЕНО' : 'ОТКЛЮЧЕНО'}
+                {on ? 'Подключено' : 'Отключено'}
               </span>
               <IntegrationButton on={on} onClick={() => put(key, !on)} />
             </div>
           </div>
         )
       })}
-      <div style={{ gridColumn: '1 / -1', fontFamily: GROTESK, fontSize: 11.5, color: D.quiet, lineHeight: 1.5 }}>
+      <div style={{ gridColumn: '1 / -1', fontFamily: FONT, fontSize: 11.5, color: D.quiet, lineHeight: 1.5 }}>
         Переключатели фиксируют, что именно подключено. Реально работают Facebook Ads —
         через него приходит статистика во вкладке «Таргет» — и телеграм-бот выше.
       </div>
@@ -853,7 +853,7 @@ function TelegramCard({ settings, put }) {
           width: 8, height: 8, borderRadius: '50%', flex: 'none',
           background: on && state?.webhook && chats.length ? D.okSoft : D.off,
         }} />
-        <span style={{ flex: 1, fontFamily: GROTESK, fontSize: 13, color: state?.error ? D.err : D.t3 }}>
+        <span style={{ flex: 1, fontFamily: FONT, fontSize: 13, color: state?.error ? D.err : D.t3 }}>
           {botStateText(state)}
         </span>
         <Toggle on={on} onChange={v => put('integration_tg', v)} />
@@ -862,7 +862,7 @@ function TelegramCard({ settings, put }) {
       {state?.webhookError && (
         <div style={{
           margin: '0 0 12px', padding: '9px 12px', borderRadius: 9,
-          background: D.errBg, color: D.err, fontFamily: GROTESK, fontSize: 12,
+          background: D.errBg, color: D.err, fontFamily: FONT, fontSize: 12,
         }}>
           Telegram жалуется: {state.webhookError}
         </div>
@@ -882,14 +882,14 @@ function TelegramCard({ settings, put }) {
           disabled={busy || !chats.length}
           style={{
             height: 36, padding: '0 14px', borderRadius: 9, border: 'none',
-            background: D.input3, color: D.t4, fontFamily: GROTESK, fontSize: 13,
+            background: D.input3, color: D.t4, fontFamily: FONT, fontSize: 13,
             opacity: busy || !chats.length ? 0.4 : 1,
           }}
         >
           Отправить проверку
         </button>
         {note && (
-          <span style={{ fontFamily: GROTESK, fontSize: 12, color: note.bad ? D.err : D.okSoft }}>
+          <span style={{ fontFamily: FONT, fontSize: 12, color: note.bad ? D.err : D.okSoft }}>
             {note.text}
           </span>
         )}
@@ -897,7 +897,7 @@ function TelegramCard({ settings, put }) {
 
       {chats.length > 0 && <ChatTopics chats={chats} />}
 
-      <div style={{ marginTop: 14, fontFamily: GROTESK, fontSize: 11.5, color: D.quiet, lineHeight: 1.6 }}>
+      <div style={{ marginTop: 14, fontFamily: FONT, fontSize: 11.5, color: D.quiet, lineHeight: 1.6 }}>
         Чтобы бот начал писать в чат, добавьте его в этот чат — он запомнит его сам.
         Что рассылать вообще, включается во вкладке «Общие», а куда именно — темами у каждого чата выше.
         Разовый вопрос команде задаётся прямо в чате: <code>/ask Все выложили сторис?</code>
@@ -930,7 +930,7 @@ function ChatTopics({ chats }) {
   }
 
   return (
-    <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 12, fontFamily: GROTESK }}>
+    <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 12, fontFamily: FONT }}>
       {chats.map(c => (
         <div key={c.chat_id}>
           <div style={{ fontSize: 13, fontWeight: 700, color: D.t2, marginBottom: 7 }}>{c.title}</div>
@@ -945,7 +945,7 @@ function ChatTopics({ chats }) {
                   style={{
                     height: 30, padding: '0 12px', borderRadius: 8, border: 'none',
                     background: on ? D.lime : D.input3, color: on ? D.onLime : D.t4,
-                    fontFamily: GROTESK, fontSize: 12, fontWeight: on ? 700 : 500,
+                    fontFamily: FONT, fontSize: 12, fontWeight: on ? 700 : 500,
                   }}
                 >
                   {t.label}
@@ -971,7 +971,7 @@ function IntegrationButton({ on, onClick }) {
         height: 32, padding: '0 14px', borderRadius: 9, border: 'none', flex: 'none',
         background: h ? (on ? D.errBg2 : D.limeBg) : D.input3,
         color: h ? (on ? D.err : D.lime) : D.t4,
-        fontFamily: GROTESK, fontWeight: 700, fontSize: 12,
+        fontFamily: FONT, fontWeight: 700, fontSize: 12,
         transition: 'background 120ms ease, color 120ms ease',
       }}
     >
@@ -986,7 +986,7 @@ function Log({ log }) {
   return (
     <SectionCard title="Журнал действий" subtitle="Последние 80 записей.">
       {log.length === 0 ? (
-        <div style={{ fontFamily: GROTESK, fontSize: 13, color: D.mut2 }}>Записей пока нет.</div>
+        <div style={{ fontFamily: FONT, fontSize: 13, color: D.mut2 }}>Записей пока нет.</div>
       ) : (
         log.map((r, i) => {
           const d = new Date(r.created_at)
@@ -995,14 +995,14 @@ function Log({ log }) {
               display: 'grid', gridTemplateColumns: '116px 132px 1fr', gap: 12, alignItems: 'baseline',
               padding: '9px 0', boxShadow: i === log.length - 1 ? 'none' : `inset 0 -1px 0 ${D.b2}`,
             }}>
-              <span style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, ...NUM }}>
+              <span style={{ fontFamily: FONT, fontSize: 11.5, color: D.mut2, ...NUM }}>
                 {d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' })}{' '}
                 {String(d.getHours()).padStart(2, '0')}:{String(d.getMinutes()).padStart(2, '0')}
               </span>
-              <span style={{ fontFamily: GROTESK, fontSize: 12.5, fontWeight: 700, color: D.t3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <span style={{ fontFamily: FONT, fontSize: 12.5, fontWeight: 700, color: D.t3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {r.user_email?.split('@')[0] || '—'}
               </span>
-              <span style={{ fontFamily: GROTESK, fontSize: 12.5, color: D.mut }}>
+              <span style={{ fontFamily: FONT, fontSize: 12.5, color: D.mut }}>
                 {ACTION_LABEL[r.action] || r.action} {ENTITY_LABEL[r.entity] || r.entity}
                 {r.entity_name ? ` «${r.entity_name}»` : ''}
               </span>
@@ -1041,7 +1041,7 @@ function TextField({ value, onCommit }) {
 function Field({ label, children }) {
   return (
     <label style={{ display: 'block' }}>
-      <span style={{ display: 'block', marginBottom: 6, fontFamily: GROTESK, fontSize: 10.5, letterSpacing: '0.12em', color: D.mut2 }}>
+      <span style={{ display: 'block', marginBottom: 6, fontFamily: FONT, fontSize: 12, color: D.mut2 }}>
         {label}
       </span>
       {children}
@@ -1051,14 +1051,14 @@ function Field({ label, children }) {
 
 const fieldStyle = {
   width: '100%', height: 38, padding: '0 12px', borderRadius: 9, border: 'none', outline: 'none',
-  background: D.input2, color: D.t2, fontFamily: GROTESK, fontSize: 13.5,
+  background: D.input2, color: D.t2, fontFamily: FONT, fontSize: 13.5,
 }
 
 const matrixHead = {
-  padding: '10px 12px', fontFamily: GROTESK, fontSize: 11, fontWeight: 700, color: D.t4,
+  padding: '10px 12px', fontFamily: FONT, fontSize: 11, fontWeight: 700, color: D.t4,
 }
 
 const matrixCell = {
-  padding: '10px 12px', fontFamily: GROTESK, fontSize: 12.5, color: D.t4,
+  padding: '10px 12px', fontFamily: FONT, fontSize: 12.5, color: D.t4,
   boxShadow: `inset 0 -1px 0 ${D.b2}`,
 }

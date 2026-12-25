@@ -7,7 +7,7 @@
 // всё равно владелец.
 
 import { supabase } from './supabase'
-import { addDaysIso, daysBetween, dowOf } from './staffKpi'
+import { addDaysIso, daysBetween, dowOf, lateBy, markTime } from './staffKpi'
 import { duties } from './packages'
 
 const DOW = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
@@ -89,6 +89,18 @@ export async function kpiReviewPayload({ emp, empName, role, kpi, base, month, m
   for (const c of kpi.stories?.byClient || []) for (const m of c.missed) add('stories', c, m.day, `сторис ${m.done} из ${m.plan}`)
   for (const c of kpi.onTime?.byClient || []) for (const d of c.missed) add('onTime', c, d, 'пост не вышел')
 
+  // Приход в офис: клиента нет, довод один — опоздала ли в тот день вся команда.
+  for (const d of kpi.office?.days || []) {
+    if (d.state !== 'late' && d.state !== 'absent') continue
+    const others = monthData.office.marks.filter(m => m.day === d.day && m.employee_id !== emp)
+    const late = others.filter(m => lateBy(markTime(m.arrived_at), monthData.office.rules) > monthData.office.rules.grace_min).length
+    misses.push({
+      id: `П${misses.length + 1}`, metric: 'office', clientId: null, client: '', day: d.day,
+      detail: d.state === 'late' ? `отметка в ${d.at}, опоздание ${d.late} мин` : 'отметки нет',
+      evidence: [`из остальных отметились ${others.length}, с опозданием ${late}`],
+    })
+  }
+
   const metric = k => (k ? { pct: k.pct, auto: k.auto ?? null, hit: k.hit ?? k.done, total: k.total ?? k.plan, override: k.override?.reason || null } : null)
 
   const payload = {
@@ -100,7 +112,7 @@ export async function kpiReviewPayload({ emp, empName, role, kpi, base, month, m
       const sh = shoots.filter(s => s.client_id === c.id && s.status !== 'cancelled' && s.shoot_date >= month.from).length
       return { key: key.get(c.id), name: c.name, package: c.package || '', shoots: sh }
     }),
-    metrics: { stories: metric(kpi.stories), plan: metric(kpi.plan), onTime: metric(kpi.onTime) },
+    metrics: { stories: metric(kpi.stories), plan: metric(kpi.plan), onTime: metric(kpi.onTime), office: metric(kpi.office) },
     plan: (kpi.plan?.byClient || []).map(c => ({
       client: key.get(c.id), done: c.done, plan: c.plan, fullPlan: c.fullPlan,
       cut: c.cut?.reason || null, source: c.source,
@@ -108,6 +120,7 @@ export async function kpiReviewPayload({ emp, empName, role, kpi, base, month, m
     excused: [
       ...(kpi.stories?.byClient || []).flatMap(c => c.excused.map(e => ({ metric: 'stories', client: key.get(c.id), day: e.day, reason: e.reason }))),
       ...(kpi.onTime?.byClient || []).flatMap(c => c.excused.map(e => ({ metric: 'onTime', client: key.get(c.id), day: e.day, reason: e.reason }))),
+      ...(kpi.office?.days || []).filter(d => d.state === 'excused').map(d => ({ metric: 'office', client: '', day: d.day, reason: d.excuse.reason })),
     ],
     misses: misses.slice(0, 80).map(m => ({
       id: m.id, metric: m.metric, client: m.client, day: m.day,

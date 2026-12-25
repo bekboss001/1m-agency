@@ -112,9 +112,10 @@ export default function ClientPanel({
 
         <div className="sec">
           <span className="sec-t">Команда</span>
-          <PersonRow label="СММ" role="smm" a={av[c.smmId]} value={c.smmId} people={smms} canEdit={canEdit}
+          {/* Команда решает, кто видит клиента, поэтому меняет её владелец. */}
+          <PersonRow label="СММ" role="smm" a={av[c.smmId]} value={c.smmId} people={smms} canEdit={isAdmin}
             onChange={v => onPatch(c.id, { smmId: v })} />
-          <PersonRow label="Оператор" role="op" a={av[c.operatorId]} value={c.operatorId} people={ops} canEdit={canEdit}
+          <PersonRow label="Оператор" role="op" a={av[c.operatorId]} value={c.operatorId} people={ops} canEdit={isAdmin}
             onChange={v => onPatch(c.id, { operatorId: v })} />
           {isAlone({ smm_id: c.smmId, operator_id: c.operatorId }) && (
             <span className="c-mut" style={{ fontSize: 12, fontWeight: 600 }}>
@@ -127,11 +128,11 @@ export default function ClientPanel({
           <span className="sec-t">Договор</span>
           <div className="line-row">
             <span>Период</span>
-            <span style={{ fontWeight: 800 }}>{r.startsOn ? `${dm(r.startsOn)} – ${dm(r.endsOn)}` : 'дата не указана'}</span>
+            <span style={{ fontWeight: 700 }}>{r.startsOn ? `${dm(r.startsOn)} – ${dm(r.endsOn)}` : 'дата не указана'}</span>
           </div>
           <div className="line-row">
             <span>Договор</span>
-            <span className={contractTone(r) && `c-${contractTone(r)}`} style={{ fontWeight: 800 }}>
+            <span className={contractTone(r) && `c-${contractTone(r)}`} style={{ fontWeight: 700 }}>
               {r.expired ? `истёк ${longDate(r.c.end)}, нужно продлить` : r.contractLeft === null ? 'не указан' : `до ${longDate(r.c.end)} · ${r.contractLeft} дн.`}
             </span>
           </div>
