@@ -12,19 +12,20 @@ import { useState, useEffect, useCallback, useRef, useLayoutEffect, forwardRef }
 import { useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom'
 import {
   ChevronLeft, ChevronDown, ChevronRight, History as HistoryIcon, SquarePen, Clapperboard, TextQuote, Lightbulb, Flame,
-  Plus, ArrowUp, X, Sparkles, TrendingUp,
+  Image as ImageIcon, CalendarDays, Plus, ArrowUp, X, Sparkles, TrendingUp,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useProfile } from '../lib/useProfile'
 import { canSee } from '../lib/packages'
 import { fetchAvatars, knownAvatars } from '../lib/instagram'
-import { fetchChat, fetchChats, fetchNotes, fetchShots, openOldScript, refreshClient, saveEdited, fillGaps, shrink, stream, toPlan, toShoot, addFrame } from '../lib/assistant'
+import { fetchChat, fetchChats, fetchNotes, fetchShots, openOldScript, refreshClient, saveEdited, fillGaps, shotsOf, shrink, stream, toPlan, allToPlan, ideaNotes, toShoot, addFrame } from '../lib/assistant'
 import ClientPicker from './ClientPicker'
 import { Room, Answer, Busy } from './AssistantRoom'
 import { History, Memory, Digest, Gaps, IdeaSheet, PlusSheet, localDay } from './AssistantSheets'
+import { Viewer, savePicture } from './AssistantImage'
 import { Avatar, Note } from './Screen'
 import { useToast } from './ui'
-import { dayMonth } from './words'
+import { dayMonth, nPosts } from './words'
 import './home.css'
 import './assistant.css'
 
@@ -32,18 +33,24 @@ import './assistant.css'
 const MODES = {
   script: { label: 'Сценарий', hint: 'О чём ролик?', say: t => `Напиши сценарий. ${t || 'Тему выбери сам.'}` },
   text: { label: 'Подпись', hint: 'К какому посту или рекламе?', say: t => `Напиши подпись. ${t || 'К ближайшему посту из контент-плана.'}` },
+  image: { label: 'Картинка', hint: 'Что нарисовать?', say: t => `Сделай картинку. ${t}`.trim(), needs: true },
+  edit: { label: 'Правка картинки', hint: 'Что поменять?', say: (t, name) => `Измени картинку${name ? ` «${name}»` : ''}. ${t}`, needs: true },
   find: { label: 'Находка', hint: 'Что понравилось и почему?', say: t => `Сохрани как находку для команды. ${t}`.trim(), needs: true },
   rival: { label: 'Конкурент', hint: 'Имя аккаунта', say: t => `Следи за конкурентом ${t}`, needs: true },
 }
 const ASK = {
   ideas: 'Предложи идеи контента на ближайшую неделю. То, чего у клиента ещё не было.',
+  plan: 'Составь контент-план на ближайшие две недели на пустые обязательные дни. Темы не повторяй.',
   best: 'Разбери, что у клиента зашло за последнее время и почему, а что нет. Что повторить и что поменять?',
   trends: 'Предложи идеи по свежим трендам: что можно снять уже на этой неделе.',
 }
 const NEXT = {
-  script: ['Короче', 'Сильнее хук', 'Другой заход'],
-  text: ['Короче', 'Живее', 'На казахском'],
-  ideas: ['Ещё идеи', 'Смелее'],
+  script: ['Короче', 'Сильнее хук', 'Другой заход', 'Обложка к ролику'],
+  text: ['Короче', 'Живее', 'На казахском', 'Картинка к тексту'],
+  ideas: ['Ещё идеи', 'Смелее', 'Разложи по датам'],
+  plan: ['Смелее темы', 'Больше продаж', 'Ещё неделя'],
+  image: ['Другой вариант', 'Без текста', 'Спокойнее цвета'],
+  answer: ['Короче', 'Подробнее', 'С чего начать?'],
 }
 const WAIT_MS = 6 * 60_000 // дольше сервер не отвечает: предел функции пять минут
 const KEEP = 'assistant-client'
@@ -101,9 +108,12 @@ export default function Assistant() {
   const [mode, setMode] = useState(null)
   const [pics, setPics] = useState([])
   const [sheet, setSheet] = useState(null)        // { type, ... }
+  const [view, setView] = useState(null)          // картинка на весь экран: { src, title, mine }
+  const unview = useCallback(() => setView(null), [])
   const close = useCallback(() => setSheet(null), [])
 
   const field = useRef(null)
+  const editing = useRef('')  // какую картинку правим
   const run = useRef(0)       // номер текущего ответа: кадры прежнего уже не наши
   const shown = useRef(null)  // чат, который сейчас на экране
 
@@ -148,6 +158,7 @@ export default function Assistant() {
     setParams({}, { replace: true })
   }, [params, setParams, talking])
 
+  const see = useCallback(paths => { if (paths.length) fetchShots(paths).then(s => setShots(x => ({ ...x, ...s }))) }, [])
   const pickClient = c => { setClientId(c); keep(c); close() }
 
   /* ── Открыть разговор ── */
@@ -165,14 +176,13 @@ export default function Assistant() {
       for (const m of [...rows].reverse()) for (const x of m.meta?.cards || []) { if (later[x.name] && x.name !== 'ideas') fold.add(x.id); later[x.name] = true }
       setFolded(fold)
     }
-    const paths = rows.flatMap(m => m.meta?.images || [])
-    if (paths.length) fetchShots(paths).then(s => setShots(x => ({ ...x, ...s })))
+    see(shotsOf(rows))
     const last = rows[rows.length - 1]
     const open = last?.role === 'user'
     const old = open && Date.now() - Date.parse(last.created_at) > WAIT_MS
     setWaiting(open && !old)
     setFailed(old ? { text: 'Помощник не ответил' } : null)
-  }, [])
+  }, [see])
 
   useEffect(() => {
     // Разговор уже на экране: он только что начался или получил номер.
@@ -180,7 +190,7 @@ export default function Assistant() {
     if (id === 'new' && passed?.going && run.current) return
     // Ушли из разговора: его ответ допишет сервер, а здесь начинается другое.
     run.current++
-    setLive(null); setTyping(false); setPin(null); setFolded(null); setWaiting(false); setSheet(null); setMissing(false); setLoading(false)
+    setLive(null); setTyping(false); setPin(null); setFolded(null); setWaiting(false); setSheet(null); setView(null); setMissing(false); setLoading(false)
     const back = !id && passed?.unsent // не отправилось: текст возвращаем в строку
     setText(back?.text || ''); setPics(back?.pics || []); setFailed(back ? { text: back.error } : null)
     if (id) setMode(null)
@@ -248,6 +258,7 @@ export default function Assistant() {
         setLive(null)
         return
       }
+      if (e.card?.data?.path) see([e.card.data.path])
       if (e.kept) flash(e.kept === 'client' ? 'Запомнил о клиенте' : 'Сохранено для команды')
       setLive(l => l && { ...l, status: e.status || (e.t ? 'Пишу' : l.status), parts: addFrame(l.parts, e) })
     })
@@ -267,7 +278,7 @@ export default function Assistant() {
     const m = MODES[as]
     if (m?.needs && !typed && !pics.length) { field.current?.focus(); return }
     if (!m && !typed && !pics.length) return
-    const say = m ? m.say(typed) : typed
+    const say = m ? m.say(typed, editing.current) : typed
     const target = talking ? chat?.client_id : to !== undefined ? to : client?.id
     const seed = !chat?.id && passed?.seed
     const msg = { id: 'local' + Date.now(), role: 'user', content: say, author_id: profile?.id, created_at: new Date().toISOString(), local: pics }
@@ -293,6 +304,8 @@ export default function Assistant() {
   }
 
   const take = m => { setMode(m); field.current?.focus() }
+  const edit = title => { editing.current = title || ''; setView(null); take('edit'); return true }
+  const save = async (src, title) => { const say = await savePicture(src, title); if (say) flash(say); return !say }
 
   async function addShots(files) {
     close()
@@ -317,8 +330,10 @@ export default function Assistant() {
     copy,
     gaps: (name, data) => setSheet({ type: 'gaps', name, data }),
     idea: idea => setSheet({ type: 'idea', idea }),
+    src: path => shots[path], look: setView, save, edit,
     ...(canWork && {
       plan: planned,
+      plans: async items => { const ok = await allToPlan(client.id, items); flash(ok ? `В контент-плане: ${nPosts(items.length)}` : 'Не получилось добавить'); return ok },
       shoot: async notes => { const day = await toShoot(client.id, notes); flash(day ? `Съёмка поставлена на ${dayMonth(day)}` : 'Не получилось добавить'); return Boolean(day) },
     }),
   }
@@ -350,7 +365,7 @@ export default function Assistant() {
         </div>
       )}
       <div className="line">
-        <button type="button" className="plus" aria-label="Добавить снимок, находку или конкурента" onClick={() => setSheet({ type: 'plus' })}><Plus size={21} strokeWidth={1.7} /></button>
+        <button type="button" className="plus" aria-label="Добавить фото, находку или конкурента" onClick={() => setSheet({ type: 'plus' })}><Plus size={21} strokeWidth={1.7} /></button>
         <Field ref={field} value={text} onChange={setText} onSend={() => send(text, { as: mode })} placeholder={mode ? MODES[mode].hint : talking ? 'Ответить' : 'Спросите что угодно'} />
         <button className="go" aria-label="Отправить" disabled={busy || (!text.trim() && !pics.length && (!mode || MODES[mode].needs))}><ArrowUp size={20} strokeWidth={2} /></button>
       </div>
@@ -358,7 +373,7 @@ export default function Assistant() {
   )
 
   const last = messages[messages.length - 1]
-  const next = !busy && !typing && !failed && last?.role === 'assistant' && NEXT[last.meta?.cards?.[last.meta.cards.length - 1]?.name]
+  const next = !busy && !typing && !failed && last?.role === 'assistant' && NEXT[last.meta?.cards?.[last.meta.cards.length - 1]?.name || 'answer']
   const first = (profile?.full_name || '').trim().split(/\s+/)[0]
 
   return (
@@ -379,10 +394,10 @@ export default function Assistant() {
           </div>
 
           <div className="as-quick">
-            {[[Clapperboard, 'Сценарий', 'Рилс или сторис', () => take('script')], [TextQuote, 'Подпись', 'Пост, реклама', () => take('text')],
-              [Lightbulb, 'Идеи', 'Что снять дальше', () => quick('ideas')], [Flame, 'Что зашло', 'Разбор постов', () => quick('best')]].map(([Icon, t, hint, act]) => (
+            {[[Clapperboard, 'Сценарий', () => take('script')], [TextQuote, 'Подпись', () => take('text')], [ImageIcon, 'Картинка', () => take('image')],
+              [Lightbulb, 'Идеи', () => quick('ideas')], [CalendarDays, 'План', () => quick('plan')], [Flame, 'Что зашло', () => quick('best')]].map(([Icon, t, act]) => (
               <button key={t} className="nh-card" onClick={act}>
-                <Icon size={21} strokeWidth={1.6} /><strong>{t}</strong><span>{hint}</span>
+                <Icon size={21} strokeWidth={1.6} /><strong>{t}</strong>
               </button>
             ))}
           </div>
@@ -413,11 +428,11 @@ export default function Assistant() {
         </>
       ) : (
         <>
-          <Room pin={pin}>
+          <Room pin={pin} writing={busy || typing}>
             {loading && <div className="nh-wait" role="status" aria-label="Загружаем"><i /></div>}
             {missing && <div className="nh-card nh-note">Этого разговора нет или он вам не открыт.</div>}
             {[...messages, ...(live ? [live] : [])].map(m => (m.role === 'user'
-              ? <Mine key={m.id} m={m} shots={shots} name={m.author_id && m.author_id !== profile?.id ? people[m.author_id] : null} />
+              ? <Mine key={m.id} m={m} shots={shots} name={m.author_id && m.author_id !== profile?.id ? people[m.author_id] : null} look={setView} />
               : <Answer key={m.key || m.id} m={m === live ? null : m} live={m === live ? live : null} on={on} folded={folded} onTyped={() => setTyping(false)} />))}
             {waiting && <div className="ai"><Busy text="Помощник отвечает" /></div>}
             {failed && <div className="nh-card nh-note" role="alert">{failed.text.replace(/\.$/, '')}. {chat?.id && last?.role === 'user' && <button className="nh-more" onClick={retry}>Повторить</button>}</div>}
@@ -450,19 +465,21 @@ export default function Assistant() {
         <IdeaSheet idea={sheet.idea} onClose={close}
           onScript={() => { close(); send(`Напиши сценарий по идее «${sheet.idea.title}»`) }}
           onText={() => { close(); send(`Напиши подпись по идее «${sheet.idea.title}»`) }}
-          onPlan={canWork ? async () => { close(); planned({ title: sheet.idea.title, type: sheet.idea.format, notes: [sheet.idea.hook && `Хук: ${sheet.idea.hook}`, sheet.idea.why].filter(Boolean).join('\n') }) } : null} />
+          onImage={() => { close(); send(`Нарисуй обложку к идее «${sheet.idea.title}»`) }}
+          onPlan={canWork ? async () => { close(); planned({ title: sheet.idea.title, type: sheet.idea.format, date: sheet.idea.date, notes: ideaNotes(sheet.idea) }) } : null} />
       )}
+      {view && <Viewer {...view} onClose={unview} onSave={() => save(view.src, view.title)} onEdit={busy ? null : () => edit(view.mine ? view.title : '')} />}
       <Note text={toast} />
     </div>
   )
 }
 
-function Mine({ m, shots, name }) {
+function Mine({ m, shots, name, look }) {
   const pics = m.local?.length ? m.local : (m.meta?.images || []).map(p => shots[p] || null)
   return (
     <div className={`me${m.local ? ' sent' : ''}`} data-id={m.id}>
       {name && <small>{name}</small>}
-      {pics.length > 0 && <div className="pics">{pics.map((p, i) => (p ? <img key={i} src={p} alt="Снимок" /> : <span key={i} />))}</div>}
+      {pics.length > 0 && <div className="pics">{pics.map((p, i) => (p ? <button key={i} aria-label="Открыть снимок" onClick={() => look({ src: p, title: 'Снимок' })}><img src={p} alt="" /></button> : <span key={i} />))}</div>}
       {m.content && <p>{m.content}</p>}
     </div>
   )

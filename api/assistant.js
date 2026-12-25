@@ -4,7 +4,8 @@
 //   chat     сообщение сотрудника; ответ потоком (SSE);
 //   context  обновить слепок Instagram и рекламы клиента;
 //   weekly   пересобрать обзор трендов или опыт агентства, только владелец.
-// GET — то же недельное обновление по расписанию Vercel, с CRON_SECRET.
+// GET — то же недельное обновление и уборка старых картинок по расписанию
+// Vercel, с CRON_SECRET.
 //
 // В базу функция ходит под токеном самого человека, поэтому чужого клиента,
 // чужой чат и чужую память ему не отдаст сама база (db/assistant.sql).
@@ -19,11 +20,13 @@ import { randomUUID } from 'node:crypto'
 import { isStaff, isAdmin } from '../server/authz.js'
 import { astanaToday } from '../server/contractPeriod.js'
 import { parseBlocks, STYLE_DEFAULT } from '../server/scriptTool.js'
-import { fetchMeta, fetchRival, cleanUsername, renderClient, pickPosts, postLine } from '../server/assistantData.js'
+import { fetchMeta, fetchRival, cleanUsername, renderClient, pickPosts, postLine, todayLine } from '../server/assistantData.js'
 import {
-  CARDS, buildSystem, buildTools, buildMessages, renderShared, validCard, withoutClients,
+  CARDS, buildSystem, buildTools, webTools, buildMessages, picturesOf, renderShared, validCard, withoutClients,
   TRENDS_SYSTEM, EXPERIENCE_SYSTEM, EXPERIENCE_SCHEMA,
 } from '../server/assistantPrompt.js'
+import { drawImage } from '../server/assistantImage.js'
+import { clip, whole, wholeDeep } from '../server/text.js'
 
 const MODEL = 'claude-opus-5-6'
 // Если модель откажется отвечать, Anthropic сам передаст запрос запасной.
@@ -34,15 +37,17 @@ const PRICE = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5, search: 0.0
 const HOURLY_LIMIT = 60
 const MAX_ROUNDS = 8
 const MAX_ROWS = 40       // сколько последних реплик помнит разговор
-const MAX_IMAGES = 4      // сколько последних снимков прикладывать к запросу
+const MAX_IMAGES = 4      // сколько последних картинок прикладывать к запросу
+const MAX_DRAWN = 3       // сколько картинок рисовать за один ответ
+const KEEP_DAYS = 60      // сколько хранить картинки из переписки
 const TIME_LIMIT = 280_000
 const FRESH = 24 * 3600_000
 const UUID = /^[0-9a-f-]{36}$/i
 
-const CLIENT_COLUMNS = 'id,name,brief,brief_data,total_posts,published_posts,instagram_account_id,meta_account_id'
+const CLIENT_COLUMNS = 'id,name,brief,brief_data,total_posts,published_posts,instagram_account_id,meta_account_id,package,period_plan'
 const STATUS = {
   web_search: 'Ищу в интернете', web_fetch: 'Читаю источник', client_posts: 'Смотрю посты клиента',
-  script: 'Пишу сценарий', text: 'Пишу текст', ideas: 'Придумываю идеи',
+  script: 'Пишу сценарий', text: 'Пишу текст', ideas: 'Придумываю идеи', plan: 'Собираю план', image: 'Рисую картинку, это около минуты',
   remember: 'Запоминаю', competitor: 'Смотрю конкурента',
 }
 
@@ -60,7 +65,7 @@ function database(url, headers) {
     async write(method, path, body, prefer = 'return=minimal') {
       const r = await fetch(`${url}/rest/v1/${path}`, {
         method, headers: { ...headers, 'Content-Type': 'application/json', Prefer: prefer },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: body === undefined ? undefined : JSON.stringify(wholeDeep(body)),
       })
       const text = await r.text()
       if (!r.ok) throw Object.assign(new Error(`Supabase ${r.status}: ${text.slice(0, 200)}`), { db: r.status, missing: /PGRST205|42P01/.test(text) })
@@ -85,11 +90,11 @@ function openStream(res) {
   }
 }
 
-async function logUsage(db, { userId, clientId = null, kind, usage }) {
+async function logUsage(db, { userId, clientId = null, kind, usage, extra = 0 }) {
   const sum = k => usage.reduce((s, u) => s + (u?.[k] || 0), 0)
   const searches = usage.reduce((s, u) => s + (u?.server_tool_use?.web_search_requests || 0), 0)
   const cost = (sum('input_tokens') * PRICE.input + sum('output_tokens') * PRICE.output +
-    sum('cache_read_input_tokens') * PRICE.cacheRead + sum('cache_creation_input_tokens') * PRICE.cacheWrite) / 1e6 + searches * PRICE.search
+    sum('cache_read_input_tokens') * PRICE.cacheRead + sum('cache_creation_input_tokens') * PRICE.cacheWrite) / 1e6 + searches * PRICE.search + extra
   if (!cost) return
   await db.write('POST', 'ai_usage', {
     user_id: userId, client_id: clientId, kind, model: MODEL,
@@ -108,7 +113,7 @@ function describeError(e) {
   if (e?.status === 429) return 'Сейчас слишком много запросов. Попробуйте через минуту.'
   if (e?.status === 529 || e?.status >= 500) return 'Модель перегружена. Попробуйте через минуту.'
   if (/credit balance/i.test(detail)) return 'На счёте Anthropic закончились деньги. Пополнить может владелец.'
-  if (e?.status === 400) return `Запрос отклонён: ${detail.slice(0, 200)}`
+  if (e?.status === 400) return 'Помощник не смог прочитать этот запрос. Попробуйте ещё раз, а если повторится, начните новый разговор.'
   return 'Не получилось получить ответ. Попробуйте ещё раз.'
 }
 
@@ -129,7 +134,10 @@ export default async function handler(req, res) {
     const service = process.env.SUPABASE_SERVICE_ROLE_KEY
     if (!service || !apiKey) return res.status(500).json({ error: 'Сервер не сконфигурирован' })
     const db = database(url, { apikey: service, Authorization: `Bearer ${service}` })
-    const jobs = await Promise.allSettled(['trends', 'experience'].map(job => weekly(job, { db, apiKey, metaToken, userId: null })))
+    const jobs = await Promise.allSettled([
+      ...['trends', 'experience'].map(job => weekly(job, { db, apiKey, metaToken, userId: null })),
+      cleanShots(db, url, { apikey: service, Authorization: `Bearer ${service}` }),
+    ])
     jobs.forEach(j => j.reason && console.error('assistant weekly:', j.reason))
     return res.status(200).json({ results: jobs.map(j => j.status) })
   }
@@ -190,7 +198,7 @@ export default async function handler(req, res) {
   if (body.action !== 'chat') return res.status(400).json({ error: 'Неизвестное действие' })
 
   /* ── Разговор ── */
-  const text = typeof body.text === 'string' ? body.text.trim().slice(0, 8000) : ''
+  const text = typeof body.text === 'string' ? clip(body.text.trim(), 8000) : ''
   const shots = (Array.isArray(body.images) ? body.images : []).slice(0, MAX_IMAGES).map(s => {
     const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(s))
     return m && m[2].length < 2_000_000 ? { media_type: m[1], data: m[2] } : null
@@ -204,7 +212,8 @@ export default async function handler(req, res) {
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), TIME_LIMIT)
   try {
-    await talk({ body, text, shots, db, url, headers, user, apiKey, metaToken, today, send: out.send, signal: abort.signal })
+    // Подпись Vercel для картинок: действует, пока идёт этот запрос.
+    await talk({ gatewayKey: req.headers['x-vercel-oidc-token'], body, text, shots, db, url, headers, user, apiKey, metaToken, today, send: out.send, signal: abort.signal })
   } catch (e) {
     console.error('assistant chat:', e)
     out.send({ error: describeError(e) })
@@ -257,7 +266,7 @@ async function systemBlocks(db, client, meta, today) {
   })
   const about = client
     ? renderClient({ client, meta, posts, shoots, notes: all.filter(n => n.client_id).slice(0, 60).reverse(), today })
-    : `Сегодня ${today}. Клиент не выбран: это общий вопрос. Если для ответа нужен конкретный клиент, предложи выбрать его в начале нового разговора.`
+    : `${todayLine(today)} Клиент не выбран: это общий вопрос. Если для ответа нужен конкретный клиент, предложи выбрать его в начале нового разговора.`
   // От постоянного к меняющемуся: так повторные запросы читаются из кэша.
   const cache = { type: 'ephemeral' }
   return {
@@ -288,16 +297,49 @@ async function loadShot(url, headers, path) {
   return { media_type: r.headers.get('content-type') || 'image/jpeg', data: Buffer.from(await r.arrayBuffer()).toString('base64') }
 }
 
+/**
+ * Уборка раз в неделю: картинки старше KEEP_DAYS и всё из удалённых чатов.
+ * Место в хранилище не бесконечное, а сама переписка остаётся.
+ */
+async function cleanShots(db, url, headers) {
+  const api = (method, path, body) => fetch(`${url}/storage/v1/object/${path}`, { method, headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const list = async (prefix, offset = 0) => {
+    const r = await api('POST', 'list/assistant', { prefix, limit: 1000, offset })
+    if (!r.ok) throw new Error('storage list ' + r.status)
+    return r.json()
+  }
+  const folders = []
+  for (let n = 0; ; n += 1000) {
+    const page = await list('', n)
+    folders.push(...page.map(x => x.name).filter(x => UUID.test(x)))
+    if (page.length < 1000) break
+  }
+  const old = Date.now() - KEEP_DAYS * 86400000
+  let gone = 0
+  for (let i = 0; i < folders.length; i += 40) {
+    const some = folders.slice(i, i + 40)
+    const chats = await db.get(`ai_chats?select=id&id=in.(${some.join(',')})`)
+    if (!chats) throw new Error('chats are not readable') // без списка чатов живое не отличить от лишнего
+    const alive = new Set(chats.map(c => c.id))
+    const files = (await Promise.all(some.map(async f => (await list(f)).filter(x => !alive.has(f) || Date.parse(x.created_at) < old).map(x => `${f}/${x.name}`)))).flat()
+    if (!files.length) continue
+    const r = await api('DELETE', 'assistant', { prefixes: files })
+    if (!r.ok) throw new Error('storage delete ' + r.status)
+    gone += files.length
+  }
+  console.log('assistant: старых картинок удалено', gone)
+}
+
 /* ─────────────────────────────── Разговор ────────────────────────────── */
 
-async function talk({ body, text, shots, db, url, headers, user, apiKey, metaToken, today, send, signal }) {
+async function talk({ gatewayKey, body, text, shots, db, url, headers, user, apiKey, metaToken, today, send, signal }) {
   /* Чат: свой или новый. Клиент у чата один и не меняется. */
   let chat
   if (body.chatId) {
     chat = (await db.get(`ai_chats?select=id,title,client_id&id=eq.${body.chatId}`))?.[0]
     if (!chat) throw Object.assign(new Error('no chat'), { say: 'Этот чат удалён или вам не открыт' })
   } else {
-    const title = (text || 'Разбор снимка').replace(/\s+/g, ' ').slice(0, 70)
+    const title = clip((text || 'Разбор снимка').replace(/\s+/g, ' '), 70)
     ;[chat] = await db.write('POST', 'ai_chats?select=id,title,client_id', { client_id: body.clientId || null, title, created_by: user.id }, 'return=representation')
   }
   const client = chat.client_id ? await loadClient(db, chat.client_id) : null
@@ -328,7 +370,8 @@ async function talk({ body, text, shots, db, url, headers, user, apiKey, metaTok
   const history = (rows || []).reverse()
   if (history[history.length - 1]?.role !== 'user') throw Object.assign(new Error('no question'), { say: 'Ответ на это сообщение уже есть, обновите чат' })
 
-  const paths = history.flatMap(r => (r.role === 'user' && r.meta?.images) || []).slice(-MAX_IMAGES)
+  const pictures = picturesOf(history)
+  const paths = pictures.slice(-MAX_IMAGES)
   const images = new Map(fresh)
   await Promise.all(paths.filter(p => !images.has(p)).map(async p => { const i = await loadShot(url, headers, p); if (i) images.set(p, i) }))
   const messages = buildMessages(history, new Map([...images].filter(([p]) => paths.includes(p))))
@@ -337,6 +380,7 @@ async function talk({ body, text, shots, db, url, headers, user, apiKey, metaTok
   const anthropic = new Anthropic({ apiKey })
   const tools = buildTools(blocks)
   const cards = []
+  const drawn = { n: 0, cost: 0, key: gatewayKey }
   const sources = new Map()
   const usage = []
   let answer = ''
@@ -360,7 +404,7 @@ async function talk({ body, text, shots, db, url, headers, user, apiKey, metaTok
       usage.push(final.usage)
       const said = final.content.filter(b => b.type === 'text')
       answer += (answer && said.length ? '\n\n' : '') + said.map(b => b.text).join('')
-      for (const b of said) for (const c of b.citations || []) if (c.url && !sources.has(c.url)) sources.set(c.url, { url: c.url, title: String(c.title || '').slice(0, 120) })
+      for (const b of said) for (const c of b.citations || []) if (c.url && !sources.has(c.url)) sources.set(c.url, { url: c.url, title: clip(c.title, 120) })
 
       if (final.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: final.content }); continue }
       if (final.stop_reason === 'refusal') {
@@ -371,14 +415,22 @@ async function talk({ body, text, shots, db, url, headers, user, apiKey, metaTok
       if (final.stop_reason !== 'tool_use') break
 
       const calls = final.content.filter(b => b.type === 'tool_use')
-      const results = await Promise.all(calls.map(call => runTool(call, { blocks, client, meta, db, user, metaToken, cards, send, at: answer.length })))
+      const results = await Promise.all(calls.map(call => runTool(call, {
+        blocks, client, meta, db, user, metaToken, cards, send, at: answer.length, today, signal, drawn, pictures,
+        // Картинка по номеру: из приложенных к запросу, а старая — из хранилища.
+        shot: async n => { const p = pictures[n - 1]; return p ? images.get(p) || loadShot(url, headers, p) : null },
+        keep: img => saveShot(url, headers, chat.id, img),
+      })))
+      // Картинки рисуются разное время, а стоять должны так, как задумано.
+      const order = calls.map(c => c.id)
+      cards.sort((a, b) => a.at - b.at || order.indexOf(a.id) - order.indexOf(b.id))
       // Все карточки показаны, добавить к ним нечего: ещё один круг был бы пустой тратой.
       if (calls.every((c, i) => CARDS.has(c.name) && !results[i].is_error)) break
       messages.push({ role: 'assistant', content: final.content }, { role: 'user', content: results })
       send({ status: 'Думаю' })
     }
   } catch (e) {
-    await logUsage(db, { userId: user.id, clientId: chat.client_id, kind: 'assistant', usage })
+    await logUsage(db, { userId: user.id, clientId: chat.client_id, kind: 'assistant', usage, extra: drawn.cost })
     // Сбой посреди ответа: готовые карточки не пропадают.
     if (!cards.length) throw e
     console.error('assistant chat, saved partly:', e)
@@ -386,7 +438,7 @@ async function talk({ body, text, shots, db, url, headers, user, apiKey, metaTok
     return save()
   }
 
-  await logUsage(db, { userId: user.id, clientId: chat.client_id, kind: 'assistant', usage })
+  await logUsage(db, { userId: user.id, clientId: chat.client_id, kind: 'assistant', usage, extra: drawn.cost })
   if (!answer.trim() && !cards.length) throw Object.assign(new Error('empty'), { say: 'Помощник не ответил. Попробуйте ещё раз.' })
   await save()
 }
@@ -398,8 +450,8 @@ async function oneRound({ anthropic, system, tools, messages, send, signal, gap 
     ...last, content: last.content.map((b, i) => (i === last.content.length - 1 && last.role === 'user' ? { ...b, cache_control: { type: 'ephemeral' } } : b)),
   }]
   const stream = anthropic.beta.messages.stream({
-    model: MODEL, max_tokens: 20000, betas: BETAS, fallbacks: 'default',
-    output_config: { effort: 'medium' }, system, tools, messages: marked,
+    model: MODEL, max_tokens: 32000, betas: BETAS, fallbacks: 'default',
+    output_config: { effort: 'high' }, system: wholeDeep(system), tools, messages: wholeDeep(marked),
   }, { signal })
 
   let first = gap
@@ -430,8 +482,12 @@ async function runTool(call, ctx) {
   const { client, db, user, send } = ctx
   try {
     if (CARDS.has(call.name)) {
-      const data = validCard(call.name, input, ctx.blocks)
-      if (!data) { send({ drop: call.id }); return reply('Карточка не собралась: проверь обязательные поля и названия блоков и вызови ещё раз.', true) }
+      const data = validCard(call.name, input, ctx.blocks, ctx.today)
+      if (!data) { send({ drop: call.id }); return reply('Карточка не собралась: проверь обязательные поля, названия блоков и даты и вызови ещё раз.', true) }
+      if (call.name === 'image') {
+        const wrong = await draw(call.id, data, ctx)
+        if (wrong) { send({ drop: call.id }); return reply(wrong, true) }
+      }
       const card = { id: call.id, name: call.name, data }
       // at — место карточки в тексте ответа: текст после неё останется после неё.
       ctx.cards.push({ ...card, at: ctx.at })
@@ -480,6 +536,24 @@ async function runTool(call, ctx) {
   }
 }
 
+/** Нарисовать картинку и положить её в хранилище. Возвращает, что пошло не так. */
+async function draw(id, data, { send, signal, drawn, shot, keep }) {
+  if (++drawn.n > MAX_DRAWN) return 'За один ответ не больше трёх картинок. Остальные предложи следующим сообщением.'
+  send({ card: { id, name: 'image', data, draft: true } })
+  const sources = await Promise.all(data.sources.map(shot))
+  if (sources.includes(null)) return 'Картинки с таким номером нет, или она уже удалена. Попроси прислать её ещё раз.'
+  const key = process.env.AI_GATEWAY_API_KEY || drawn.key
+  try {
+    const { cost, ...img } = await drawImage({ key, prompt: data.prompt, shape: data.shape, sources, signal })
+    drawn.cost += cost
+    data.path = await keep(img)
+    return null
+  } catch (e) {
+    console.error('assistant image:', e.message)
+    return `Картинка не получилась. ${e.say || 'Можно попробовать ещё раз.'} Скажи об этом сотруднику прямо и не пиши, что картинка готова.`
+  }
+}
+
 /* ─────────────────────────── Недельные обзоры ────────────────────────── */
 
 async function weekly(job, { db, apiKey, metaToken, userId, send = () => {} }) {
@@ -504,15 +578,15 @@ async function makeTrends(anthropic, today, send) {
   for (let i = 0; i < 5; i++) {
     const final = await anthropic.beta.messages.stream({
       model: MODEL, max_tokens: 20000, betas: BETAS, fallbacks: 'default', output_config: { effort: 'medium' },
-      system: TRENDS_SYSTEM, messages,
-      tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 8 }, { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: 4, max_content_tokens: 12000 }],
+      system: TRENDS_SYSTEM, messages: wholeDeep(messages),
+      tools: webTools(8, 4),
     }).finalMessage()
     usage.push(final.usage)
     // Обзор — то, что написано после последнего поиска; раньше бывают ремарки.
     const from = final.content.findLastIndex(b => !['text', 'thinking', 'redacted_thinking'].includes(b.type))
     const said = final.content.slice(from + 1).filter(b => b.type === 'text')
     text = final.stop_reason === 'pause_turn' ? '' : said.map(b => b.text).join('').trim()
-    for (const b of final.content) for (const c of b.citations || []) if (c.url) sources.set(c.url, { url: c.url, title: String(c.title || '').slice(0, 120) })
+    for (const b of final.content) for (const c of b.citations || []) if (c.url) sources.set(c.url, { url: c.url, title: clip(c.title, 120) })
     if (final.stop_reason !== 'pause_turn') break
     messages.push({ role: 'assistant', content: final.content })
   }
@@ -547,7 +621,7 @@ async function makeExperience(anthropic, db, metaToken, today, send) {
   const final = await anthropic.beta.messages.stream({
     model: MODEL, max_tokens: 20000, betas: BETAS, fallbacks: 'default',
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: EXPERIENCE_SCHEMA } },
-    system: EXPERIENCE_SYSTEM, messages: [{ role: 'user', content: parts.join('\n\n') }],
+    system: EXPERIENCE_SYSTEM, messages: [{ role: 'user', content: whole(parts.join('\n\n')) }],
   }).finalMessage()
   const usage = [final.usage]
   let items = []

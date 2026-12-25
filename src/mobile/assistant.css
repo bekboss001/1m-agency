@@ -7,11 +7,10 @@
 .as .nh-top > div { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 
 /* ── Быстрые задачи ── */
-.as-quick { margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.nh .as-quick button { min-width: 0; min-height: 112px; padding: 15px 16px 14px; display: flex; flex-direction: column; align-items: flex-start; }
+.as-quick { margin-top: 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.nh .as-quick button { min-width: 0; min-height: 88px; padding: 14px 13px 12px; border-radius: 22px; display: flex; flex-direction: column; align-items: flex-start; }
 .as-quick svg { color: var(--h-acc); margin-bottom: auto; }
-.as-quick strong { margin-top: 14px; font-size: 16px; font-weight: 600; letter-spacing: -.015em; }
-.as-quick span { margin-top: 1px; font-size: 12.5px; letter-spacing: -.02em; color: var(--h-mut); }
+.as-quick strong { margin-top: 14px; font-size: 14.5px; font-weight: 500; letter-spacing: -.02em; white-space: nowrap; }
 .nh .as-quick button:active { background: var(--h-lift); }
 
 /* ── Строка ввода ── */
@@ -71,16 +70,28 @@
 @keyframes as-tail { from { grid-template-rows: 0fr; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .as-room :is(.w, .me.sent, .ai.fresh > *, .tail), .as-next, .as-busy span { animation: none !important; }
-  .nh.as.talk > .as-down { transition: none; }
+  .nh.as.talk > .as-down, .as-pic img { transition: none; }
+  .as-pic.wait::after { animation: none; }
 }
 .as-talk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .as-talk small { font-size: 12px; color: var(--h-mut); }
 .as-talk .me { justify-self: end; max-width: 86%; display: grid; justify-items: end; gap: 6px; }
 .as-talk .me p { margin: 0; padding: 11px 16px; border-radius: 22px 22px 7px 22px; background: var(--h-act); color: var(--h-on); font-size: 15px; line-height: 1.42; white-space: pre-wrap; overflow-wrap: anywhere; }
 .as-talk .pics { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.as-talk .pics > * { width: 104px; height: 136px; object-fit: cover; border-radius: 16px; background: var(--h-lift); }
+.as-talk .pics > * { width: 104px; height: 136px; border-radius: 16px; overflow: hidden; background: var(--h-lift); }
+.as-talk .pics img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .as-talk .ai { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.as-talk .said { margin: 0; padding: 0 4px; font-size: 16px; line-height: 1.52; white-space: pre-wrap; overflow-wrap: anywhere; }
+.as-talk .said { padding: 0 4px; font-size: 16px; line-height: 1.52; white-space: pre-wrap; overflow-wrap: anywhere; }
+.said > * { margin: 12px 0 0; }
+.said > :first-child { margin-top: 0; }
+.nh .said h3 { margin: 20px 0 0; color: var(--h-ink); font-size: 17px; line-height: 1.35; font-weight: 600; letter-spacing: -.015em; }
+.said b { font-weight: 600; }
+.nh .said > h3:first-child { margin-top: 0; }
+.said h3 + * { margin-top: 6px; }
+.said .li { display: grid; grid-template-columns: 24px minmax(0, 1fr); }
+.said .li + .li { margin-top: 7px; }
+.said .deep { padding-left: 22px; }
+.said .li > i { font-style: normal; color: var(--h-acc); font-variant-numeric: tabular-nums; }
 .as mark { padding: 1px 6px; border-radius: 7px; background: color-mix(in srgb, var(--h-ring) 22%, transparent); color: var(--h-acc); font-weight: 500; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .as-busy { margin: 0; min-height: 30px; padding: 0 4px; display: flex; align-items: center; gap: 11px; font-size: 14px; color: var(--h-mut); }
 .as-busy .nh-logo { flex: none; width: 17px; }
@@ -117,6 +128,26 @@
 .as-card .idea strong { font-size: 15.5px; line-height: 1.35; font-weight: 500; }
 .as-card .idea em { font-style: normal; font-size: 14px; line-height: 1.4; }
 .as-card .idea small { font-size: 13px; line-height: 1.42; }
+.as-card .day { align-items: flex-start !important; gap: 12px !important; }
+.as-card .day time { flex: none; width: 50px; padding-top: 1px; font-size: 13px; line-height: 1.4; color: var(--h-mut); }
+.as-card .day time b { display: block; font-size: 15px; font-weight: 600; color: var(--h-acc); text-transform: capitalize; }
+.as-pic { position: relative; margin: 0 -8px 8px; border-radius: 19px; overflow: hidden; aspect-ratio: 4 / 5; background: var(--h-lift); display: grid; place-items: center; }
+/* Высокая картинка во всю ширину не влезла бы в экран. Целиком она открывается нажатием. */
+.as-pic.story { width: min(100%, 256px); margin-inline: auto; margin-bottom: 14px; aspect-ratio: 9 / 16; }
+.as-pic.square { aspect-ratio: 1; }
+.as-pic.wide { aspect-ratio: 16 / 9; }
+.as-pic.wait::after { content: ''; position: absolute; inset: 0; background: var(--h-lift); animation: nh-pulse 1.8s ease-in-out infinite; pointer-events: none; }
+.nh .as-pic button { position: absolute; inset: 0; }
+.as-pic img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .5s; }
+.as-pic img.on { opacity: 1; }
+.as-pic > span { padding: 0 32px; text-align: center; font-size: 14px; color: var(--h-mut); }
+.as-view { position: fixed; inset: 0; z-index: 300; padding: calc(64px + env(safe-area-inset-top)) 12px calc(84px + env(safe-area-inset-bottom)); display: grid; place-items: center; grid-template: minmax(0, 1fr) / minmax(0, 1fr); background: rgba(0, 0, 0, .92); font-family: var(--font); animation: nh-in .2s ease; }
+.as-view img { max-width: 100%; max-height: 100%; border-radius: 14px; object-fit: contain; }
+.as-view button { border: 0; background: rgba(255, 255, 255, .14); color: #fff; font: 500 15px/1 var(--font); }
+.as-view button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.as-view .x { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 14px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; }
+.as-view > div { position: absolute; bottom: calc(20px + env(safe-area-inset-bottom)); display: flex; gap: 10px; }
+.as-view > div button { min-height: 50px; padding: 0 20px; border-radius: 25px; display: flex; align-items: center; gap: 9px; }
 .as-card .idea svg { flex: none; color: var(--h-mut); }
 .nh .as-old { width: 100%; min-height: 58px; padding: 9px 16px; display: flex; align-items: center; gap: 12px; }
 .as-old svg { flex: none; color: var(--h-mut); }
@@ -139,7 +170,8 @@
   .nh-desk .nh.as.talk { --head: 24px; --foot: 20px; position: relative; height: 100%; min-height: 0; margin: 0 auto; padding: 0; }
 }
 @media (max-width: 374px) {
-  .nh .as-quick button { min-height: 100px; padding: 13px 13px 12px; }
+  .nh .as-quick button { min-height: 82px; padding: 12px 10px 11px; }
+  .as-quick strong { font-size: 13.5px; }
   .nh .as-card footer button { gap: 5px; font-size: 13px; }
 }
 

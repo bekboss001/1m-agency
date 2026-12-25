@@ -1,7 +1,7 @@
 // Шторки помощника: история, память, уточнения, действия с идеей, «плюс».
 
 import { useState, useEffect } from 'react'
-import { Trash2, Search, ChevronDown, ChevronRight, ImagePlus, Lightbulb, Eye, Brain, RefreshCw, Clapperboard, TextQuote, FileText, Sparkles } from 'lucide-react'
+import { Trash2, Search, ChevronDown, ChevronRight, ImagePlus, Lightbulb, Eye, Brain, RefreshCw, Clapperboard, TextQuote, FileText, Sparkles, Image as ImageIcon } from 'lucide-react'
 import HomeSheet from './HomeSheet'
 import { Avatar } from './Screen'
 import { fetchChats, fetchOldScripts, fetchNotes, deleteChat, deleteNote, refreshClient, gapsOf } from '../lib/assistant'
@@ -145,14 +145,15 @@ const Row = ({ icon: Icon, title, hint, onClick }) => (
   <button className="nh-row" onClick={onClick}><Icon size={21} strokeWidth={1.6} /><span className="txt"><strong>{title}</strong>{hint && <span>{hint}</span>}</span><ChevronRight size={16} strokeWidth={1.8} /></button>
 )
 
-export function IdeaSheet({ idea, onScript, onText, onPlan, onClose }) {
+export function IdeaSheet({ idea, onScript, onText, onImage, onPlan, onClose }) {
   return (
     <HomeSheet title={idea.title} onClose={onClose} cross>
       {idea.why && <p className="nh-lead">{idea.why}</p>}
       <div className="nh-rows">
         <Row icon={Clapperboard} title="Написать сценарий" onClick={onScript} />
         <Row icon={TextQuote} title="Написать подпись" onClick={onText} />
-        {onPlan && <Row icon={FileText} title="Поставить в контент-план" hint="На ближайший свободный день" onClick={onPlan} />}
+        <Row icon={ImageIcon} title="Нарисовать обложку" onClick={onImage} />
+        {onPlan && <Row icon={FileText} title="Поставить в контент-план" hint={idea.date ? `На ${dayMonth(idea.date)}` : 'На ближайший свободный день'} onClick={onPlan} />}
       </div>
     </HomeSheet>
   )
@@ -162,7 +163,7 @@ export function PlusSheet({ client, onShots, onMode, onMemory, onClose }) {
   return (
     <HomeSheet title="Добавить" onClose={onClose} cross>
       <div className="nh-rows">
-        <label className="nh-row"><ImagePlus size={21} strokeWidth={1.6} /><span className="txt"><strong>Снимок экрана</strong><span>Пост, переписка или статистика</span></span><ChevronRight size={16} strokeWidth={1.8} />
+        <label className="nh-row"><ImagePlus size={21} strokeWidth={1.6} /><span className="txt"><strong>Фото или снимок экрана</strong><span>Разобрать, поменять фон, взять за основу</span></span><ChevronRight size={16} strokeWidth={1.8} />
           <input type="file" accept="image/*" multiple onChange={e => { const f = [...e.target.files]; e.target.value = ''; onShots(f) }} />
         </label>
         <Row icon={Lightbulb} title="Находка для команды" hint="Сохранить чужой удачный приём" onClick={() => onMode('find')} />

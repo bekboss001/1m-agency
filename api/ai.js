@@ -11,6 +11,7 @@
 
 import Anthropic from '@anthropic-ai/sdk'
 import { isStaff, isAdmin } from '../server/authz.js'
+import { clip } from '../server/text.js'
 import { TARGET_SYSTEM, renderTargetData } from '../server/targetPrompt.js'
 import { KPI_SYSTEM, KPI_SCHEMA, renderKpiData } from '../server/kpiPrompt.js'
 import { STYLE_DEFAULT, DEFAULT_BLOCKS } from '../server/scriptTool.js'
@@ -161,7 +162,7 @@ export default async function handler(req, res) {
       return res.status(200).json({
         review: String(out.review || ''),
         suggestions: (Array.isArray(out.suggestions) ? out.suggestions : [])
-          .map(s => ({ miss: String(s.miss || ''), reason: String(s.reason || '').slice(0, 300) }))
+          .map(s => ({ miss: String(s.miss || ''), reason: clip(s.reason, 300) }))
           .filter(s => s.miss && s.reason),
       })
     } catch (e) {

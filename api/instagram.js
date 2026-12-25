@@ -17,6 +17,7 @@ import { GRAPH, collect, fetchFeed, fetchDay } from '../server/igMedia.js'
 import { astanaClock, astanaMs, STORIES_START } from '../server/tgSchedule.js'
 import { computeSync, rowIssues, feedStart } from '../server/syncEngine.js'
 import { contentWindow, planContentSync } from '../server/contentSync.js'
+import { clip } from '../server/text.js'
 import { isAdmin, isStaff } from '../server/authz.js'
 
 async function getJson(url) {
@@ -365,7 +366,7 @@ export default async function handler(req, res) {
           likes: p.like_count || 0,
           comments: p.comments_count || 0,
           permalink: p.permalink,
-          caption: (p.caption || '').slice(0, 90),
+          caption: clip(p.caption, 90),
         }))
 
       return res.status(200).json({

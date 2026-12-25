@@ -8,6 +8,8 @@
 // Клиенты приходят под ключами К1, К2 и с названиями: названия нужны, чтобы
 // разбор читался, ключи нужны, чтобы модель не путала похожие имена.
 
+import { clip } from './text.js'
+
 export const KPI_SYSTEM = `Ты руководитель SMM-агентства 1M.AGENCY (Казахстан) и разбираешь KPI своего сотрудника за месяц. Разбор читает владелец агентства, часть текста он может переслать сотруднику.
 
 КАК УСТРОЕН KPI
@@ -54,7 +56,7 @@ export const KPI_SCHEMA = {
   additionalProperties: false,
 }
 
-const cut = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
+const cut = (s, n) => clip(String(s ?? '').replace(/\s+/g, ' ').trim(), n)
 const int = n => Math.round(Number(n) || 0)
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s))
 const dm = iso => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`

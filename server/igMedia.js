@@ -6,6 +6,7 @@
 // Сторис живут отдельным краем Graph API (fetchStories) и в /media не приходят.
 
 import { astanaDate, parseIgTime } from './contractPeriod.js'
+import { clip } from './text.js'
 import { mediaKind } from './matchPosts.js'
 
 export const GRAPH = 'https://graph.facebook.com/v19.0'
@@ -90,7 +91,7 @@ export async function fetchFeed(accountId, since, token) {
       date: astanaDate(m.timestamp),
       kind: mediaKind(m),
       permalink: m.permalink || null,
-      caption: String(m.caption || '').split('\n')[0].trim().slice(0, 90),
+      caption: clip(String(m.caption || '').split('\n')[0].trim(), 90),
     }))
     .filter(m => m.kind)
     // Порядок считаем сами: закреплённые посты лента отдаёт вне хронологии.

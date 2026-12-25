@@ -1,9 +1,11 @@
-// Карточки помощника: сценарий, текст, идеи. Готовое для работы, с кнопками.
+// Карточки помощника: сценарий, текст, идеи, план, картинка. Готовое для работы, с кнопками.
+// Здесь же оформление обычного ответа: заголовки, списки, жирное.
 
 import { useState } from 'react'
-import { Copy, FileText, Camera, Check, ChevronDown, ChevronRight, PencilLine } from 'lucide-react'
-import { mmss, plain, splitGaps, gapsOf, scriptText, ideaText } from '../lib/assistant'
-import { plural, TYPE } from './words'
+import { Copy, FileText, Camera, Check, ChevronDown, ChevronRight, PencilLine, CalendarPlus, Download } from 'lucide-react'
+import { mmss, plain, splitGaps, gapsOf, scriptText, ideaText, planText, blocksOf, boldOf } from '../lib/assistant'
+import { Picture } from './AssistantImage'
+import { plural, TYPE, DOW, dayMon, nPosts } from './words'
 
 export const Marked = ({ text }) => splitGaps(text).map((p, i) => (p.gap ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))
 /* Текст, который пишется: каждое новое слово проявляется. Слова подальше от конца
@@ -13,6 +15,16 @@ export function Flow({ text, live }) {
   const words = splitGaps(text).flatMap(p => (p.gap ? [p] : (p.text.match(/\s*\S+|\s+$/g) || []).map(t => ({ text: t }))))
   const old = words.length - 36
   return words.map((w, i) => (w.gap ? <mark key={i} className="w">{w.text}</mark> : i < old ? w.text : <span key={i} className="w">{w.text}</span>))
+}
+/* Обычный ответ. Проявляются только последние куски: прежние уже прочитаны. */
+export function Rich({ text, live }) {
+  const all = blocksOf(text)
+  return all.map((b, i) => {
+    const inside = boldOf(b.text).map((p, k) => { const t = <Flow key={k} text={p.text} live={live && i > all.length - 4} />; return p.bold ? <b key={k}>{t}</b> : t })
+    if (b.type === 'h') return <h3 key={i}>{inside}</h3>
+    if (b.type === 'li') return <p key={i} className={`li${b.deep ? ' deep' : ''}`}><i>{b.mark}</i><span>{inside}</span></p>
+    return <p key={i}>{inside}</p>
+  })
 }
 const list = x => (Array.isArray(x) ? x.filter(Boolean) : [])
 
@@ -30,7 +42,8 @@ function Act({ icon: Icon, label, done, run }) {
  * @param draft  карточка ещё пишется: кнопок нет
  * @param fresh  её писали при нас: кнопки выезжают
  * @param old    ниже в разговоре есть такая же карточка новее: показываем строкой
- * @param on     { copy, plan, shoot, gaps, idea }; plan и shoot нет без клиента
+ * @param on     { copy, plan, plans, shoot, gaps, idea, src, look, save, edit };
+ *   plan, plans и shoot нет без клиента
  */
 export default function Card({ name, data, draft, fresh, old, on }) {
   const [open, setOpen] = useState(false)
@@ -42,7 +55,7 @@ export default function Card({ name, data, draft, fresh, old, on }) {
       </button>
     )
   }
-  const Body = { script: Script, text: Text, ideas: Ideas }[name]
+  const Body = { script: Script, text: Text, ideas: Ideas, plan: Plan, image: Image }[name]
   return Body ? <section className={`nh-card as-card${fresh ? ' fresh' : ''}`} aria-busy={draft || undefined}><Body data={data} draft={draft} on={on} /></section> : null
 }
 
@@ -98,13 +111,50 @@ function Text({ data, draft, on }) {
   )
 }
 
+const quote = (t, draft) => `«${plain(t).replace(/^[«"]|[»"]$/g, '')}${draft ? '' : '»'}`
+
+function Plan({ data, draft, on }) {
+  const items = list(data.items)
+  return (
+    <>
+      <Head title={data.title} draft={draft} hint={!draft && nPosts(items.length)} />
+      {items.map((x, i) => (
+        <button key={i} className="idea day" disabled={draft} onClick={() => on.idea(x)}>
+          <time>{/^\d{4}-\d\d-\d\d$/.test(x.date || '') && <><b>{DOW[new Date(x.date + 'T00:00:00').getDay()]}</b>{dayMon(x.date)}</>}</time>
+          <span><strong><Flow text={x.title} live={draft} /></strong>{x.hook && <em><Flow text={quote(x.hook, draft)} live={draft} /></em>}<small>{TYPE[x.format]}</small></span>
+        </button>
+      ))}
+      {!draft && <Tail><Tip text={data.note} />
+        <footer>
+          <Act icon={Copy} label="Копировать" run={() => on.copy(planText(data))} />
+          {on.plans && <Act icon={CalendarPlus} label={items.length > 1 ? 'Все в план' : 'В план'} done="В плане" run={() => on.plans(items)} />}
+        </footer></Tail>}
+    </>
+  )
+}
+
+function Image({ data, draft, on }) {
+  const src = data.path && on.src(data.path)
+  return (
+    <>
+      <Head title={data.title} draft={draft} one />
+      <Picture data={data} draft={draft} on={on} />
+      {!draft && <Tail><Tip text={data.note} />
+        {src && <footer>
+          <Act icon={Download} label="Сохранить" run={() => on.save(src, data.title)} />
+          <Act icon={PencilLine} label="Изменить" run={() => on.edit(data.title)} />
+        </footer>}</Tail>}
+    </>
+  )
+}
+
 function Ideas({ data, draft, on }) {
   return (
     <>
       <Head title={data.title} draft={draft} one />
       {list(data.items).map((x, i) => (
         <button key={i} className="idea" disabled={draft} onClick={() => on.idea(x)}>
-          <span><strong><Flow text={x.title} live={draft} /></strong>{x.hook && <em><Flow text={`«${plain(x.hook).replace(/^[«"]|[»"]$/g, '')}${draft ? '' : '»'}`} live={draft} /></em>}{(x.why || !draft) && <small><Flow text={[TYPE[x.format], x.why].filter(Boolean).join('. ')} live={draft} /></small>}</span>
+          <span><strong><Flow text={x.title} live={draft} /></strong>{x.hook && <em><Flow text={quote(x.hook, draft)} live={draft} /></em>}{(x.why || !draft) && <small><Flow text={[TYPE[x.format], x.why].filter(Boolean).join('. ')} live={draft} /></small>}</span>
           <ChevronRight size={17} strokeWidth={1.7} style={draft ? { visibility: 'hidden' } : undefined} />
         </button>
       ))}

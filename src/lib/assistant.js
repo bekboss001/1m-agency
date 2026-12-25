@@ -4,6 +4,7 @@
 // сделал руками: подставил уточнения, забыл заметку, отправил карточку в работу.
 
 import { supabase } from './supabase'
+import { clip } from '../../server/text.js'
 
 const CHAT = 'id, title, client_id, created_by, updated_at'
 const MESSAGE = 'id, role, content, meta, author_id, created_at, seq'
@@ -37,10 +38,13 @@ export async function fetchNotes() {
   const { data, error } = await supabase.from('ai_notes').select('id, kind, client_id, text, meta, created_by, created_at').order('created_at', { ascending: false }).limit(300)
   return { data: data || [], error }
 }
+/** Адреса всех картинок в сообщениях: присланных и нарисованных. */
+export const shotsOf = rows => rows.flatMap(m => [...(m.meta?.images || []), ...(m.meta?.cards || []).map(c => c.data?.path).filter(Boolean)])
 export async function fetchShots(paths) {
   if (!paths.length) return {}
   const { data } = await supabase.storage.from('assistant').createSignedUrls(paths, 3600)
-  return Object.fromEntries((data || []).filter(x => x.signedUrl).map(x => [x.path, x.signedUrl]))
+  // null — файла уже нет: старые картинки убираются сами.
+  return Object.fromEntries((data || []).map((x, i) => [x.path || paths[i], x.signedUrl || null]))
 }
 
 /* ──────────────────────────────── Запись ─────────────────────────────── */
@@ -144,6 +148,8 @@ export async function shrink(file) {
 
 /* ──────────────────────────── Карточка текстом ───────────────────────── */
 
+const TYPE = { reels: 'Reels', carousel: 'Карусель', stories: 'Сторис', post: 'Пост' }
+const dayFull = iso => new Date(iso + 'T00:00:00').toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' })
 export const mmss = s => `${Math.floor((s || 0) / 60)}:${String(Math.round((s || 0) % 60)).padStart(2, '0')}`
 /** Метка в копии остаётся видимой, но в одинарных скобках. */
 export const plain = t => String(t ?? '').replace(/\[\[(.+?)\]\]/g, '[$1]')
@@ -163,18 +169,46 @@ export function fillGaps(name, d, answers) {
 }
 
 export const scriptText = d => [d.title, ...d.lines.map(l => `${l.role}, ${mmss(l.from)}–${mmss(l.to)}\n${plain(l.text)}`)].join('\n\n')
+export const planText = d => [d.title, ...d.items.map(x => [`${dayFull(x.date)}, ${TYPE[x.format] || 'Пост'}: ${x.title}`, x.hook && `Хук: ${x.hook}`, x.why].filter(Boolean).join('\n'))].map(plain).join('\n\n')
 export const ideaText = i => [i.title, i.hook && `Хук: ${i.hook}`, i.why].filter(Boolean).join('\n')
 
 /* ───────────────────────────── Ответ по частям ───────────────────────── */
 
-/** Разметку модель иногда ставит, а показывать её негде. */
-export const clean = t => String(t ?? '').replace(/\*\*/g, '').replace(/^#{1,4}(\s+|$)/gm, '')
+// Курсива в приложении нет: одиночные звёздочки просто убираем.
+const LEAN = /(^|[\s(«])\*([^\s*][^*\n]*)\*(?=$|[\s).,:;!?»])/gm
+const LINK = /\[([^[\]]+)\]\(https?:[^)\s]+\)/g
+/** Ответ без разметки: для копирования в мессенджер. */
+export const clean = t => String(t ?? '').replace(LINK, '$1').replace(LEAN, '$1$2').replace(/\*\*/g, '').replace(/`/g, '').replace(/^\s*#{1,6}(\s+|$)/gm, '').replace(/^(\s*)[-*]\s+/gm, '$1• ')
+
+/**
+ * Ответ → заголовки, пункты и абзацы. Разбирает и недописанный текст: значок без
+ * слов ещё ничего не значит, поэтому ждём продолжения.
+ * @returns [{ type: 'h' | 'li' | 'p', mark, deep, text }]
+ */
+export function blocksOf(text) {
+  const out = []
+  let open = null // абзац или пункт, который продолжает следующая строка
+  for (const raw of String(text ?? '').replace(LINK, '$1').replace(LEAN, '$1$2').replace(/`/g, '').split('\n')) {
+    const line = raw.trim()
+    if (!line || /^([-*_]\s*){3,}$/.test(line)) { open = null; continue }
+    if (/^(#{1,6}|[-•*]|\*\*)$/.test(line)) continue
+    const h = /^#{1,6}\s+(.+)$/.exec(line) || /^\*\*([^*]+)\*\*:?$/.exec(line)
+    const li = !h && /^([-•*–]|\d{1,2}[.)])\s+(.+)$/.exec(line)
+    if (h) { out.push({ type: 'h', text: h[1].replace(/\*\*/g, '') }); open = null }
+    else if (li) out.push(open = { type: 'li', mark: /\d/.test(li[1]) ? li[1].replace(')', '.') : '•', deep: /^\s{2,}/.test(raw), text: li[2] })
+    else if (open) open.text += '\n' + line
+    else out.push(open = { type: 'p', text: line })
+  }
+  return out
+}
+/** Куски строки: обычные и жирные. Незакрытая пара звёздочек — жирное до конца. */
+export const boldOf = text => text.replace(/(^|[^*])\*$/, '$1').split('**').map((t, i) => ({ bold: i % 2 === 1, text: t })).filter(p => p.text)
 
 /** Ответ по порядку: текст и карточки так, как их писали (at — место карточки в тексте). */
 export function partsOf(m) {
   const text = m.content || '', out = []
   let from = 0
-  const say = to => { const t = clean(text.slice(from, to)).trim(); if (t) out.push({ id: 't' + from, text: t }); from = to }
+  const say = to => { const t = text.slice(from, to).trim(); if (t) out.push({ id: 't' + from, text: t }); from = to }
   for (const c of m.meta?.cards || []) {
     say(Math.max(from, Math.min(c.at ?? text.length, text.length)))
     out.push({ id: c.id, card: c })
@@ -186,8 +220,8 @@ export function partsOf(m) {
 export function addFrame(parts, e) {
   const last = parts[parts.length - 1]
   if (e.t) {
-    if (last && !last.card) return [...parts.slice(0, -1), { ...last, raw: last.raw + e.t, text: clean(last.raw + e.t).trimStart() }]
-    const text = clean(e.t).trimStart()
+    if (last && !last.card) return [...parts.slice(0, -1), { ...last, raw: last.raw + e.t, text: (last.raw + e.t).trimStart() }]
+    const text = e.t.trimStart()
     return [...parts, { id: 'l' + parts.length, raw: e.t, text }]
   }
   if (e.drop) return parts.filter(p => p.id !== e.drop)
@@ -203,7 +237,8 @@ function walk({ name, data }, cut) {
   const d = data || {}
   if (name === 'script') return { ...d, title: cut(d.title), lines: some(d.lines).map(l => ({ ...l, text: cut(l.text) })).filter(l => l.text) }
   if (name === 'text') return { ...d, title: cut(d.title), variants: some(d.variants).map((v, i) => (i ? v : { ...v, text: cut(v.text) })).filter(v => v.text) }
-  if (name === 'ideas') return { ...d, title: cut(d.title), items: some(d.items).map(x => ({ ...x, title: cut(x.title), hook: cut(x.hook), why: cut(x.why) })).filter(x => x.title) }
+  if (name === 'image') return { ...d, title: cut(d.title) }
+  if (name === 'ideas' || name === 'plan') return { ...d, title: cut(d.title), items: some(d.items).map(x => ({ ...x, title: cut(x.title), hook: cut(x.hook), why: cut(x.why) })).filter(x => x.title) }
   return d
 }
 export function sizeOf(parts) {
@@ -263,10 +298,13 @@ const put = async (table, row) => {
   return !error && data?.length > 0
 }
 /** @returns день, на который встало, или null, если база не приняла */
-export async function toPlan(clientId, { title, type, notes }) {
-  const day = await freeDay(clientId)
-  return (await put('posts', { client_id: clientId, title: title.slice(0, 200), post_type: type, publish_date: day, status: 'idea', notes })) ? day : null
+export async function toPlan(clientId, { title, type, notes, date }) {
+  const day = date || await freeDay(clientId)
+  return (await put('posts', { client_id: clientId, title: clip(title, 200), post_type: type, publish_date: day, status: 'idea', notes })) ? day : null
 }
+/** План карточкой: все посты разом, каждый на свой день. */
+export const allToPlan = (clientId, items) => put('posts', items.map(x => ({ client_id: clientId, title: clip(x.title, 200), post_type: x.format, publish_date: x.date, status: 'idea', notes: ideaNotes(x) })))
+export const ideaNotes = x => [x.hook && `Хук: ${x.hook}`, x.why].filter(Boolean).join('\n')
 export async function toShoot(clientId, notes) {
   const day = await freeDay(clientId)
   return (await put('shoots', { client_id: clientId, shoot_date: day, status: 'planned', notes })) ? day : null

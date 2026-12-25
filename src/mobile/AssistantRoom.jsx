@@ -1,16 +1,17 @@
 // Разговор с помощником: прокрутка и ответ, который пишется на глазах.
 //
 // Прокрутка. Шапка и строка ввода стоят, едет только переписка между ними.
-// Отправленный вопрос плавно встаёт наверх, ответ пишется под ним, и экран сам
-// не двигается: под ответом лежит пустое место ровно до низа экрана и убывает
-// вместе с тем, как ответ растёт. Длиннее экрана — появляется кнопка «вниз».
+// Отправленный вопрос плавно встаёт наверх, ответ пишется под ним. Пока он
+// помещается, экран стоит: под ответом лежит пустое место и убывает вместе с тем,
+// как ответ растёт. Дошёл до низа — экран едет за текстом. Человек потянул
+// экран вверх — слежение отпускает, вернулся в конец — подхватывает снова.
 //
 // Текст. Сервер присылает его кусками, большими и неровными. Показываем не то,
 // что пришло, а своим темпом: чем больше накопилось, тем быстрее, но без рывков.
 
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { ArrowDown, Check, Copy } from 'lucide-react'
-import Card, { Flow } from './AssistantCards'
+import Card, { Rich } from './AssistantCards'
 import { Sources } from './AssistantSheets'
 import Logo from '../components/Logo'
 import { partsOf, sizeOf, reveal, plain, clean } from '../lib/assistant'
@@ -20,12 +21,13 @@ const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 /**
  * @param pin { id, jump } — сообщение, которое встаёт наверх. jump: разговор
  *   только что открыли, показываем сразу и без пустого места под ним.
+ * @param writing  ответ сейчас пишется: только тогда экран едет за текстом
  */
-export function Room({ pin, children }) {
+export function Room({ pin, writing, children }) {
   const room = useRef(null)
   const flow = useRef(null)
   const tail = useRef(null)
-  const now = useRef({ pin: null, hold: false, follow: false, atEnd: true, top: 0, tall: 0, raf: 0 }).current
+  const now = useRef({ pin: null, hold: false, follow: false, live: false, touch: false, atEnd: true, top: 0, tall: 0, raf: 0 }).current
   const [down, setDown] = useState(false)
 
   const api = useRef(null)
@@ -41,19 +43,24 @@ export function Room({ pin, children }) {
       return own || [...flow.current.querySelectorAll('.me')].pop() || null
     }
     // Вопрос на пол-экрана целиком наверху не нужен: ответа не будет видно.
-    const start = (el, view) => el.offsetTop + Math.max(0, el.offsetHeight - view * 0.45)
-    const fit = () => {
-      const { view, end } = measure(), el = pinned()
-      tail.current.style.height = (el && !now.pin.jump ? Math.max(0, view - (end - start(el, view))) : 0) + 'px'
+    const start = (el, view) => el.offsetTop + (el.classList.contains('me') ? Math.max(0, el.offsetHeight - view * 0.45) : 0)
+    // keep — докуда прокручено: убралась строка «Пишу», и под текстом на миг не
+    // хватает высоты. Без запаса браузер дёрнул бы экран назад.
+    const fit = (keep = 0) => {
+      const { top, view, end } = measure(), el = pinned()
+      tail.current.style.height = Math.max(0, el && !now.pin.jump ? view - (end - start(el, view)) : 0, Math.min(keep - (end - top - view), 160)) + 'px'
     }
     const toPin = () => { const { top, view } = measure(), el = pinned(); return el ? start(el, view) - top : 0 }
     const toEnd = () => { const { top, view, end } = measure(); return end - top - view }
+    // Пока ответ пишется, нужен его конец, а в остальное время — начало сообщения.
+    const target = () => Math.max(0, now.hold ? toPin() : 0, now.live ? toEnd() : 0)
     const look = () => {
       const gap = toEnd() - room.current.scrollTop
       now.top = room.current.scrollTop
       now.atEnd = gap < 8
-      if (gap > 140 && !now.raf) now.follow = false
-      setDown(gap > 56)
+      // Вернулся в конец сам — снова едем за текстом.
+      if (now.atEnd && !now.touch) now.follow = true
+      setDown(gap > 56 && !(now.follow && now.live))
     }
     const stop = () => { cancelAnimationFrame(now.raf); now.raf = 0 }
     // Своя плавная прокрутка: встроенная обрывается, когда меняется содержимое.
@@ -65,55 +72,81 @@ export function Room({ pin, children }) {
         const k = Math.min(1, Math.max(0, (t - t0) / ms))
         r.scrollTop = from + (Math.max(0, to()) - from) * (1 - (1 - k) ** 3)
         now.raf = k < 1 ? requestAnimationFrame(step) : 0
-        if (k === 1) look()
+        if (k === 1) { look(); chase() }
       }
       now.raf = requestAnimationFrame(step)
     }
-    api.current = { fit, toPin, toEnd, look, stop, move }
+    // Едем за концом ответа: чем больше отстали, тем быстрее. Строка прибавилась —
+    // экран не прыгает на неё, а доплывает.
+    const chase = () => {
+      if (now.raf || now.touch || !now.follow || !now.live) return
+      const r = room.current
+      if (calm()) { if (target() > r.scrollTop) r.scrollTop = target(); look(); return }
+      let pos = r.scrollTop, set = pos, last = performance.now()
+      const step = t => {
+        now.raf = 0
+        const dt = Math.min(.05, Math.max(0, (t - last) / 1000)), at = r.scrollTop
+        last = t
+        // Экран ушёл вверх не по нашей воле (инерция пальца): отпускаем.
+        if (set - at > 3 && r.scrollHeight - r.clientHeight - at > 2) { now.hold = now.follow = false; look(); return }
+        const left = target() - pos
+        if (left < .5) { look(); return }
+        pos += Math.min(left, Math.max(left * (1 - Math.exp(-6 * dt)), 20 * dt))
+        r.scrollTop = pos; set = now.top = r.scrollTop
+        now.raf = requestAnimationFrame(step)
+      }
+      now.raf = requestAnimationFrame(step)
+    }
+    api.current = { fit, target, toPin, toEnd, look, stop, move, chase }
   }
-  const { fit, toPin, toEnd, look, stop, move } = api.current
+  const { fit, target, toPin, toEnd, look, stop, move, chase } = api.current
 
   useLayoutEffect(() => {
     if (!pin) return
-    now.pin = pin; now.follow = false; now.hold = !pin.jump
+    now.pin = pin; now.follow = now.hold = !pin.jump
     fit()
-    if (pin.jump) { stop(); room.current.scrollTop = toPin() } else move(toPin, 520)
+    if (pin.jump) { stop(); room.current.scrollTop = toPin() } else move(target, 520)
     look()
   }, [pin]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Дописали — ещё миг едем: под ответом выезжают кнопки.
+  useLayoutEffect(() => {
+    if (writing) { now.live = true; look(); return }
+    const t = setTimeout(() => { if (now.live) now.hold = false; now.live = false; look() }, 900)
+    return () => clearTimeout(t)
+  }, [writing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Не useEffect: наблюдатель успевает сработать, когда экран уже убран.
   useLayoutEffect(() => {
     const r = room.current
-    // Ответ растёт: пустое место убывает на столько же, прокрутка не трогается.
     const grown = new ResizeObserver(() => {
       const { top } = now, tall = flow.current.offsetHeight, shrunk = tall < now.tall
       now.tall = tall
-      fit()
-      // Убралась строка «Пишу»: на миг не хватило высоты, и браузер сдвинул экран.
-      if (now.raf) { /* едем сами */ } else if (now.hold) r.scrollTop = Math.max(0, toPin())
-      else if (shrunk && r.scrollTop < top) r.scrollTop = top
-      if (now.follow && !now.raf) move(toEnd, 260)
-      else look()
+      fit(now.live ? top : 0)
+      if (shrunk && !now.raf && r.scrollTop < top) r.scrollTop = top
+      look()
+      chase()
     })
     // Открылась или закрылась клавиатура, выросла строка ввода.
     const sized = new ResizeObserver(() => {
       const was = now.atEnd
       fit()
-      if (now.hold && !now.raf) r.scrollTop = Math.max(0, toPin())
+      if (now.hold && !now.raf) r.scrollTop = target()
       if (was && !now.raf && toEnd() > r.scrollTop) r.scrollTop = toEnd()
       look()
     })
     grown.observe(flow.current)
     sized.observe(r)
-    // Человек взялся за экран — дальше прокручивает он.
+    // Человек взялся за экран — дальше прокручивает он, пока сам не вернётся в конец.
     const mine = () => { stop(); now.hold = false; now.follow = false }
-    r.addEventListener('touchmove', mine, { passive: true })
-    r.addEventListener('wheel', mine, { passive: true })
-    r.addEventListener('keydown', mine)
-    r.addEventListener('scroll', look, { passive: true })
+    const drag = () => { now.touch = true; mine() }
+    const drop = () => { now.touch = false; look(); chase() }
+    const wheel = e => { if (e.deltaY < 0) mine() }
+    const on = { touchmove: drag, touchend: drop, touchcancel: drop, wheel, keydown: mine, scroll: look }
+    for (const k in on) r.addEventListener(k, on[k], { passive: true })
     return () => {
       stop(); grown.disconnect(); sized.disconnect()
-      r.removeEventListener('touchmove', mine); r.removeEventListener('wheel', mine); r.removeEventListener('keydown', mine); r.removeEventListener('scroll', look)
+      for (const k in on) r.removeEventListener(k, on[k])
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -175,7 +208,7 @@ export function Answer({ m, live, on, folded, onTyped }) {
       {m?.meta?.edited && <small>Уточнения подставлены</small>}
       {seen.map(p => (p.card
         ? <Card key={p.id} name={p.card.name} data={p.card.data} draft={typing && (p.card.draft || !p.whole)} fresh={fresh} old={folded?.has(p.card.id)} on={on} />
-        : <p key={p.id} className="said"><Flow text={p.text} live={typing} /></p>))}
+        : <div key={p.id} className="said"><Rich text={p.text} live={typing} /></div>))}
       {typing ? <Busy text={status.current} /> : (
         <>
           {m?.meta?.cut && <small>Ответ оборвался. Напишите «продолжи», если чего-то не хватает.</small>}
