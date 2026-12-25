@@ -14,7 +14,7 @@ import { supabase } from '../lib/supabase'
 
 const dm = iso => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}` : '')
 
-export const METRIC_TITLE = { stories: 'Норма сторис', plan: 'План постов', onTime: 'Выкладка в срок' }
+export const METRIC_TITLE = { stories: 'Норма сторис', plan: 'План постов', onTime: 'Выкладка в срок', office: 'Приход вовремя' }
 
 // Частые причины одним нажатием: печатать одно и то же каждый раз долго.
 const PRESETS = [
@@ -143,14 +143,14 @@ export function AdjustModal({ metric, k, emp, month, onClose, onChanged }) {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   {c.missed.length === 0 && c.excused.length === 0 && <div style={{ fontSize: 12, color: D.quiet }}>Пропусков нет</div>}
                   {c.missed.map(m => {
-                    const day = metric === 'stories' ? m.day : m
+                    const day = m.day || m
                     const key = `${metric}|${c.id}|${day}`
                     return (
                       <div key={key}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                           <span style={{ width: 52, fontSize: 12.5, color: D.t3, ...NUM }}>{dm(day)}</span>
                           <span style={{ flex: 1, fontSize: 12, color: D.mut2 }}>
-                            {metric === 'stories' ? `сторис ${m.done} из ${m.plan}` : 'пост не вышел'}
+                            {metric === 'stories' ? `сторис ${m.done} из ${m.plan}` : metric === 'onTime' ? 'пост не вышел' : m.at ? `отметка в ${m.at}, опоздание ${m.late} мин` : 'отметки нет'}
                           </span>
                           {open !== key && <button onClick={() => setOpen(key)} style={btn()}>Не по вине</button>}
                         </div>

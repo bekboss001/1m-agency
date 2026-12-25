@@ -35,7 +35,7 @@ const ROLE_COLOR = { smm: '#b78cff', operator: D.lime }
 const GRADE_COLOR = { ok: D.ok, warn: D.warn, bad: D.err, none: D.mut }
 const RED = '#ff6a55'
 const LABEL = { fontFamily: FONT, fontSize: 12, fontWeight: 600, color: D.quiet }
-const TEAM_COLS = '200px 64px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 96px'
+const teamCols = office => `200px 64px repeat(${office ? 4 : 3}, minmax(0,1fr)) 96px`
 
 const dm = iso => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}` : '')
 const ellipsis = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
@@ -56,10 +56,11 @@ function initials(name) {
 // Сводка KPI по команде: складываем дни и посты, а не средние проценты, иначе
 // человек с двумя днями весил бы столько же, сколько человек с тридцатью.
 function sumKpi(team) {
-  const acc = { stories: [0, 0], plan: [0, 0, 0], onTime: [0, 0] }
+  const acc = { stories: [0, 0], plan: [0, 0, 0], onTime: [0, 0], office: [0, 0] }
   for (const e of team) {
     if (e.kpi.stories) { acc.stories[0] += e.kpi.stories.hit; acc.stories[1] += e.kpi.stories.total }
     if (e.kpi.plan) { acc.plan[0] += e.kpi.plan.done; acc.plan[1] += e.kpi.plan.plan; acc.plan[2] += e.kpi.plan.expected }
+    if (e.kpi.office) { acc.office[0] += e.kpi.office.hit; acc.office[1] += e.kpi.office.total }
     if (e.kpi.onTime) { acc.onTime[0] += e.kpi.onTime.hit; acc.onTime[1] += e.kpi.onTime.total }
   }
   const pct = (a, b) => (b ? Math.round((a / b) * 100) : null)
@@ -67,6 +68,7 @@ function sumKpi(team) {
     stories: { hit: acc.stories[0], total: acc.stories[1], pct: pct(...acc.stories) },
     plan: { done: acc.plan[0], plan: acc.plan[1], expected: acc.plan[2], pct: pct(acc.plan[0], acc.plan[1]) },
     onTime: { hit: acc.onTime[0], total: acc.onTime[1], pct: pct(...acc.onTime) },
+    office: team.some(e => e.kpi.office) ? { hit: acc.office[0], total: acc.office[1], pct: pct(...acc.office) } : null,
   }
 }
 
@@ -315,12 +317,13 @@ export default function ScreenProfile() {
         )}
 
         {/* Сводка KPI. total и plan пустые, когда показывать можно только итог (staffView). */}
-        {summary && (summary.stories || summary.plan || summary.onTime) && (
-          <div style={{ display: 'grid', gridTemplateColumns: '1.6fr repeat(4, minmax(0,1fr))', gap: 10 }}>
+        {summary && (summary.stories || summary.plan || summary.onTime || summary.office) && (
+          <div style={{ display: 'grid', gridTemplateColumns: `1.6fr repeat(${summary.office ? 5 : 4}, minmax(0,1fr))`, gap: 10 }}>
             <ReleaseTile plan={summary.plan} isCurrentMonth={isCurrentMonth} />
             <KpiTile label="Норма сторис" k={summary.stories} sub={summary.stories?.total ? `${summary.stories.hit} из ${summary.stories.total} дней` : summary.stories?.total === null ? 'за месяц' : 'замеров нет'} />
             <KpiTile label="План постов" k={summary.plan} sub={!summary.plan ? '' : summary.plan.plan === null ? 'за месяц' : `${summary.plan.done} из ${summary.plan.plan}`} />
             <KpiTile label="Выкладка в срок" k={summary.onTime} sub={summary.onTime?.total ? `${summary.onTime.hit} из ${summary.onTime.total} · вт, пт, вс` : summary.onTime?.total === null ? 'за месяц' : 'дней выкладки не было'} />
+            {summary.office && <KpiTile label="Приход вовремя" k={summary.office} sub={summary.office.total ? `${summary.office.hit} из ${summary.office.total} дней` : summary.office.total === null ? 'за месяц' : 'рабочих дней не было'} />}
             <div style={tileStyle}>
               <span style={LABEL}>Нужна съёмка</span>
               <span style={{ fontFamily: FONT, fontSize: 34, fontWeight: 700, lineHeight: 1, color: alarm.length ? RED : D.ok, ...NUM }}>{alarm.length}</span>
@@ -339,6 +342,7 @@ export default function ScreenProfile() {
                 <section style={{ ...sectionStyle, padding: 0, overflow: 'hidden' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '18px 20px 14px' }}>
                     <span style={titleStyle}>Команда</span>
+                    <button onClick={() => navigate('/office')} style={{ ...linkStyle, marginLeft: 0, order: 1 }}>Отметки в офисе</button>
                     <span
                       title="Сторис засчитываются тому, кто их делает по пакету: в Standart и Ultra SMM, в Mini и TikTok ведущему проект. Посты оператору, в Mini и TikTok ему же. Если на проекте один человек, он делает всё."
                       style={{ width: 20, height: 20, borderRadius: '50%', background: D.active, color: D.mut2, fontFamily: FONT, fontSize: 11, fontWeight: 700, display: 'grid', placeItems: 'center', cursor: 'help' }}
@@ -362,13 +366,13 @@ export default function ScreenProfile() {
                       ))}
                     </div>
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: TEAM_COLS, gap: 18, padding: '10px 20px', borderTop: `1px solid ${D.b4}`, borderBottom: `1px solid ${D.b4}`, ...LABEL, fontSize: 12, color: D.quiet2 }}>
-                    <span>Сотрудник</span><span>Клиенты</span><span>Норма сторис</span><span>План постов</span><span>Выкладка в срок</span><span>Нужна съёмка</span>
+                  <div style={{ display: 'grid', gridTemplateColumns: teamCols(summary?.office), gap: 18, padding: '10px 20px', borderTop: `1px solid ${D.b4}`, borderBottom: `1px solid ${D.b4}`, ...LABEL, fontSize: 12, color: D.quiet2 }}>
+                    <span>Сотрудник</span><span>Клиенты</span><span>Норма сторис</span><span>План постов</span><span>Выкладка в срок</span>{summary?.office && <span>Приход вовремя</span>}<span>Нужна съёмка</span>
                   </div>
                   {!monthData ? (
                     <div style={{ padding: '14px 20px', fontFamily: FONT, fontSize: 13, color: D.quiet }}>Считаем…</div>
                   ) : (
-                    working.map(e => <TeamRow key={e.id} e={e} onOpen={() => setParams({ emp: e.id })} />)
+                    working.map(e => <TeamRow key={e.id} e={e} office={Boolean(summary?.office)} onOpen={() => setParams({ emp: e.id })} />)
                   )}
                   <div style={{ padding: '12px 20px', fontFamily: FONT, fontSize: 12.5, color: D.quiet2 }}>
                     {idle.length ? `Без клиентов: ${idle.map(e => e.name).join(', ')} · ` : ''}отметка на шкале постов — сколько должно выйти к сегодня
@@ -377,8 +381,8 @@ export default function ScreenProfile() {
               )}
 
               {/* KPI по клиентам: в профиле конкретного человека */}
-              {kpi && monthData && (kpi.stories || kpi.plan || kpi.onTime) && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+              {kpi && monthData && (kpi.stories || kpi.plan || kpi.onTime || kpi.office) && (
+                <div style={{ display: 'grid', gridTemplateColumns: kpi.office ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
                   {kpi.stories && (
                     <KpiCard
                       title="Норма сторис"
@@ -423,12 +427,26 @@ export default function ScreenProfile() {
                       }))}
                     />
                   )}
+                  {kpi.office && (
+                    <KpiCard
+                      title="Приход вовремя"
+                      value={kpi.office.pct}
+                      override={kpi.office.override} auto={kpi.office.auto}
+                      onAdjust={canAdjust ? () => setAdjusting('office') : null}
+                      sub={kpi.office.total ? `${kpi.office.hit} из ${kpi.office.total} дней вовремя` : kpi.office.total === null ? 'Итог за месяц' : 'Рабочих дней в офисе ещё не было'}
+                      rows={[...kpi.office.days].reverse().filter(d => ['late', 'absent', 'excused'].includes(d.state)).slice(0, 5).map(d => ({
+                        id: d.day, name: dm(d.day), value: d.at || 'нет', p: d.state === 'excused' ? null : 0,
+                        note: d.state === 'late' ? `опоздание ${d.late} мин` : d.state === 'absent' ? 'отметки нет' : '',
+                        excused: d.excuse ? [d.excuse.reason] : [],
+                      }))}
+                    />
+                  )}
                 </div>
               )}
 
               {/* Разбор ИИ: только владелец, в профиле сотрудника. Держится
                   смонтированным при перезагрузке месяца, чтобы не терять ответ. */}
-              {isAdmin && viewing && (kpi?.stories || kpi?.plan || kpi?.onTime) && (
+              {isAdmin && viewing && (kpi?.stories || kpi?.plan || kpi?.onTime || kpi?.office) && (
                 <KpiReview
                   emp={empId} empName={me?.name || ''} role={ROLE_LABEL[role] || role || ''}
                   kpi={kpi} base={base} month={month} monthData={monthData}
@@ -523,13 +541,23 @@ export default function ScreenProfile() {
 
         {adjusting && kpi?.[adjusting] && (
           <AdjustModal
-            metric={adjusting} k={kpi[adjusting]} emp={empId} month={month}
+            metric={adjusting} k={adjusting === 'office' ? officeRows(kpi.office) : kpi[adjusting]} emp={empId} month={month}
             onClose={() => setAdjusting(null)} onChanged={reloadMonth}
           />
         )}
       </div>
     </div>
   )
+}
+
+// Окно коррекции рисует строки по клиентам, а у прихода в офис клиентов нет.
+function officeRows(k) {
+  const days = [...k.days].reverse()
+  return { ...k, byClient: [{
+    id: null, name: 'Рабочие дни', hit: k.hit, total: k.total,
+    missed: days.filter(d => d.state === 'late' || d.state === 'absent'),
+    excused: days.filter(d => d.state === 'excused').map(d => ({ day: d.day, id: d.excuse.id, reason: d.excuse.reason })),
+  }] }
 }
 
 /* ─────────────────────────────── Стили ─────────────────────────────── */
@@ -614,7 +642,7 @@ function Bar({ k, mark = null }) {
   )
 }
 
-function TeamRow({ e, onOpen }) {
+function TeamRow({ e, office, onOpen }) {
   const [h, setH] = useState(false)
   const rc = ROLE_COLOR[e.role] || D.t3
   const plan = e.kpi.plan
@@ -624,7 +652,7 @@ function TeamRow({ e, onOpen }) {
       onMouseEnter={() => setH(true)}
       onMouseLeave={() => setH(false)}
       style={{
-        display: 'grid', gridTemplateColumns: TEAM_COLS, gap: 18, alignItems: 'center', padding: '0 20px', height: 62,
+        display: 'grid', gridTemplateColumns: teamCols(office), gap: 18, alignItems: 'center', padding: '0 20px', height: 62,
         borderBottom: `1px solid ${D.b2}`, background: h ? '#141414' : 'transparent', cursor: 'pointer', transition: 'background 150ms ease',
       }}
     >
@@ -645,6 +673,7 @@ function TeamRow({ e, onOpen }) {
       <Bar k={e.kpi.stories} />
       <Bar k={plan} mark={plan && plan.plan ? (plan.expected / plan.plan) * 100 : null} />
       <Bar k={e.kpi.onTime} />
+      {office && <Bar k={e.kpi.office} />}
       <span style={{
         justifySelf: 'start', fontFamily: FONT, fontSize: 12.5, fontWeight: 700, padding: '3px 9px', borderRadius: 6,
         background: e.needShoot ? D.errBg : 'transparent', color: e.needShoot ? D.err : D.off, ...NUM,

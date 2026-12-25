@@ -19,8 +19,12 @@ async function fileOf(src, title) {
 
 /** На телефоне — окно «Поделиться» с пунктом «Сохранить», на компьютере — загрузка. @returns что сказать или null */
 export async function savePicture(src, title) {
+  try { return await saveFile(await fileOf(src, title)) } catch { return 'Не получилось сохранить' }
+}
+
+/** То же для любого готового файла. */
+export async function saveFile(file) {
   try {
-    const file = await fileOf(src, title)
     if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
       try { await navigator.share({ files: [file] }) } catch (e) { if (e.name === 'NotAllowedError') return 'Готово, нажмите «Сохранить» ещё раз' }
       return null

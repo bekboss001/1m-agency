@@ -17,6 +17,7 @@ import { supabase } from './supabase'
 import { PLAN_COLUMNS } from './postPlan'
 import { today as todayIso } from './tz'
 import { addDaysIso, SHOOT_LOOKBACK_DAYS } from './staffKpi'
+import { loadOffice } from './office'
 
 const SHOOTS_AHEAD_DAYS = 30
 
@@ -92,7 +93,7 @@ export function useStaffProfile(month, profile) {
       setMonthData({ key: month.from, ownKpi: own.kpi || null, kpiError: own.error || null })
       return
     }
-    const [mRes, pRes, sRes, aRes] = await Promise.all([
+    const [mRes, pRes, sRes, aRes, office] = await Promise.all([
       supabase.from('instagram_media').select('client_id, published_on')
         .gte('published_on', month.from).lte('published_on', month.to),
       supabase.from('posts').select('client_id, publish_date, post_type')
@@ -102,6 +103,7 @@ export function useStaffProfile(month, profile) {
       supabase.from('kpi_adjustments')
         .select('id, employee_id, kind, metric, client_id, day, month, amount, reason, created_at')
         .eq('month', month.from),
+      loadOffice(month.from, month.to),
     ])
     setMonthData({
       key: month.from,
@@ -115,6 +117,7 @@ export function useStaffProfile(month, profile) {
       // До миграции db/kpi_adjustments.sql таблицы нет: KPI считается как
       // раньше, а кнопки поправок не показываются.
       adjustmentsMissing: Boolean(aRes.error),
+      office,
     })
   }, [month?.from, month?.to, ready, isAdmin, employeeId]) // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -18,6 +18,7 @@ import InstallHint from './InstallHint'
 import HomeSheet from './HomeSheet'
 import { useHomeData, useMinutes } from './homeData'
 import HomeThemes from './HomeThemes'
+import { OfficeCard } from './OfficeCheck'
 import { Avatar, Img, Num, RowList } from './Screen'
 import { DOW, DOW_FULL, DOW_ACC, nPosts, nShoots, hm, dayOf, dayMonth, span, crew } from './words'
 import './home.css'
@@ -53,6 +54,7 @@ export default function MobileHome() {
         <button className="nh-look" aria-label="Оформление" onClick={() => setSheet('themes')}><Palette size={20} strokeWidth={1.6} /></button>
       </header>
       <InstallHint />
+      <OfficeCard profile={profile} minutes={minutes} />
 
       {error && <div className="nh-card nh-note">Не удалось загрузить данные. <button className="nh-more" onClick={reload}>Повторить</button></div>}
       {!d && !error && <div className="nh-wait" role="status" aria-label="Загружаем"><i /><i /><i /></div>}

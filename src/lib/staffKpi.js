@@ -3,7 +3,7 @@
 // Только счёт, без запросов: данные грузит useStaffProfile. Так одни и те же
 // цифры видят телефон и компьютер, а проверить счёт можно без базы.
 //
-// Три KPI, и каждый засчитывается тому, чья это работа по пакету клиента
+// Четыре KPI. Первые три засчитываются тому, чья это работа по пакету клиента
 // (duties в packages.js): в Standart и Ultra сторис на SMM, посты на
 // операторе; в Mini и TikTok всё на одном человеке.
 //
@@ -12,6 +12,8 @@
 //                      сторис не отдаёт, поэтому история идёт с первого замера.
 //   План постов      — сколько вышло за месяц против плана клиента.
 //   Выкладка в срок  — в сколько вторников, пятниц и воскресений пост вышел.
+//   Приход вовремя   — в сколько рабочих дней человек отметился в офисе не
+//               позже начала дня с запасом (db/office.sql). Клиентов здесь нет.
 //
 // Поправки владельца (db/kpi_adjustments.sql) применяются здесь же:
 //   excuse    — пропущенный день не учитывается вовсе, ни в числителе, ни в
@@ -75,13 +77,17 @@ export const pct = (a, b) => (b ? Math.round((a / b) * 100) : null)
  * @param planPosts   выпущенные посты КП за месяц: { client_id, publish_date, post_type }
  * @param stories     замеры сторис за месяц: строки stories_daily
  * @param adjustments поправки владельца за месяц: строки kpi_adjustments
+ * @param office      { rules, marks, shoots, since } или null, пока отметки не
+ *                    включены; since — { employee_id: 'YYYY-MM-DD' }, с какого
+ *                    дня человек в команде
  */
-export function staffKpi({ emp, clients = [], month, today, media = [], firstMedia = {}, planPosts = [], stories = [], adjustments = [] }) {
+export function staffKpi({ emp, clients = [], month, today, media = [], firstMedia = {}, planPosts = [], stories = [], adjustments = [], office = null }) {
   const adj = adjustmentsFor(adjustments, emp, month)
   return {
     stories: withOverride(storiesKpi({ emp, clients, month, stories, adj }), adj.override.stories),
     plan: withOverride(planKpi({ emp, clients, month, today, media, planPosts, adj }), adj.override.plan),
     onTime: withOverride(onTimeKpi({ emp, clients, month, today, media, firstMedia, adj }), adj.override.onTime),
+    office: withOverride(officeKpi({ emp, month, today, office, adj }), adj.override.office),
   }
 }
 
@@ -124,7 +130,11 @@ export function staffView(kpi) {
   const posts = k => (!k ? null : k.override
     ? { done: null, plan: null, expected: null, pct: k.pct, byClient: [] }
     : { done: k.done, plan: k.plan, expected: k.expected, pct: k.pct, byClient: k.byClient.map(({ cut, fullPlan, ...c }) => c) })
-  return { stories: days(kpi.stories), plan: posts(kpi.plan), onTime: days(kpi.onTime) }
+  // Зачтённый день из списка пропадает: сам человек увидел бы пометку.
+  const office = k => (!k ? null : k.override
+    ? { hit: null, total: null, pct: k.pct, days: [] }
+    : { hit: k.hit, total: k.total, pct: k.pct, days: k.days.filter(d => d.state !== 'excused') })
+  return { stories: days(kpi.stories), plan: posts(kpi.plan), onTime: days(kpi.onTime), office: office(kpi.office) }
 }
 
 const excuseOf = (adj, metric, clientId, day) => adj?.excuse.get(`${metric}|${clientId}|${day}`) || null
@@ -261,6 +271,66 @@ function onTimeKpi({ emp, clients, month, today, media, firstMedia, adj }) {
   const hit = byClient.reduce((n, c) => n + c.hit, 0)
   const total = byClient.reduce((n, c) => n + c.total, 0)
   return { hit, total, pct: pct(hit, total), byClient }
+}
+
+/* ── Приход в офис ──────────────────────────────────────────────────────── */
+
+// Съёмка, начавшаяся не позже этого часа, отменяет опоздание (решение владельца).
+const EARLY_SHOOT = '11:00'
+
+/** Утренняя съёмка человека в этот день или null. Снимает и оператор, и СММ. */
+export function earlyShoot(shoots = [], emp, day) {
+  return shoots.find(s => s.shoot_date === day && s.status !== 'cancelled' && s.time_start
+    && s.time_start.slice(0, 5) <= EARLY_SHOOT && (s.operator_id === emp || s.smm_id === emp)) || null
+}
+
+const minutesOf = hhmm => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5))
+/** Время отметки по Астане: 'ЧЧ:ММ'. */
+export const markTime = iso => new Date(Date.parse(iso) + 5 * 3600e3).toISOString().slice(11, 16)
+/** На сколько минут позже начала дня. Запас сюда не входит: он решает, опоздание ли это. */
+export const lateBy = (hhmm, rules) => Math.max(0, minutesOf(hhmm) - minutesOf(rules.start_time))
+
+/** Ждут ли в этот день в офисе вообще. */
+export const officeDay = (rules, day) => Boolean(rules?.starts_on) && day >= rules.starts_on
+  && rules.days.includes(dowOf(day)) && !(rules.closed || []).includes(day)
+
+/**
+ * Один рабочий день человека: { day, state, at, late, place, shoot, excuse }.
+ *   ontime / late  отметка есть
+ *   absent         отметки нет, а день прошёл
+ *   wait           отметки нет, но день ещё идёт
+ *   shoot          утром съёмка, день в счёт не идёт
+ *   excused        владелец решил не считать
+ */
+export function officeState({ emp, day, today, rules, mark, shoots, excuse }) {
+  const at = mark ? markTime(mark.arrived_at) : null
+  const late = at ? lateBy(at, rules) : 0
+  const base = { day, at, late, place: mark?.place || null }
+  const shoot = earlyShoot(shoots, emp, day)
+  if (shoot) return { ...base, state: 'shoot', shoot: shoot.time_start.slice(0, 5) }
+  if (at && late <= rules.grace_min) return { ...base, state: 'ontime' }
+  if (excuse) return { ...base, state: 'excused', excuse: { id: excuse.id, reason: excuse.reason } }
+  return { ...base, state: at ? 'late' : day < today ? 'absent' : 'wait' }
+}
+
+/** С какого дня человек в команде: раньше его в офисе и не ждали. */
+export const teamSince = employees => Object.fromEntries(employees.filter(e => e.created_at)
+  .map(e => [e.id, new Date(Date.parse(e.created_at) + 5 * 3600e3).toISOString().slice(0, 10)]))
+
+function officeKpi({ emp, month, today, office, adj }) {
+  const { rules, marks = [], shoots = [], since = {} } = office || {}
+  if (!rules?.starts_on || rules.starts_on > month.to || rules.starts_on > today) return null
+  const from = [month.from, rules.starts_on, since[emp] || ''].sort().pop()
+  const to = today < month.to ? today : month.to
+  const mine = new Map(marks.filter(m => m.employee_id === emp).map(m => [m.day, m]))
+  const days = []
+  for (let d = from; d <= to; d = addDaysIso(d, 1)) {
+    if (!officeDay(rules, d)) continue
+    days.push(officeState({ emp, day: d, today, rules, mark: mine.get(d), shoots, excuse: adj?.excuse.get(`office|null|${d}`) }))
+  }
+  const hit = days.filter(d => d.state === 'ontime').length
+  const total = hit + days.filter(d => d.state === 'late' || d.state === 'absent').length
+  return { hit, total, pct: pct(hit, total), days }
 }
 
 /* ── Съёмки ─────────────────────────────────────────────────────────────── */

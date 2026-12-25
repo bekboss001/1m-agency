@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import {
-  Users, FileText, Camera, Settings, Target, Home, User, Sparkles, RefreshCw,
+  Users, FileText, Camera, Settings, Target, Home, User, Sparkles, RefreshCw, DoorOpen,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useProfile } from '../lib/useProfile'
@@ -27,12 +27,13 @@ const SECTIONS = [
   { to: '/chat',       icon: Sparkles,  label: 'Помощник', page: 'content' },
   { to: '/clients',    icon: Users,     label: 'Клиенты',   page: 'clients' },
   { to: '/profile',    icon: User,      label: 'Профиль' },
+  { to: '/office',     icon: DoorOpen,  label: 'Офис',      adminOnly: true },
   { to: '/sync-check', icon: RefreshCw, label: 'Сверка',    adminOnly: true },
   { to: '/settings',   icon: Settings,  label: 'Настройки', adminOnly: true },
 ]
 
 // Своего десктопного вида у этих экранов нет: на компьютере стоит телефонный.
-const PHONE_ONLY = /^\/(client\/|chat|sync-check)/
+const PHONE_ONLY = /^\/(client\/|chat|sync-check|office)/
 
 export default function DashboardLayout({ session }) {
   const { pathname } = useLocation()

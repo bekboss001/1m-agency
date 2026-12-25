@@ -30,6 +30,7 @@ import HomeThemes, { SKINS } from './HomeThemes'
 import ClientPicker from './ClientPicker'
 import Notifications from './Notifications'
 import Outgoing from './Outgoing'
+import { OfficeDays } from './OfficeCheck'
 import { Avatar, Num, RowList, Note } from './Screen'
 import { faceChanged } from './Me'
 import { useToast } from './ui'
@@ -41,10 +42,10 @@ const SHOWN = 5
 const dm = iso => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`
 const nClients = n => `${n} ${plural(n, 'клиент', 'клиента', 'клиентов')}`
 const percent = p => (p === null || p === undefined ? '–' : `${p}%`)
-const METRICS = { stories: 'Норма сторис', plan: 'План постов', onTime: 'Выкладка в срок' }
+const METRICS = { stories: 'Норма сторис', plan: 'План постов', onTime: 'Выкладка в срок', office: 'Приход вовремя' }
 
 const average = k => {
-  const v = [k.stories?.pct, k.plan?.pct, k.onTime?.pct].filter(x => x !== null && x !== undefined)
+  const v = [k.stories?.pct, k.plan?.pct, k.onTime?.pct, k.office?.pct].filter(x => x !== null && x !== undefined)
   return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null
 }
 function shootNote(g, ahead) {
@@ -195,9 +196,9 @@ export default function MobileProfile() {
               <Num label="Отстают" value={monthData ? late.length : '–'} of={monthData ? plans.length : null} part={plans.length ? late.length / plans.length : 0} />
             </div>
           ) : monthData?.kpiError ? <p>KPI не загрузился: {monthData.kpiError}. <button className="nh-more" onClick={reloadMonth}>Повторить</button></p>
-            : monthData && !(kpi?.stories || kpi?.plan || kpi?.onTime) ? <p>За этот месяц считать нечего.</p> : (
+            : monthData && !(kpi?.stories || kpi?.plan || kpi?.onTime || kpi?.office) ? <p>За этот месяц считать нечего.</p> : (
               <div>
-                {[['stories', 'Сторис'], ['plan', 'Посты'], ['onTime', 'В срок']].filter(([k]) => !monthData || kpi[k]).map(([k, label]) => (
+                {[['stories', 'Сторис'], ['plan', 'Посты'], ['onTime', 'В срок'], ['office', 'Офис']].filter(([k]) => (monthData ? kpi[k] : k !== 'office')).map(([k, label]) => (
                   <Num key={k} label={label} value={percent(kpi?.[k]?.pct)} part={(kpi?.[k]?.pct || 0) / 100} onClick={kpi?.[k] ? () => setSheet({ type: 'kpi', id: k }) : undefined} />
                 ))}
               </div>
@@ -213,7 +214,7 @@ export default function MobileProfile() {
               <button key={e.id} className="row" onClick={() => { setParams({ emp: e.id }); window.scrollTo(0, 0) }}>
                 <Avatar name={e.name} src={e.avatar_url} />
                 <span className="txt"><strong>{e.name}</strong><span>{[
-                  e.kpi?.stories?.pct != null && `сторис ${e.kpi.stories.pct}`, e.kpi?.plan?.pct != null && `посты ${e.kpi.plan.pct}`, e.kpi?.onTime?.pct != null && `в срок ${e.kpi.onTime.pct}`,
+                  e.kpi?.stories?.pct != null && `сторис ${e.kpi.stories.pct}`, e.kpi?.plan?.pct != null && `посты ${e.kpi.plan.pct}`, e.kpi?.onTime?.pct != null && `в срок ${e.kpi.onTime.pct}`, e.kpi?.office?.pct != null && `офис ${e.kpi.office.pct}`,
                 ].filter(Boolean).join(', ').replace(/^./, x => x.toUpperCase()) || `${ROLE[e.role]}, ${nClients(e.clients)}`}</span></span>
                 <span className="cost"><b className={grade(e.score) === 'bad' ? 'up' : ''}>{percent(e.score)}</b></span>
               </button>
@@ -281,7 +282,8 @@ export default function MobileProfile() {
         </section>
       )}
 
-      {sheet?.type === 'kpi' && kpi?.[sheet.id] && <KpiSheet metric={sheet.id} k={kpi[sheet.id]} month={`${MONTHS[ym[1]]} ${ym[0]}`} current={current} missing={monthData.storiesMissing} logos={logos} onClose={close} />}
+      {sheet?.type === 'kpi' && sheet.id === 'office' && kpi?.office && <OfficeSheet k={kpi.office} month={`${MONTHS[ym[1]]} ${ym[0]}`} onClose={close} />}
+      {sheet?.type === 'kpi' && sheet.id !== 'office' && kpi?.[sheet.id] && <KpiSheet metric={sheet.id} k={kpi[sheet.id]} month={`${MONTHS[ym[1]]} ${ym[0]}`} current={current} missing={monthData.storiesMissing} logos={logos} onClose={close} />}
       {sheet?.type === 'plan' && (
         <ClientPicker title={`План постов, ${MONTHS[ym[1]].toLowerCase()}`} shown={7} logos={logos} empty="Клиентов пока нет" onClose={close} onPick={id => navigate(`/client/${id}`)}
           items={[...plans].sort((a, b) => (a.plan ? a.done / a.plan : 9) - (b.plan ? b.done / b.plan : 9)).map(p => ({ id: p.id, name: p.name, note: p.plan ? `${p.done} из ${p.plan}` : 'без плана', hot: p.debt > 0 }))} />
@@ -337,6 +339,17 @@ function KpiSheet({ metric, k, month, current, missing, logos, onClose }) {
         ))}
         {k.byClient.length > list.length && <button className="more" onClick={() => setAll(true)}>Остальные: {k.byClient.length - list.length}<ChevronDown size={16} strokeWidth={1.8} /></button>}
       </div>
+    </HomeSheet>
+  )
+}
+
+function OfficeSheet({ k, month, onClose }) {
+  return (
+    <HomeSheet title={METRICS.office} onClose={onClose} cross>
+      <p className="nh-lead">{month}</p>
+      <div className="nh-score"><b>{percent(k.pct)}</b><span>{k.total === null ? 'Итог за месяц' : k.total ? `Вовремя ${k.hit} из ${k.total}` : 'Рабочих дней в офисе ещё не было'}</span></div>
+      {k.override && <p className="nh-busy">Итог выставлен вами, по данным {percent(k.auto)}: {k.override.reason}</p>}
+      <OfficeDays days={k.days} />
     </HomeSheet>
   )
 }

@@ -19,6 +19,7 @@ import MobileSettings from './mobile/MobileSettings'
 import MobileClientCard from './mobile/MobileClientCard'
 import Assistant from './mobile/Assistant'
 import SyncCheck from './mobile/SyncCheck'
+import MobileOffice from './mobile/MobileOffice'
 import ScreenTable from './desktop/ScreenTable'
 import ScreenPlan from './desktop/ScreenPlan'
 import ScreenShoots from './desktop/ScreenShoots'
@@ -83,6 +84,7 @@ export default function App() {
           <Route path="tasks"    element={<Navigate to="/" replace />} />
           <Route path="settings" element={<GuardedRoute adminOnly><Responsive mobile={MobileSettings} desktop={ScreenSettings} /></GuardedRoute>} />
           <Route path="sync-check" element={<GuardedRoute adminOnly><SyncCheck /></GuardedRoute>} />
+          <Route path="office" element={<GuardedRoute adminOnly><MobileOffice /></GuardedRoute>} />
           <Route path="profile"  element={<Responsive mobile={MobileProfile} desktop={ScreenProfile} />} />
         </Route>
       </Routes>
