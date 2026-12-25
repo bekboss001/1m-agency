@@ -133,12 +133,14 @@ export default function MobileClientCard() {
 
   return (
     <div className="nh">
-      <header className="nh-top nh-person nh-client">
-        {backButton}
-        <Avatar name={client.name} src={logos[client.id]} />
-        <div><h1>{client.name}</h1><p>{packageLabel(client.package)}, {stories === null ? 'без сторис' : `${stories} сторис в день`}</p></div>
+      <header className="nh-top">
+        {backButton}<div />
         {isAdmin && <button className="nh-look" aria-label="Изменить данные клиента" onClick={() => setSheet({ type: 'edit' })}><Pencil size={18} strokeWidth={1.6} /></button>}
       </header>
+      <div className="nh-person nh-client">
+        <Avatar name={client.name} src={logos[client.id]} />
+        <div><h1>{client.name}</h1><p>{packageLabel(client.package)}, {stories === null ? 'без сторис' : `${stories} сторис в день`}</p></div>
+      </div>
 
       <section className="nh-card nh-day">
         <h2>{dayMon(w.startsOn)} – {dayMon(lastDayOf(w))}</h2>

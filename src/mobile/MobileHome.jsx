@@ -51,9 +51,6 @@ export default function MobileHome() {
           <p>{DOW_FULL[dowOf(today)]}, {dayMonth(today)}</p>
         </div>
         <button className="nh-look" aria-label="Оформление" onClick={() => setSheet('themes')}><Palette size={20} strokeWidth={1.6} /></button>
-        <button className="nh-me" aria-label="Мой профиль" onClick={() => navigate('/profile')}>
-          <Avatar name={profile?.full_name || profile?.email} src={d?.me?.avatar_url} />
-        </button>
       </header>
       <InstallHint />
 

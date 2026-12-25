@@ -111,7 +111,14 @@
 .nh .nh-look { position: relative; flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; }
 .nh-top h1 { margin: 0; font-size: 23px; line-height: 1.25; font-weight: 600; letter-spacing: -.02em; }
 .nh-top p { margin: 2px 0 0; font-size: 13px; color: var(--h-mut); }
+/* Свой аватар стоит в углу каждого экрана (Me.jsx), шапка держит под него место. */
+.nh-app .nh-top { min-height: 46px; padding-right: 56px; align-items: flex-start; }
+.nh-app .nh-top > div { min-height: 46px; display: grid; align-content: center; }
+.nh-app .nh-desk-only { display: none; }
+.nh-me { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: calc(16px + env(safe-area-inset-right)); padding: 0; border: 0; border-radius: 50%; background: none; font-family: var(--font); }
+.nh-me:focus-visible { outline: 2px solid var(--h-acc); outline-offset: 2px; }
 .nh-me .nh-ava { width: 46px; height: 46px; box-shadow: 0 0 0 1px var(--h-track); }
+.nh-me[aria-current] .nh-ava { box-shadow: 0 0 0 2px var(--h-ink); }
 .nh-ava { position: relative; flex: none; border-radius: 50%; overflow: hidden; display: grid; place-items: center; font-size: 18px; font-weight: 600; background: var(--h-ava); color: var(--h-ink); }
 .nh-ava img, .nh-reel img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
@@ -395,10 +402,12 @@
 .nh-sheet .nh-cta + .nh-cta { margin-top: 8px; }
 
 /* ── Экран «Профиль» ── */
-.nh-person { gap: 14px; }
+.nh-person { margin-top: 14px; display: flex; align-items: center; gap: 14px; }
+.nh-person > div { flex: 1; min-width: 0; }
+.nh-person p { margin: 2px 0 0; font-size: 13px; color: var(--h-mut); }
 .nh-person .nh-ava { width: 60px; height: 60px; font-size: 23px; box-shadow: 0 0 0 1px var(--h-track); }
-.nh .nh-person .face { flex: none; border-radius: 50%; }
-.nh-person h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nh-person h1 { margin: 0; font-size: 23px; line-height: 1.25; font-weight: 600; letter-spacing: -.02em; }
+:is(.nh-person, .nh-app .nh-top) h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nh section.nh-month { padding-top: 6px; }
 .nh-month header { display: flex; align-items: center; margin-right: -10px; }
 .nh-month header h2 { flex: 1; }
@@ -633,6 +642,7 @@ textarea.nh-in { display: block; height: auto; min-height: 108px; padding: 13px 
 .nh-open .nh > :nth-child(2) { animation-delay: .35s; }
 .nh-open .nh > :nth-child(3) { animation-delay: .4s; }
 .nh-open .nh > :nth-child(n+4) { animation-delay: .45s; }
+.nh-open .nh-me { animation: nh-rise .62s cubic-bezier(.2,.8,.2,1) .3s backwards; }
 .nh-open .nh-bar { animation: nh-dock .6s cubic-bezier(.2,.8,.2,1) .4s backwards; }
 @keyframes nh-rise { from { opacity: 0; translate: 0 26px; } }
 @keyframes nh-dock { from { opacity: 0; translate: 0 90px; } }
@@ -694,6 +704,6 @@ textarea.nh-in { display: block; height: auto; min-height: 108px; padding: 13px 
 @media (prefers-reduced-motion: reduce) {
   .nh-logo.run::after { animation: nh-pulse 2s ease-in-out infinite; }
   #splash.out > .nh-logo, #splash.out::before { animation: nh-gone .25s ease forwards; }
-  .nh-open :is(.nh > *, .nh-bar) { animation: none !important; }
+  .nh-open :is(.nh > *, .nh-me, .nh-bar) { animation: none !important; }
   .nh-bar .tab, .nh-bar .tab b { transition: none; }
 }

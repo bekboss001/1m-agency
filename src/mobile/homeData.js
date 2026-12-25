@@ -171,7 +171,6 @@ export function useHomeData(profile) {
       ...summarize(base.raw, live.data, { isAdmin, emp, today: base.today }),
       people: new Map(base.raw.employees.map(e => [e.id, e.name])),
       clientOf: new Map(base.raw.clients.map(c => [c.id, c])),
-      me: base.raw.employees.find(e => e.id === emp) || null,
       ig: live.data || {},
     }
   }, [base, live.data, isAdmin, emp])

@@ -14,6 +14,7 @@ import DesktopShell from '../desktop/DesktopShell'
 import HomeBackdrop from '../mobile/HomeBackdrop'
 import { SKINS } from '../mobile/HomeThemes'
 import HomeTabBar, { inBar } from '../mobile/HomeTabBar'
+import Me from '../mobile/Me'
 import MobileMenu from '../mobile/MobileMenu'
 
 // Все разделы телефона. Главные стоят в нижней панели (HomeTabBar.jsx), остальные
@@ -110,10 +111,11 @@ export default function DashboardLayout({ session }) {
           горизонтальные ленты внутри экрана. Отступы по краям — вырез камеры
           и скруглённые углы в ландшафте. */}
       <main
-        className="g-safe-x"
+        className="g-safe-x nh-app"
         style={{ position: 'relative', zIndex: 1, flex: 1, minWidth: 0, overflowX: 'clip', paddingBottom: 96 }}
       >
         <Outlet />
+        <Me profile={profile} />
       </main>
       <HomeTabBar can={can} admin={isAdmin} here={hidden.find(x => pathname === x.to)?.label} menuOpen={menuOpen}
         onMenu={() => setMenuOpen(v => !v)} dot={hidden.some(x => counts[x.to] > 0)} />

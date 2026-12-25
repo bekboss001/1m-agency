@@ -137,7 +137,7 @@ export default function SyncCheck() {
   return (
     <div className="nh">
       <header className="nh-top">
-        <button className="nh-look" aria-label="Назад" onClick={() => goBack(navigate, '/settings')}><ChevronLeft size={21} strokeWidth={1.7} /></button>
+        <button className="nh-look nh-desk-only" aria-label="Назад" onClick={() => goBack(navigate, '/settings')}><ChevronLeft size={21} strokeWidth={1.7} /></button>
         <div><h1>Сверка</h1><p>{state === 'wait' ? 'Загружаем' : state === 'error' ? 'Нет связи с базой' : clients.length === 0 ? 'Клиентов пока нет' : counting ? `Готово ${done} из ${clients.length}` : toCheck ? `Проверить: ${toCheck}` : 'Всё сходится'}</p></div>
         <button className="nh-look" aria-label="Скопировать отчёт" disabled={counting} onClick={copyAll}><Copy size={18} strokeWidth={1.6} /></button>
         <button className="nh-look" aria-label="Обновить отчёт" disabled={counting} onClick={() => start(clients)}><RefreshCw className={counting ? 'nh-spin' : ''} size={18} strokeWidth={1.6} /></button>

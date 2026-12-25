@@ -13,7 +13,7 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, ChevronDown, Bell, Palette, UserRound, Users, Settings, LogOut, Camera } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ChevronDown, Bell, Palette, UserRound, Users, Settings, LogOut, Camera, Pencil } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useProfile } from '../lib/useProfile'
 import { nowAstana } from '../lib/tz'
@@ -31,6 +31,7 @@ import ClientPicker from './ClientPicker'
 import Notifications from './Notifications'
 import Outgoing from './Outgoing'
 import { Avatar, Num, RowList, Note } from './Screen'
+import { faceChanged } from './Me'
 import { useToast } from './ui'
 import { MONTHS, DOW_ACC, plural, nPosts, nDays, hm, dayMonth } from './words'
 import './home.css'
@@ -117,9 +118,10 @@ export default function MobileProfile() {
     [whole, base, monthData, month, today],
   )
 
-  if (!base || !profile) return <div className="nh"><div className="nh-wait" style={{ marginTop: 60 }} role="status" aria-label="Загружаем"><i /></div></div>
+  const bare = <header className="nh-top"><div><h1>Профиль</h1></div></header>
+  if (!base || !profile) return <div className="nh">{bare}<div className="nh-wait" role="status" aria-label="Загружаем"><i /></div></div>
   if (error && !base.clients.length) {
-    return <div className="nh"><div className="nh-card nh-note">Не удалось загрузить профиль. <button className="nh-more" onClick={() => { reload(); reloadMonth() }}>Повторить</button></div></div>
+    return <div className="nh">{bare}<div className="nh-card nh-note">Не удалось загрузить профиль. <button className="nh-more" onClick={() => { reload(); reloadMonth() }}>Повторить</button></div></div>
   }
 
   const name = me?.name || (own ? profile.full_name || profile.email?.split('@')[0] : '') || 'Сотрудник'
@@ -140,6 +142,7 @@ export default function MobileProfile() {
     const { error: e } = await supabase.rpc('update_my_profile', patch)
     if (e) return e.message
     await reload()
+    faceChanged()
     flash('Сохранено')
     return null
   }
@@ -155,18 +158,25 @@ export default function MobileProfile() {
       {!className && <ChevronRight size={17} strokeWidth={1.7} />}
     </button>
   )
+  const title = <div><h1>{name}</h1><p>{[ROLE[role], mine.length > 0 && nClients(mine.length)].filter(Boolean).join(', ')}</p></div>
   const lateOne = sheet?.type === 'late' ? late.find(p => p.id === sheet.id) : null
 
   return (
     <div className="nh">
-      <header className="nh-top nh-person">
-        {viewing && <button className="nh-look" aria-label="Назад" onClick={() => setParams({}, { replace: true })}><ChevronLeft size={21} strokeWidth={1.7} /></button>}
-        {own && me ? <button className="face" aria-label="Личные данные" onClick={() => setSheet({ type: 'me' })}><Avatar name={name} src={me.avatar_url} /></button> : <Avatar name={name} src={me?.avatar_url} />}
-        <div>
-          <h1>{name}</h1>
-          <p>{[ROLE[role], mine.length > 0 && nClients(mine.length)].filter(Boolean).join(', ')}</p>
-        </div>
-      </header>
+      {own ? (
+        <header className="nh-top">
+          {title}
+          {me ? <button className="nh-look" aria-label="Изменить фото и имя" onClick={() => setSheet({ type: 'me' })}><Pencil size={18} strokeWidth={1.6} /></button>
+            : isAdmin && <button className="nh-look" aria-label="Настройки приложения" onClick={() => navigate('/settings')}><Settings size={19} strokeWidth={1.6} /></button>}
+        </header>
+      ) : (
+        <>
+          <header className="nh-top">
+            <button className="nh-look" aria-label="Назад" onClick={() => setParams({}, { replace: true })}><ChevronLeft size={21} strokeWidth={1.7} /></button><div />
+          </header>
+          <div className="nh-person"><Avatar name={name} src={me?.avatar_url} />{title}</div>
+        </>
+      )}
       {own && <InstallHint />}
 
       {!linked && <div className="nh-card nh-note">Профиль не связан с карточкой сотрудника, поэтому клиенты и KPI не видны. Связать может владелец в настройках.</div>}
