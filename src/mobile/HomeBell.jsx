@@ -22,24 +22,25 @@ import { notesFor, missed } from './patchNotes'
 import { dayMonth } from './words'
 import './home.css'
 
-const ICON = { home: Home, spark: Sparkles, file: FileText, camera: Camera, door: DoorOpen, palette: Palette, qr: QrCode, clock: Clock, chart: BarChart3, user: UserPlus, calendar: Calendar }
+const ICON = { home: Home, spark: Sparkles, file: FileText, camera: Camera, door: DoorOpen, palette: Palette, qr: QrCode, clock: Clock, bell: Bell, chart: BarChart3, user: UserPlus, calendar: Calendar }
 const Icon = ({ name }) => { const I = ICON[name] || Gift; return <I size={21} strokeWidth={1.6} /> }
 
 // Окно показываем одно за запуск, даже если описаний накопилось несколько.
 let popped = false
 
-/** Заявки и проверка нужны владельцу, дата начала в офисе — команде. */
+/** Дата начала в офисе нужна всем, заявки и посты на проверке — владельцу. */
 function useExtra(profile, admin) {
   const [x, setX] = useState(null)
   useEffect(() => {
     if (!profile) return
     let alive = true
     const load = async () => {
-      const [a, b] = await Promise.all(admin
-        ? [supabase.from('profiles').select('id, full_name, email').eq('is_approved', false).order('created_at', { ascending: false }),
-          supabase.from('posts').select('id, client_id').eq('status', 'review').gte('publish_date', addDaysIso(todayIso(), -31))]
-        : [supabase.from('office_rules').select('starts_on, start_time, days').maybeSingle()])
-      if (alive) setX(admin ? { pending: a.data || [], review: b.data || [] } : { rules: a.data || null })
+      const [r, a, b] = await Promise.all([
+        supabase.from('office_rules').select('starts_on, start_time, days').maybeSingle(),
+        ...(admin ? [supabase.from('profiles').select('id, full_name, email').eq('is_approved', false).order('created_at', { ascending: false }),
+          supabase.from('posts').select('id, client_id').eq('status', 'review').gte('publish_date', addDaysIso(todayIso(), -31))] : []),
+      ])
+      if (alive) setX({ rules: r.data || null, ...(admin && { pending: a.data || [], review: b.data || [] }) })
     }
     load()
     const onShow = () => { if (document.visibilityState === 'visible') load() }
@@ -147,6 +148,8 @@ function PushSheet({ onClose }) {
 
 function WhatsNew({ note, go, onClose }) {
   const { skin } = useTheme()
+  const changed = note.items.filter(x => x.changed)
+  const added = note.items.filter(x => !x.changed)
   useEffect(() => {
     const prev = document.body.style.overflow
     const onKey = e => { if (e.key === 'Escape') onClose() }
@@ -160,18 +163,23 @@ function WhatsNew({ note, go, onClose }) {
         <div className="pic"><img src={SKINS[skin].bg} alt="" /><Logo /></div>
         <div className="body">
           <h2>{note.title}</h2>
-          <div className="nh-lines nh-bell">
-            {note.items.map(x => {
-              const Tag = x.to || x.act ? 'button' : 'div'
-              return (
-                <Tag key={x.title} onClick={x.to || x.act ? () => go(x) : undefined}>
-                  <Icon name={x.icon} />
-                  <span className="txt"><strong>{x.title}</strong><span>{x.text}</span></span>
-                  {(x.to || x.act) && <ChevronRight className="go" size={18} strokeWidth={1.7} />}
-                </Tag>
-              )
-            })}
-          </div>
+          {[['Появилось', added], ['Поменялось', changed]].map(([name, items]) => items.length > 0 && (
+            <section key={name}>
+              {changed.length > 0 && <h3>{name}</h3>}
+              <div className="nh-lines nh-bell">
+                {items.map(x => {
+                  const Tag = x.to || x.act ? 'button' : 'div'
+                  return (
+                    <Tag key={x.title} onClick={x.to || x.act ? () => go(x) : undefined}>
+                      <Icon name={x.icon} />
+                      <span className="txt"><strong>{x.title}</strong><span>{x.text}</span></span>
+                      {(x.to || x.act) && <ChevronRight className="go" size={18} strokeWidth={1.7} />}
+                    </Tag>
+                  )
+                })}
+              </div>
+            </section>
+          ))}
         </div>
         <button className="nh-cta" onClick={onClose}>Понятно</button>
       </div>
