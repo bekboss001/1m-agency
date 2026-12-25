@@ -734,3 +734,23 @@ textarea.nh-in { display: block; height: auto; min-height: 108px; padding: 13px 
 .nh-month > div:has(> .num:nth-child(4)) { gap: 12px; }
 .nh-month > div:has(> .num:nth-child(4)) b { font-size: 25px; line-height: 1.35; }
 @media (max-width: 359px) { .nh-month > div:has(> .num:nth-child(4)) { gap: 10px; } .nh-month > div:has(> .num:nth-child(4)) b { font-size: 20px; line-height: 1.5; } }
+
+/* ── Колокольчик и «Что нового» ── */
+.nh-count { position: absolute; top: -3px; right: -3px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; display: grid; place-items: center; font-style: normal; font-size: 12px; line-height: 1; font-weight: 600; letter-spacing: 0; background: var(--h-act); color: var(--h-on); }
+.nh-bell > * > svg { flex: none; color: var(--h-acc); }
+.nh-bell > * > svg.go { color: var(--h-mut); }
+.nh-bell .txt { flex: 1; min-width: 0; }
+.nh-bell .txt strong { white-space: normal; }
+.nh-bell > p { margin: 0; min-height: 48px; font-size: 14px; color: var(--h-mut); }
+.nh-fresh { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--h-ring); }
+.nh-over.mid { align-items: center; justify-content: center; padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); }
+.nh-sheet.nh-pop { max-width: 400px; max-height: 100%; padding: 0; border-radius: 30px; display: flex; flex-direction: column; overflow: hidden; animation: nh-popin .28s cubic-bezier(.2,.8,.3,1); }
+.nh-pop .pic { position: relative; flex: none; height: 116px; display: grid; place-items: center; overflow: hidden; }
+.nh-pop .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
+.nh-pop .pic .nh-logo { position: relative; width: 50px; }
+.nh-pop .body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 18px 4px; }
+.nh-pop .nh-lines { margin-top: 6px; }
+.nh-sheet.nh-pop .nh-cta { flex: none; width: auto; margin: 8px 18px 18px; }
+@keyframes nh-popin { from { opacity: 0; transform: scale(.94); } }
+@media (max-height: 640px) { .nh-pop .pic { height: 72px; } .nh-pop .pic .nh-logo { width: 34px; } }
+@media (prefers-reduced-motion: reduce) { .nh-sheet.nh-pop { animation: none; } }

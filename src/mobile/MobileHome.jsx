@@ -10,7 +10,7 @@
 
 import { useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronRight, Camera, Play, Check, Calendar, Palette } from 'lucide-react'
+import { ChevronRight, Camera, Play, Check, Calendar } from 'lucide-react'
 import { useProfile } from '../lib/useProfile'
 import { addDaysIso, dowOf } from '../lib/staffKpi'
 import { today as todayIso } from '../lib/tz'
@@ -18,6 +18,7 @@ import InstallHint from './InstallHint'
 import HomeSheet from './HomeSheet'
 import { useHomeData, useMinutes } from './homeData'
 import HomeThemes from './HomeThemes'
+import HomeBell from './HomeBell'
 import { OfficeCard } from './OfficeCheck'
 import { Avatar, Img, Num, RowList } from './Screen'
 import { DOW, DOW_FULL, DOW_ACC, nPosts, nShoots, hm, dayOf, dayMonth, span, crew } from './words'
@@ -39,7 +40,6 @@ export default function MobileHome() {
   const [sheet, setSheet] = useState(null) // id клиента, 'week' или 'themes'
   const close = useCallback(() => setSheet(null), [])
 
-
   const today = d?.today || todayIso()
   const first = (profile?.full_name || '').trim().split(/\s+/)[0]
   const props = { d, live, minutes, reload, navigate, can }
@@ -51,7 +51,7 @@ export default function MobileHome() {
           <h1>{first ? `Привет, ${first}!` : 'Привет!'}</h1>
           <p>{DOW_FULL[dowOf(today)]}, {dayMonth(today)}</p>
         </div>
-        <button className="nh-look" aria-label="Оформление" onClick={() => setSheet('themes')}><Palette size={20} strokeWidth={1.6} /></button>
+        <HomeBell profile={profile} can={can} d={d} minutes={minutes} act={{ themes: () => setSheet('themes'), week: () => setSheet('week') }} />
       </header>
       <InstallHint />
       <OfficeCard profile={profile} minutes={minutes} />

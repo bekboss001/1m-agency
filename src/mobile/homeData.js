@@ -90,6 +90,9 @@ export function summarize(raw, live, { isAdmin, emp, today }) {
     shootsToday: todayShoots.length,
     shootsDone: todayShoots.filter(s => s.status === 'done').length,
     shootsByDay: week.map(d => shoots.filter(s => s.shoot_date === d).length),
+    // Для колокольчика: съёмки на месяц вперёд и клиенты, которым не хватает дней.
+    shootsAhead: upcomingShoots(raw.shoots, emp, today, { days: 30, all: isAdmin }).filter(s => s.status !== 'done'),
+    tight: posts.filter(p => p.plan.tight && p.togo > 0),
     needShoot: shootGaps({ clients, shoots: raw.shoots, today }).filter(g => g.needs).map(g => g.client),
   }
 }
@@ -122,7 +125,7 @@ export function useHomeData(profile) {
         .eq('is_active', true).order('number'),
       supabase.from('employees').select('id, name, avatar_url'),
       supabase.from('shoots')
-        .select('id, client_id, shoot_date, time_start, location, status, operator_id, smm_id')
+        .select('id, client_id, shoot_date, time_start, location, status, operator_id, smm_id, created_at')
         .gte('shoot_date', addDaysIso(today, -SHOOT_LOOKBACK_DAYS))
         // Дальше недели съёмки на экран не идут, но гасят «пора снимать».
         .lte('shoot_date', addDaysIso(today, 30))
