@@ -13,6 +13,8 @@ export function plural(n, one, few, many) {
   return many
 }
 export const nPosts = n => `${n} ${plural(n, 'пост', 'поста', 'постов')}`
+export const nThemes = n => `${n} ${plural(n, 'тема', 'темы', 'тем')}`
+export const nAsks = n => `${n} ${plural(n, 'вопрос', 'вопроса', 'вопросов')}`
 export const nShoots = n => `${n} ${plural(n, 'съёмка', 'съёмки', 'съёмок')}`
 export const nDays = n => `${n} ${plural(n, 'день', 'дня', 'дней')}`
 
@@ -31,6 +33,8 @@ export function span(min) {
  */
 export const crew = (operator, smm) => [...new Set([operator, smm].filter(Boolean))]
 export const nClients = n => `${n} ${plural(n, 'клиент', 'клиента', 'клиентов')}`
+/** «пт, 26 декабря». */
+export const dowMonth = iso => `${DOW[new Date(iso + 'T00:00:00Z').getUTCDay()]}, ${dayMonth(iso)}`
 /** «28 дек»: где два полных названия месяцев не помещаются. */
 export const dayMon = iso => dayMonth(iso).replace(/(\S+ \S{3}).*/, '$1')
 

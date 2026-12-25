@@ -3,7 +3,8 @@
 // POST action:
 //   chat     сообщение сотрудника; ответ потоком (SSE);
 //   context  обновить слепок Instagram и рекламы клиента;
-//   weekly   пересобрать обзор трендов или опыт агентства, только владелец.
+//   weekly   пересобрать обзор трендов или опыт агентства, только владелец;
+//   plan     прочитать готовый КП с фото, из PDF или текста (server/planRead.js).
 // GET — то же недельное обновление и уборка старых картинок по расписанию
 // Vercel, с CRON_SECRET.
 //
@@ -13,7 +14,7 @@
 // Ответ сохраняет сервер, а не приложение: человек может закрыть телефон, пока
 // помощник думает, и найти ответ на месте, когда вернётся.
 //
-// Кадры потока: { chat }, { status }, { t }, { card }, { drop }, { done }, { error }.
+// Кадры потока: { chat }, { status }, { t }, { card }, { drop }, { plan }, { done }, { error }.
 
 import Anthropic from '@anthropic-ai/sdk'
 import { randomUUID } from 'node:crypto'
@@ -26,6 +27,7 @@ import {
   TRENDS_SYSTEM, EXPERIENCE_SYSTEM, EXPERIENCE_SCHEMA,
 } from '../server/assistantPrompt.js'
 import { drawImage } from '../server/assistantImage.js'
+import { PLAN_READ_SYSTEM, PLAN_READ_SCHEMA, planContent } from '../server/planRead.js'
 import { clip, whole, wholeDeep } from '../server/text.js'
 
 const MODEL = 'claude-opus-5-6'
@@ -192,6 +194,23 @@ export default async function handler(req, res) {
       console.error('assistant weekly:', e)
       out.send({ error: describeError(e) })
     }
+    return out.end()
+  }
+
+  if (body.action === 'plan') {
+    const content = planContent(body)
+    if (!content) return res.status(400).json({ error: 'Файл не подошёл: слишком большой или в незнакомом формате' })
+    const out = openStream(res)
+    const abort = new AbortController()
+    const timer = setTimeout(() => abort.abort(), TIME_LIMIT)
+    try {
+      out.send({ plan: await readPlan(content, { db, apiKey, userId: user.id, send: out.send, signal: abort.signal }) })
+      out.send({ done: true })
+    } catch (e) {
+      console.error('assistant plan:', e)
+      out.send({ error: describeError(e) })
+    }
+    clearTimeout(timer)
     return out.end()
   }
 
@@ -551,6 +570,34 @@ async function draw(id, data, { send, signal, drawn, shot, keep }) {
   } catch (e) {
     console.error('assistant image:', e.message)
     return `Картинка не получилась. ${e.say || 'Можно попробовать ещё раз.'} Скажи об этом сотруднику прямо и не пиши, что картинка готова.`
+  }
+}
+
+/* ───────────────────────────── Готовый КП ────────────────────────────── */
+
+async function readPlan(content, { db, apiKey, userId, send, signal }) {
+  const anthropic = new Anthropic({ apiKey })
+  send({ status: 'Читаю план' })
+  const stream = anthropic.beta.messages.stream({
+    model: MODEL, max_tokens: 32000, betas: BETAS, fallbacks: 'default',
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: PLAN_READ_SCHEMA } },
+    system: PLAN_READ_SYSTEM, messages: [{ role: 'user', content }],
+  }, { signal })
+  // Сколько постов уже переписано: ждать со счётчиком спокойнее, чем с крутилкой.
+  let said = '', seen = 0
+  stream.on('text', t => {
+    said += t
+    const n = said.split('"title"').length - 1
+    if (n > seen) { seen = n; send({ found: n }) }
+  })
+  const final = await stream.finalMessage()
+  await logUsage(db, { userId, kind: 'plan', usage: [final.usage] })
+  if (final.stop_reason === 'max_tokens') throw Object.assign(new Error('plan too long'), { say: 'План слишком длинный для одного раза. Загрузите его по частям.' })
+  try {
+    if (final.stop_reason !== 'end_turn') throw new Error(final.stop_reason)
+    return JSON.parse(final.content.filter(b => b.type === 'text').map(b => b.text).join(''))
+  } catch (e) {
+    throw Object.assign(new Error('plan: ' + e.message), { say: 'Прочитать план не получилось. Попробуйте ещё раз или пришлите файл Word.' })
   }
 }
 

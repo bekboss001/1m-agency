@@ -1,4 +1,4 @@
-// Новый пост или правка: клиент, тема, формат и день. Дни показаны неделей с
+// Новый пост или правка: клиент, тема, формат, день и как снимать. Дни показаны неделей с
 // числом постов клиента, поэтому видно, где пусто.
 
 import { useEffect, useState } from 'react'
@@ -18,12 +18,20 @@ const SHOWN = 5
 export default function PostForm({ post, clientId, day, clients, logos, onSave, onClose }) {
   const today = todayIso()
   const [form, setForm] = useState(() => (post
-    ? { client_id: post.client_id, title: post.title || '', post_type: post.post_type || 'reels', publish_date: post.publish_date }
-    : { client_id: clientId || '', title: '', post_type: 'reels', publish_date: day || today }))
+    ? { client_id: post.client_id, title: post.title || '', post_type: post.post_type || 'reels', publish_date: post.publish_date, notes: post.notes }
+    : { client_id: clientId || '', title: '', post_type: 'reels', publish_date: day || today, notes: '' }))
   const [choosing, setChoosing] = useState(!post && !clientId)
   const [near, setNear] = useState([])
   const [state, setState] = useState({ busy: false, error: null })
   const set = patch => setForm(f => ({ ...f, ...patch }))
+
+  // Из карточки клиента пост приходит без описания: дочитываем, чтобы не затереть.
+  useEffect(() => {
+    if (!post || post.notes !== undefined) return
+    let on = true
+    supabase.from('posts').select('notes').eq('id', post.id).single().then(({ data }) => { if (on && data) setForm(f => ({ ...f, notes: f.notes ?? (data.notes || '') })) })
+    return () => { on = false }
+  }, [post])
 
   useEffect(() => {
     if (!form.client_id) return
@@ -45,7 +53,9 @@ export default function PostForm({ post, clientId, day, clients, logos, onSave, 
   async function submit(e) {
     e.preventDefault()
     setState({ busy: true, error: null })
-    const error = await onSave(post, { ...form, title: form.title.trim() })
+    // notes без значения — описание ещё не дочитано, и писать его нельзя.
+    const { notes, ...rest } = form
+    const error = await onSave(post, { ...rest, title: form.title.trim(), ...(notes !== undefined && { notes: notes?.trim() || null }) })
     if (error) setState({ busy: false, error })
   }
 
@@ -71,6 +81,9 @@ export default function PostForm({ post, clientId, day, clients, logos, onSave, 
           <Week picked={form.publish_date} today={today} unit={nPosts} countOf={iso => near.filter(p => p.publish_date === iso).length}
             onPick={iso => set({ publish_date: iso })} title={`${DOW_FULL[dowOf(form.publish_date)]}, ${dayMonth(form.publish_date)}`} />
         </div>
+
+        <h3>Как снимать</h3>
+        <textarea className="nh-in" aria-label="Как снимать и хук" rows={4} disabled={form.notes === undefined} value={form.notes || ''} onChange={e => set({ notes: e.target.value })} placeholder="Что в кадре и первая фраза. Вопрос клиенту пишите в [скобках]" />
 
         {state.error && <p className="nh-busy" role="alert">Не удалось сохранить: {state.error}</p>}
         <button className="nh-cta" disabled={state.busy || !form.client_id || !form.title.trim()}>{state.busy ? 'Сохраняем' : post ? 'Сохранить' : 'Добавить пост'}</button>

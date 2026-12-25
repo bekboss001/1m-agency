@@ -451,7 +451,7 @@
 .nh-install b { font-weight: 600; }
 .nh .nh-install button { flex: none; width: 44px; height: 44px; display: grid; place-items: center; color: var(--h-mut); }
 
-/* ── Посты: строка, стадии, календарь ── */
+/* ── Посты: строка ── */
 .st { flex: none; display: flex; align-items: center; gap: 4px; padding-right: 4px; font-size: 12.5px; letter-spacing: -.02em; color: var(--h-mut); }
 .st.review { font-weight: 500; color: var(--h-acc); }
 .nh-post em, .txt em { font-style: normal; }
@@ -460,29 +460,50 @@
 .txt.two > span { white-space: normal; line-height: 1.35; }
 .nh-post .nh-ava svg, .nh-list .row > .nh-ava svg, .nh-chosen .nh-ava svg { color: var(--h-ink); }
 .nh .nh-month header .back { width: auto; padding: 0 6px; font-size: 13px; color: var(--h-acc); }
-.nh .nh-stages > div { gap: 4px; margin: 2px -8px 0; }
-.nh .nh-stages > div button { flex: 1 1 0; min-width: 0; min-height: 62px; padding: 6px 8px; border-radius: 16px; font-size: 12.5px; letter-spacing: -.02em; color: var(--h-mut); }
-.nh-stages > div b { display: block; font-size: 26px; line-height: 1.2; font-weight: 600; letter-spacing: -.04em; color: var(--h-ink); }
-.nh .nh-stages [aria-pressed="true"], .nh-stages [aria-pressed="true"] b { background: var(--h-act); color: var(--h-on); }
-.nh .nh-stages > p { margin-top: 8px; font-size: 13px; }
 .nh .nh-day > p { margin: 12px 0 0; font-size: 13px; line-height: 1.4; color: var(--h-mut); }
 .nh .nh-fold { width: 100%; min-height: 48px; margin-top: 14px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: var(--h-mut); }
 .nh .nh-fold + section { margin-top: 10px; }
-.nh section.nh-grid { margin-top: 12px; padding: 14px 10px 12px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
-.nh-grid small { padding-bottom: 4px; font-size: 12px; color: var(--h-mut); }
-.nh .nh-grid button { height: 56px; padding-top: 6px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; gap: 1px; color: var(--h-mut); }
-.nh-grid b { font-size: 15px; font-weight: 500; color: var(--h-ink); }
-.nh-grid .was b { color: var(--h-mut); }
-.nh-grid .now b { font-weight: 600; color: var(--h-acc); }
-.nh-grid button svg { color: var(--h-acc); }
-.nh-grid button span { font-size: 11px; }
-.nh-grid i { min-width: 20px; height: 17px; padding: 0 5px; border-radius: 9px; display: grid; place-items: center; font-style: normal; font-size: 11.5px; font-weight: 600; background: var(--h-lift); color: var(--h-acc); }
-.nh-grid i + svg { width: 10px; height: 10px; }
-.nh .nh-grid [aria-pressed="true"], .nh-grid [aria-pressed="true"] :is(b, svg) { background: var(--h-act); color: var(--h-on); }
-.nh-grid [aria-pressed="true"] i { background: color-mix(in srgb, var(--h-on) 14%, transparent); color: var(--h-on); }
-.nh-grid p { grid-column: 1 / -1; margin: 8px 0 0; font-size: 12px; color: var(--h-mut); }
-.nh-grid p svg { vertical-align: -1px; color: var(--h-acc); }
 .nh-sheet .nh-link { margin-top: 14px; color: inherit; text-decoration: none; }
+
+/* ── Контент-план: пустые дни, загрузка КП, вопросы клиенту ── */
+.nh > .nh-ai + .nh-ai, .nh > .nh-duo + .nh-ai { margin-top: 10px; }
+.nh-list .blank input { width: 100%; height: 44px; padding: 0; border: 0; background: none; color: var(--h-ink); font: inherit; font-size: 16px; letter-spacing: inherit; outline: 0; }
+.nh-list .blank input::placeholder { color: var(--h-acc); opacity: 1; }
+.nh-list .blank .day b { color: var(--h-mut); }
+.nh-list .blank:focus-within { background: var(--h-lift); }
+.nh .nh-late .one { position: relative; display: flex; align-items: center; padding-right: 14px; }
+.nh-late .one + .one::before { content: ''; position: absolute; top: 0; right: 0; left: 14px; border-top: 1px solid var(--h-line); }
+.nh .nh-late .row { flex: 1; min-width: 0; width: auto; }
+.nh .nh-undo { margin-top: 12px; padding: 4px 4px 4px 16px; display: flex; align-items: center; color: var(--h-ink); }
+.nh-undo span { flex: 1; min-width: 0; }
+.nh .nh-undo button { min-width: 44px; min-height: 44px; padding: 0 8px; display: grid; place-items: center; font-weight: 500; color: var(--h-acc); }
+.nh .nh-undo button:last-child { color: var(--h-mut); }
+.nh-drop { position: relative; margin-top: 14px; min-height: 132px; display: grid; place-content: center; justify-items: center; gap: 4px; border-radius: 20px; background: var(--h-lift); text-align: center; cursor: pointer; }
+.nh-drop svg { margin-bottom: 6px; color: var(--h-acc); }
+.nh-drop strong { font-size: 16px; font-weight: 600; }
+.nh-drop span { font-size: 13px; color: var(--h-mut); }
+.nh-drop input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.nh-drop:focus-within { outline: 2px solid var(--h-acc); outline-offset: 2px; }
+.nh-kp .nh-list { margin-top: 12px; border-radius: 20px; background: var(--h-lift); }
+.nh-kp h3 + .nh-list { margin-top: 0; }
+.nh-sheet .nh-kp .row { position: relative; width: 100%; min-height: 62px; padding: 10px 8px 10px 6px; display: flex; align-items: center; gap: 8px; }
+.nh-kp .row + .row::before { left: 58px; }
+.nh-kp em, .nh-text mark { font-style: normal; color: var(--h-acc); }
+.nh-text mark { background: none; }
+.nh-sheet .nh-kp .more { width: 100%; min-height: 48px; text-align: center; font-size: 14px; font-weight: 500; color: var(--h-acc); border-top: 1px solid var(--h-line); }
+.nh-kp .had { margin: 0; padding: 7px 4px; display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 1.35; color: var(--h-mut); }
+.nh-kp .had svg { flex: none; }
+.nh-sheet .nh-kp .had button { min-height: 36px; margin: -7px 0 -7px auto; padding-left: 12px; color: var(--h-acc); }
+.nh-sheet .nh-seg + .nh-list { margin-top: 12px; }
+.nh-sheet .nh-kp .nh-seg { margin-top: 0; }
+/* Список бывает длинным: главная кнопка остаётся под пальцем. */
+.nh-sheet .nh-cta.stick { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 0 0 6px var(--h-solid), 0 14px 0 14px var(--h-solid); }
+.nh-sheet .nh-more { min-height: 44px; margin: -12px 0; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+.nh-asks h3 { line-height: 1.35; }
+.nh-asks label { display: block; }
+.nh-asks label + label { margin-top: 12px; }
+.nh-asks label span { display: block; margin-bottom: 6px; font-size: 14px; line-height: 1.4; }
+textarea.nh-in.short { min-height: 0; }
 
 /* ── Клиенты и карточка клиента ── */
 .nh .nh-search { height: 52px; margin-top: 18px; border-radius: 26px; background: var(--h-glass); }

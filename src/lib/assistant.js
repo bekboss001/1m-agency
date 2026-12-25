@@ -5,6 +5,7 @@
 
 import { supabase } from './supabase'
 import { clip } from '../../server/text.js'
+import { DAY_OFF } from './postDays'
 
 const CHAT = 'id, title, client_id, created_by, updated_at'
 const MESSAGE = 'id, role, content, meta, author_id, created_at, seq'
@@ -124,13 +125,14 @@ export async function stream(body, on) {
 /* ──────────────────────────────── Снимок ─────────────────────────────── */
 
 // Снимок экрана телефона весит мегабайты, а прочитать его можно и в 1400 точек.
-export async function shrink(file) {
+// Странице с таблицей нужно больше: side — длинная сторона.
+export async function shrink(file, side = 1400) {
   const url = URL.createObjectURL(file)
   try {
     const img = new Image()
     img.src = url
     await img.decode()
-    const k = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight))
+    const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight))
     const c = document.createElement('canvas')
     c.width = Math.max(1, Math.round(img.naturalWidth * k))
     c.height = Math.max(1, Math.round(img.naturalHeight * k))
@@ -273,7 +275,7 @@ export function reveal(parts, n) {
 
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
-// Ближайший день, где у клиента ещё нет ни поста, ни съёмки. С завтрашнего:
+// Ближайший рабочий день, где у клиента ещё нет ни поста, ни съёмки. С завтрашнего:
 // ставить на сегодня значило бы назначать задним числом.
 async function freeDay(clientId) {
   const d = new Date()
@@ -287,7 +289,7 @@ async function freeDay(clientId) {
   ])
   const taken = new Set([...(posts.data || []).map(p => p.publish_date), ...(shoots.data || []).map(s => s.shoot_date)])
   for (let i = 0; i < 60; i++) {
-    if (!taken.has(iso(d))) return iso(d)
+    if (d.getDay() !== DAY_OFF && !taken.has(iso(d))) return iso(d)
     d.setDate(d.getDate() + 1)
   }
   return from

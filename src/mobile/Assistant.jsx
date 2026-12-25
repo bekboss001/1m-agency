@@ -148,7 +148,9 @@ export default function Assistant() {
     refreshClient(client.id)
   }, [client])
 
-  // Ссылка из карточки клиента и из «плюса»: ?client=…&do=script
+  // Ссылка из карточки клиента, контент-плана и из «плюса»: ?client=…&do=script.
+  // state.draft — с чего начать строку, do=plan сразу просит план.
+  const [start, setStart] = useState(null)
   useEffect(() => {
     if (talking) return
     const c = params.get('client'), todo = params.get('do')
@@ -156,7 +158,13 @@ export default function Assistant() {
     if (c) { setClientId(c); keep(c) }
     if (MODES[todo]) setMode(todo)
     setParams({}, { replace: true })
+    if (todo === 'plan' && c) setStart(c)
   }, [params, setParams, talking])
+  useEffect(() => {
+    if (!start) return
+    setStart(null)
+    send(ASK.plan, { to: start })
+  }, [start]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const see = useCallback(paths => { if (paths.length) fetchShots(paths).then(s => setShots(x => ({ ...x, ...s }))) }, [])
   const pickClient = c => { setClientId(c); keep(c); close() }
@@ -192,7 +200,7 @@ export default function Assistant() {
     run.current++
     setLive(null); setTyping(false); setPin(null); setFolded(null); setWaiting(false); setSheet(null); setView(null); setMissing(false); setLoading(false)
     const back = !id && passed?.unsent // не отправилось: текст возвращаем в строку
-    setText(back?.text || ''); setPics(back?.pics || []); setFailed(back ? { text: back.error } : null)
+    setText(back?.text || passed?.draft || ''); setPics(back?.pics || []); setFailed(back ? { text: back.error } : null)
     if (id) setMode(null)
     if (!id || id === 'new') {
       shown.current = null
@@ -311,7 +319,7 @@ export default function Assistant() {
     close()
     const free = 4 - pics.length
     if (files.length > free) flash('Не больше четырёх снимков')
-    const made = await Promise.all(files.slice(0, free).map(shrink))
+    const made = await Promise.all(files.slice(0, free).map(f => shrink(f)))
     if (made.includes(null)) flash('Этот файл не открылся')
     setPics(p => [...p, ...made.filter(Boolean)].slice(0, 4))
     field.current?.focus()

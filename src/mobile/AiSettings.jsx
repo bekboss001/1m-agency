@@ -9,7 +9,7 @@ import { Avatar } from './Screen'
 import { dayMonth, plural } from './words'
 import './assistant.css'
 
-const KIND = { trends: 'Обзор трендов', experience: 'Опыт агентства', target: 'Разбор таргета', kpi: 'Разбор KPI' }
+const KIND = { plan: 'Чтение КП', trends: 'Обзор трендов', experience: 'Опыт агентства', target: 'Разбор таргета', kpi: 'Разбор KPI' }
 const money = n => '$' + (n >= 10 ? Math.round(n) : n.toFixed(2).replace('.', ','))
 // Начало месяца по Казахстану: так же считает лимит база (ai_budget_ok).
 const monthStart = () => { const d = new Date(Date.now() + 5 * 3600_000); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 5 * 3600_000).toISOString() }
