@@ -586,27 +586,67 @@ textarea.nh-in { display: block; height: auto; min-height: 108px; padding: 13px 
 
 /* ── Логотип и загрузка ──
  * Форма логотипа — маска, цвет — слой под ней: бледный целиком, яркий поднимается
- * снизу, стоит и уходит вверх. Движется только слой, поэтому телефон не греется.
- * Те же классы рисует index.html до запуска приложения. */
+ * снизу, стоит и тает. Движется только слой, поэтому телефон не греется. */
 .nh-logo {
   position: relative; display: block; width: 80px; aspect-ratio: 419 / 625; overflow: hidden; background: var(--h-ink);
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 419 625'%3E%3Cpath d='M0 15 43 0h73v625H28L30 75 1 85zM140 0h115l22 447h5L304 0h115v625h-79l13-437h-5l-36 437h-65L209 187h-5l15 438h-79z'/%3E%3C/svg%3E");
   -webkit-mask: var(--mark) center / contain no-repeat; mask: var(--mark) center / contain no-repeat;
 }
 .nh-logo.run { background: color-mix(in srgb, var(--h-ink) 17%, transparent); }
-.nh-logo.run::after { content: ''; position: absolute; inset: 0; background: var(--h-ink); animation: nh-fill 2s cubic-bezier(.6,0,.3,1) var(--at, 0s) infinite; }
-@keyframes nh-fill { 0% { transform: translateY(101%); opacity: 1; } 62%, 80% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
+.nh-logo.run::after { content: ''; position: absolute; inset: 0; background: var(--h-ink); animation: nh-fill 2s infinite; }
+@keyframes nh-fill { 0% { transform: translateY(101%); opacity: 1; animation-timing-function: cubic-bezier(.45,.05,.3,1); } 60%, 80% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
 .nh-load { min-height: 60vh; display: grid; place-items: center; animation: nh-in .3s ease .2s backwards; }
 .nh-load .nh-logo { width: 54px; }
-.nh-load.full { position: fixed; inset: 0; z-index: 10; min-height: 0; animation: none; background: var(--h-bg) var(--h-pic) 50% 0 / cover; }
-.nh-load.full .nh-logo { width: 80px; }
 :root[data-skin] { --h-pic: url(./bg-dark.webp); }
 :root[data-skin="burgundy"] { --h-pic: url(./bg-burgundy.webp); }
 :root[data-skin="light"] { --h-pic: url(./bg-light.webp); }
-/* На компьютере приложение чёрное в любой теме, загрузка тоже. */
+/* ── Заставка ──
+ * Слои снизу вверх: фон темы, копия формы входа (.ghost), логотип. Классы ставит
+ * lib/splash.js: out — уходим в приложение, land — садимся на экран входа,
+ * door — только что улетели с него. */
+#splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; overflow: hidden; }
+#splash[hidden] { display: none; }
+#splash::before { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; background: var(--h-bg) var(--h-pic) 50% 0 / cover; }
+#splash > .nh-logo, #splash > .nh-logo::after { transition: background-color .4s .1s; }
+#splash.out, #splash.land { pointer-events: none; }
+
+/* В приложение: логотип чуть отходит и летит на зрителя, фон тает следом. */
+#splash.out > .nh-logo { animation: nh-through .72s forwards; }
+#splash.out::before { animation: nh-gone .42s ease .26s forwards; }
+@keyframes nh-through {
+  0% { transform: none; opacity: 1; animation-timing-function: cubic-bezier(.3,0,.4,1); }
+  28% { transform: scale(.88); opacity: 1; animation-timing-function: cubic-bezier(.6,0,.9,.6); }
+  100% { transform: scale(15); opacity: 0; }
+}
+@keyframes nh-gone { to { opacity: 0; } }
+/* Экран под ним поднимается по частям, сверху вниз. translate и opacity, не
+   transform: у частей экрана он бывает свой. */
+.nh-open .nh:not(.nh-welcome) > * { animation: nh-rise .62s cubic-bezier(.2,.8,.2,1) .3s backwards; }
+.nh-open .nh > :nth-child(2) { animation-delay: .35s; }
+.nh-open .nh > :nth-child(3) { animation-delay: .4s; }
+.nh-open .nh > :nth-child(n+4) { animation-delay: .45s; }
+.nh-open .nh-bar { animation: nh-dock .6s cubic-bezier(.2,.8,.2,1) .4s backwards; }
+@keyframes nh-rise { from { opacity: 0; translate: 0 26px; } }
+@keyframes nh-dock { from { opacity: 0; translate: 0 90px; } }
+
+/* На экран входа: свой логотип там ждёт, пока прилетит этот. */
+#splash.land::before { animation: nh-gone .4s ease forwards; }
+.nh-landing .nh-welcome .mark .nh-logo { visibility: hidden; }
+.nh-landing .nh-welcome section { animation: nh-rise .56s cubic-bezier(.2,.8,.2,1) .1s backwards; }
+
+/* С экрана входа: форма опускается, её фон переходит в фон заставки. */
+#splash .ghost { position: absolute; inset: 0; pointer-events: none; }
+#splash .ghost .nh-bg { animation: nh-gone .45s ease .05s forwards; }
+#splash .ghost .nh-welcome { margin-top: var(--up, 0); }
+#splash .ghost .mark .nh-logo { visibility: hidden; }
+#splash .ghost section { animation: nh-drop .4s cubic-bezier(.5,0,.8,.4) forwards; }
+@keyframes nh-drop { to { opacity: 0; translate: 0 60px; } }
+
+/* На компьютере приложение чёрное в любой теме, загрузка тоже. Экран входа и
+   кабинет клиента цветные, поэтому на пути к ним и от них логотип меняет цвет. */
 @media (min-width: 769px) {
-  .nh-load { --h-ink: #fff; }
-  .nh-load.full { background: #070707; }
+  .nh-load, #splash:not(.door, .land) > .nh-logo { --h-ink: #fff; }
+  #splash::before { background: #070707; }
   .nh-desk .nh-load { --h-ink: inherit; }
 }
 
@@ -643,4 +683,8 @@ textarea.nh-in { display: block; height: auto; min-height: 108px; padding: 13px 
 .nh-list .day small { display: block; margin-top: 1px; font-size: 11.5px; letter-spacing: -.02em; color: var(--h-mut); }
 .nh-list .day.now :is(b, small) { color: var(--h-acc); }
 @media (min-width: 769px) { .nh.nh-cabinet { padding-top: 28px; } }
-@media (prefers-reduced-motion: reduce) { .nh-logo.run::after { animation: nh-pulse 2s ease-in-out infinite; } }
+@media (prefers-reduced-motion: reduce) {
+  .nh-logo.run::after { animation: nh-pulse 2s ease-in-out infinite; }
+  #splash.out > .nh-logo, #splash.out::before { animation: nh-gone .25s ease forwards; }
+  .nh-open :is(.nh > *, .nh-bar) { animation: none !important; }
+}

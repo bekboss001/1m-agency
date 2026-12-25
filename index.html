@@ -24,8 +24,9 @@
     </style>
   </head>
   <body>
-    <!-- Загрузка, пока не запустилось приложение: те же классы, что в components/Logo.jsx. -->
-    <div id="root"><div class="nh-load full" data-boot role="status" aria-label="Загружаем"><span class="nh-logo run"></span></div></div>
+    <div id="root"></div>
+    <!-- Заставка. Вид в src/mobile/home.css, показом и уходом управляет src/lib/splash.js. -->
+    <div id="splash" role="status" aria-label="Загружаем"><span class="nh-logo run"></span></div>
     <script>
       // Ставим тему до первого кадра: если ждать React, человек с ночной темой
       // увидит вспышку светлого экрана.
@@ -40,7 +41,6 @@
           document.documentElement.setAttribute('data-skin', s)
           var m = document.querySelector('meta[name="theme-color"]')
           if (m) m.content = innerWidth > 768 ? '#070707' : { light: '#F7D9C6', dark: '#4A2716', burgundy: '#4C101C' }[s]
-          document.querySelector('.nh-logo').style.setProperty('--at', '-' + Math.round(performance.now() % 2000) + 'ms')
         } catch (e) {}
       })()
     </script>
@@ -100,7 +100,7 @@
         setTimeout(function () {
           try {
             var root = document.getElementById('root')
-            if (root && root.childNodes.length && !root.querySelector('[data-boot]')) sessionStorage.removeItem(KEY)
+            if (root && root.childNodes.length) sessionStorage.removeItem(KEY)
           } catch (e) {}
         }, 5000)
       })()

@@ -11,6 +11,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { leaveDoor } from '../lib/splash'
 import { Loading } from '../components/Logo'
 import Welcome, { Field, authError } from '../components/Welcome'
 import { inviteInfo, acceptInvite, rememberInvite, pendingInvite } from '../lib/clientPortal'
@@ -39,11 +40,11 @@ export default function InvitePage({ session }) {
     setBusy(true)
     setError('')
     const r = await acceptInvite(token)
-    setBusy(false)
-    if (r.error) { setError(r.error); return }
+    if (r.error) { setBusy(false); setError(r.error); return }
     // Полная перезагрузка: профиль читается при входе в приложение, и
     // новая роль должна подхватиться сразу.
-    window.location.assign('/')
+    const ms = leaveDoor(document.querySelector('#root .nh-welcome')?.parentElement, { stay: true })
+    setTimeout(() => window.location.assign('/'), ms)
   }
 
   // Вернулись из письма подтверждения уже вошедшими — принимаем сами.

@@ -1,28 +1,39 @@
 // Экран до входа в приложение: вход, приглашение клиента, заявка на
 // рассмотрении. Сверху логотип, снизу панель с формой, под большим пальцем.
-// Пока ждём ответа, логотип заполняется, как при загрузке.
+// Пока ждём ответа, логотип заполняется, как при загрузке. Когда человек вошёл,
+// логотип улетает в середину и становится заставкой (lib/splash.js).
 
-import { useState } from 'react'
+import { useState, useRef, useLayoutEffect } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { useTheme } from '../lib/ThemeContext'
+import { leaveDoor } from '../lib/splash'
 import HomeBackdrop from '../mobile/HomeBackdrop'
 import { SKINS } from '../mobile/HomeThemes'
 import Logo from './Logo'
 
-export default function Welcome({ busy, title, lead, children }) {
+/** entered — «человек вошёл?», спрашиваем в момент закрытия экрана. */
+export default function Welcome({ busy, title, lead, entered, children }) {
   const { skin } = useTheme()
+  const door = useRef(null)
+  const ask = useRef(entered)
+  ask.current = entered
+  // Снимок формы нужен до того, как React её уберёт: это и есть уборка layout-эффекта.
+  useLayoutEffect(() => {
+    const el = door.current
+    return () => { if (ask.current?.()) leaveDoor(el) }
+  }, [])
   return (
-    <>
+    <div ref={door}>
       <HomeBackdrop skin={skin} src={SKINS[skin].bg} />
       <main className="nh nh-welcome">
-        <div className="mark"><Logo key={busy ? 'run' : 'still'} busy={busy} fresh /></div>
+        <div className="mark"><Logo key={busy ? 'run' : 'still'} busy={busy} /></div>
         <section className="nh-card">
           {title && <h1>{title}</h1>}
           {lead && <p>{lead}</p>}
           {children}
         </section>
       </main>
-    </>
+    </div>
   )
 }
 

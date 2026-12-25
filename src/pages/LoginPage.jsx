@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import Welcome, { Field, authError } from '../components/Welcome'
 
@@ -9,6 +9,7 @@ export default function LoginPage() {
   const [done, setDone] = useState('')
   const [busy, setBusy] = useState(false)
   const register = mode === 'register'
+  const entered = useRef(false)
 
   const set = k => e => setForm(f => ({ ...f, [k]: e.target.value }))
   const turn = to => { setMode(to); setError(''); setDone('') }
@@ -18,17 +19,21 @@ export default function LoginPage() {
     setBusy(true)
     setError('')
     setDone('')
+    // Сессия и ответ приходят почти разом: экран может закрыться и до ответа, и
+    // сразу после. Поэтому «вошёл» снимаем, только если войти не вышло.
+    entered.current = true
     const email = form.email.trim()
-    const { error: err } = register
+    const { data, error: err } = register
       ? await supabase.auth.signUp({ email, password: form.password, options: { data: { full_name: form.name.trim() } } })
       : await supabase.auth.signInWithPassword({ email, password: form.password })
     setBusy(false)
+    entered.current = !err && Boolean(data?.session || !register)
     if (err) { setError(authError(err)); return }
-    if (register) { setMode('login'); setDone('Аккаунт создан. Откройте письмо, чтобы подтвердить почту, и войдите.') }
+    if (register && !data?.session) { setMode('login'); setDone('Аккаунт создан. Откройте письмо, чтобы подтвердить почту, и войдите.') }
   }
 
   return (
-    <Welcome busy={busy} title={register ? 'Новый аккаунт' : 'Вход'}>
+    <Welcome busy={busy} title={register ? 'Новый аккаунт' : 'Вход'} entered={() => entered.current}>
       <form onSubmit={submit}>
         {done && <p className="say" role="status">{done}</p>}
         {register && <Field label="Имя" type="text" autoComplete="name" value={form.name} onChange={set('name')} required />}
