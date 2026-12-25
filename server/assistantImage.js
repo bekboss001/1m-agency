@@ -1,14 +1,16 @@
-// Картинки помощника: рисует и правит модель OpenAI через Vercel AI Gateway.
+// Картинки помощника: рисует и правит модель Flux через Vercel AI Gateway.
 //
 // Отдельного ключа не нужно: Vercel сам подписывает запрос функции (OIDC), а
 // деньги списывает со счёта Gateway. AI_GATEWAY_API_KEY нужен, только если
 // подпись в проекте выключена.
+//
+// Модель выбрана из тех, что входят в бесплатные 5 $ в месяц. Модели OpenAI и
+// Google туда не входят: для них надо пополнять счёт.
 
 const GATEWAY = 'https://ai-gateway.vercel.sh/v1/images'
-// Новую картинку рисует быстрая модель, готовую аккуратнее правит вторая. Цена одна.
-const MODEL = { draw: 'openai/gpt-image-2.6-flare', edit: 'openai/gpt-image-2.6-sunburst' }
-const PRICE = { input: 5, output: 30 } // $ за миллион токенов
-const USUAL = 0.045                    // если расход в ответе не назван
+const MODEL = 'bfl/flux-2-pro'
+const EDITOR = 'bfl/flux-kontext-pro' // правит, если первая не взялась
+const COST = 0.045                    // $ за картинку, проверено 25.12.2026
 const TIMEOUT = 170_000
 
 // Стороны кратны 16. Второй размер — запасной, его знают все модели.
@@ -41,12 +43,11 @@ export async function drawImage({ key, prompt, shape, sources = [], signal }) {
   const [size, spare] = SHAPES[shape] || SHAPES.feed
   const edit = sources.length > 0
   const base = {
-    model: edit ? MODEL.edit : MODEL.draw, prompt,
+    model: MODEL, prompt,
     ...(edit && { images: sources.map(s => ({ image_url: `data:${s.media_type};base64,${s.data}` })) }),
   }
-  const light = { quality: 'medium', output_format: 'jpeg', output_compression: 86 }
   // Не подошёл размер или параметр — пробуем проще: за отказ денег не берут.
-  const tries = [{ ...base, size, ...light }, { ...base, size: spare, ...light }, base]
+  const tries = [{ ...base, size, output_format: 'jpeg' }, { ...base, size }, { ...base, size: spare }, edit ? { ...base, model: EDITOR } : base]
   const stop = AbortSignal.any([AbortSignal.timeout(TIMEOUT), ...(signal ? [signal] : [])])
 
   for (let i = 0; i < tries.length; i++) {
@@ -57,15 +58,16 @@ export async function drawImage({ key, prompt, shape, sources = [], signal }) {
       const detail = (await r.text().catch(() => '')).slice(0, 400)
       console.error('assistant image', r.status, detail)
       const say = explain(r.status, detail)
-      if (r.status === 400 && i < tries.length - 1 && !/правила безопасности|закончились деньги/.test(say)) continue
+      const simpler = [400, 404, 422].includes(r.status) && !/правила безопасности|закончились деньги/.test(say)
+      if (simpler && i < tries.length - 1) continue
       throw fail('gateway ' + r.status, say)
     }
     const body = await r.json().catch(() => null)
     const data = body?.data?.[0]?.b64_json
     if (!data) throw fail('gateway: empty', explain(0, ''))
-    const u = body.usage
-    const cost = u?.output_tokens ? ((u.input_tokens || 0) * PRICE.input + u.output_tokens * PRICE.output) / 1e6 : USUAL
-    return { media_type: kindOf(data), data, cost }
+    const media_type = kindOf(data)
+    console.log('assistant image:', tries[i].model, edit ? 'edit' : 'draw', 'try', i + 1, media_type, Math.round(data.length * 0.75 / 1024) + ' KB')
+    return { media_type, data, cost: COST }
   }
 }
 
