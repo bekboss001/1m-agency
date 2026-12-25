@@ -371,7 +371,7 @@ async function talk({ body, text, shots, db, url, headers, user, apiKey, metaTok
       if (final.stop_reason !== 'tool_use') break
 
       const calls = final.content.filter(b => b.type === 'tool_use')
-      const results = await Promise.all(calls.map(call => runTool(call, { blocks, client, meta, db, user, metaToken, cards, send })))
+      const results = await Promise.all(calls.map(call => runTool(call, { blocks, client, meta, db, user, metaToken, cards, send, at: answer.length })))
       // Все карточки показаны, добавить к ним нечего: ещё один круг был бы пустой тратой.
       if (calls.every((c, i) => CARDS.has(c.name) && !results[i].is_error)) break
       messages.push({ role: 'assistant', content: final.content }, { role: 'user', content: results })
@@ -433,7 +433,8 @@ async function runTool(call, ctx) {
       const data = validCard(call.name, input, ctx.blocks)
       if (!data) { send({ drop: call.id }); return reply('Карточка не собралась: проверь обязательные поля и названия блоков и вызови ещё раз.', true) }
       const card = { id: call.id, name: call.name, data }
-      ctx.cards.push(card)
+      // at — место карточки в тексте ответа: текст после неё останется после неё.
+      ctx.cards.push({ ...card, at: ctx.at })
       send({ card })
       return reply('Карточка показана сотруднику.')
     }

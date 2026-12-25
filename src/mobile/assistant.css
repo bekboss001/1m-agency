@@ -1,7 +1,6 @@
 /* Экран «Помощник». Цвета, стекло и кнопки общие с остальными экранами (home.css). */
 
 .nh.as { padding-bottom: calc(184px + env(safe-area-inset-bottom)); }
-.nh.as.talk { min-height: 100dvh; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .as .nh-top p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nh.as:not(.talk) .nh-top h1 { white-space: normal; }
 .as.talk .nh-top h1 { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -20,7 +19,6 @@
   position: fixed !important; z-index: 40; left: 14px; right: 14px; bottom: calc(90px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; padding: 6px; border-radius: 30px;
   background: var(--h-sheet); box-shadow: var(--h-depth), inset 0 0 0 1px var(--h-track); -webkit-backdrop-filter: blur(20px) saturate(145%); backdrop-filter: blur(20px) saturate(145%);
 }
-.as-write.low { bottom: calc(12px + env(safe-area-inset-bottom)); }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .as-write { background: var(--h-solid); } }
 @media (prefers-reduced-transparency: reduce) { .as-write { background: var(--h-solid); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .as-write:focus-within { box-shadow: var(--h-depth), inset 0 0 0 1.5px var(--h-acc); }
@@ -37,8 +35,45 @@
 .nh .as-write .with span button { position: absolute; top: -8px; right: -8px; width: 28px; height: 28px; border: 4px solid transparent; border-radius: 50%; background: var(--h-act) padding-box; color: var(--h-on); display: grid; place-items: center; }
 
 /* ── Разговор ── */
-.as-talk { margin-top: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
-.as-talk .end { height: 1px; margin-top: -18px; scroll-margin-bottom: calc(104px + env(safe-area-inset-bottom)); }
+/* Экран стоит, едет только переписка. Под шапкой и у строки ввода она растворяется,
+   поэтому подложка им не нужна и фон темы виден целиком. */
+.nh.as.talk {
+  --head: calc(14px + env(safe-area-inset-top)); --foot: calc(12px + env(safe-area-inset-bottom)); --write: 58px;
+  position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: 100dvh; min-height: 0; margin: 0; padding: 0; overflow: hidden;
+}
+.nh.as.talk > .as-room {
+  position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior: contain; overflow-anchor: none; scrollbar-width: none;
+  padding: calc(var(--head) + 64px) calc(16px + env(safe-area-inset-right)) calc(var(--foot) + var(--write) + 20px) calc(16px + env(safe-area-inset-left));
+  --cover: linear-gradient(transparent calc(var(--head) + 44px), #000 calc(var(--head) + 66px), #000 calc(100% - var(--foot) - var(--write) - 14px), transparent calc(100% - var(--foot) - var(--write) + 14px));
+  -webkit-mask-image: var(--cover); mask-image: var(--cover);
+}
+.as-room::-webkit-scrollbar { display: none; }
+.nh.as.talk > .nh-top { position: absolute; top: var(--head); left: calc(16px + env(safe-area-inset-left)); right: calc(16px + env(safe-area-inset-right)); pointer-events: none; }
+.as.talk > .nh-top button { pointer-events: auto; }
+.as.talk > .as-write { position: absolute !important; bottom: var(--foot); }
+.nh.as.talk > .as-down {
+  position: absolute; left: 50%; bottom: calc(var(--foot) + var(--write) + 12px); width: 42px; height: 42px; margin-left: -21px; background: var(--h-solid);
+  opacity: 0; scale: .8; pointer-events: none; transition: opacity .22s, scale .22s;
+}
+.nh.as.talk > .as-down.on { opacity: 1; scale: 1; pointer-events: auto; }
+/* Размытие под каждой карточкой при прокрутке дорого, а фон и так ровный. */
+.as-room .nh-card { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+.as-room .w { animation: nh-in .42s ease; }
+.as-room .me.sent { animation: as-sent .38s cubic-bezier(.2,.8,.2,1); transform-origin: 100% 100%; }
+@keyframes as-sent { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+.as-room .ai.fresh > :is(.as-card, .as-copy, .as-src, small, .as-busy), .as-next, .as-busy span { animation: nh-in .4s ease; }
+/* Кнопки готовой карточки выезжают, а не выскакивают. */
+.as-card .tail { margin: 0 -16px; display: grid; grid-template-rows: 1fr; }
+.as-card .tail > div { min-width: 0; min-height: 0; padding: 0 16px; }
+.as-card.fresh .tail { animation: as-tail .42s cubic-bezier(.2,.8,.2,1); }
+.as-card.fresh .tail > div { overflow: hidden; }
+@keyframes as-tail { from { grid-template-rows: 0fr; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .as-room :is(.w, .me.sent, .ai.fresh > *, .tail), .as-next, .as-busy span { animation: none !important; }
+  .nh.as.talk > .as-down { transition: none; }
+}
+.as-talk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .as-talk small { font-size: 12px; color: var(--h-mut); }
 .as-talk .me { justify-self: end; max-width: 86%; display: grid; justify-items: end; gap: 6px; }
 .as-talk .me p { margin: 0; padding: 11px 16px; border-radius: 22px 22px 7px 22px; background: var(--h-act); color: var(--h-on); font-size: 15px; line-height: 1.42; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -60,12 +95,12 @@
 .nh section.as-card { margin: 0; padding: 0 16px; }
 .as-card header { padding: 15px 0 12px; }
 .as-card header strong { display: block; font-size: 17px; line-height: 1.3; font-weight: 600; letter-spacing: -.015em; }
-.as-card header span { display: block; margin-top: 2px; font-size: 13px; color: var(--h-mut); }
+.as-card header > span { display: block; margin-top: 2px; font-size: 13px; color: var(--h-mut); }
 .as-card .say { padding: 11px 0 13px; border-top: 1px solid var(--h-line); }
 .as-card .say > div { display: flex; gap: 9px; font-size: 13px; }
 .as-card .say b { font-weight: 600; color: var(--h-acc); }
 .as-card .say > div span { color: var(--h-mut); font-variant-numeric: tabular-nums; }
-.as-card .say p, .as-card .copy { margin: 4px 0 0; font-size: 16px; line-height: 1.5; text-wrap: pretty; white-space: pre-wrap; overflow-wrap: anywhere; }
+.as-card .say p, .as-card .copy { margin: 4px 0 0; font-size: 16px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .as-card .copy { margin: 0; padding: 12px 0 14px; border-top: 1px solid var(--h-line); }
 .as-card .tip { margin: 0; padding: 12px 0 14px; border-top: 1px solid var(--h-line); font-size: 13.5px; line-height: 1.48; color: var(--h-mut); }
 .nh .as-card .ask { width: 100%; min-height: 46px; display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--h-line); font-size: 14px; font-weight: 500; color: var(--h-acc); }
@@ -100,7 +135,8 @@
 
 @media (min-width: 769px) {
   .nh-desk .nh.as { min-height: 100%; padding-bottom: 110px; }
-  .as-write, .as-write.low { bottom: 20px; max-width: 608px; }
+  .as-write { bottom: 20px; max-width: 608px; }
+  .nh-desk .nh.as.talk { --head: 24px; --foot: 20px; position: relative; height: 100%; min-height: 0; margin: 0 auto; padding: 0; }
 }
 @media (max-width: 374px) {
   .nh .as-quick button { min-height: 100px; padding: 13px 13px 12px; }

@@ -165,6 +165,75 @@ export function fillGaps(name, d, answers) {
 export const scriptText = d => [d.title, ...d.lines.map(l => `${l.role}, ${mmss(l.from)}–${mmss(l.to)}\n${plain(l.text)}`)].join('\n\n')
 export const ideaText = i => [i.title, i.hook && `Хук: ${i.hook}`, i.why].filter(Boolean).join('\n')
 
+/* ───────────────────────────── Ответ по частям ───────────────────────── */
+
+/** Разметку модель иногда ставит, а показывать её негде. */
+export const clean = t => String(t ?? '').replace(/\*\*/g, '').replace(/^#{1,4}(\s+|$)/gm, '')
+
+/** Ответ по порядку: текст и карточки так, как их писали (at — место карточки в тексте). */
+export function partsOf(m) {
+  const text = m.content || '', out = []
+  let from = 0
+  const say = to => { const t = clean(text.slice(from, to)).trim(); if (t) out.push({ id: 't' + from, text: t }); from = to }
+  for (const c of m.meta?.cards || []) {
+    say(Math.max(from, Math.min(c.at ?? text.length, text.length)))
+    out.push({ id: c.id, card: c })
+  }
+  say(text.length)
+  return out
+}
+/** Кадр потока добавляется к тому, что уже пришло. */
+export function addFrame(parts, e) {
+  const last = parts[parts.length - 1]
+  if (e.t) {
+    if (last && !last.card) return [...parts.slice(0, -1), { ...last, raw: last.raw + e.t, text: clean(last.raw + e.t).trimStart() }]
+    const text = clean(e.t).trimStart()
+    return [...parts, { id: 'l' + parts.length, raw: e.t, text }]
+  }
+  if (e.drop) return parts.filter(p => p.id !== e.drop)
+  if (e.card) return parts.some(p => p.id === e.card.id) ? parts.map(p => (p.id === e.card.id ? { ...p, card: e.card } : p)) : [...parts, { id: e.card.id, card: e.card }]
+  return parts
+}
+
+const some = x => (Array.isArray(x) ? x.filter(Boolean) : [])
+// Проходит карточку в том порядке, в каком её читают. cut получает каждый
+// текст и возвращает его видимую часть. У вариантов считаем только первый:
+// остальные человек откроет сам.
+function walk({ name, data }, cut) {
+  const d = data || {}
+  if (name === 'script') return { ...d, title: cut(d.title), lines: some(d.lines).map(l => ({ ...l, text: cut(l.text) })).filter(l => l.text) }
+  if (name === 'text') return { ...d, title: cut(d.title), variants: some(d.variants).map((v, i) => (i ? v : { ...v, text: cut(v.text) })).filter(v => v.text) }
+  if (name === 'ideas') return { ...d, title: cut(d.title), items: some(d.items).map(x => ({ ...x, title: cut(x.title), hook: cut(x.hook), why: cut(x.why) })).filter(x => x.title) }
+  return d
+}
+export function sizeOf(parts) {
+  let n = 0
+  const cut = t => { n += (t || '').length; return t }
+  for (const p of parts) p.card ? walk(p.card, cut) : cut(p.text)
+  return n
+}
+/** Начало текста не длиннее n: по целым словам и без половины метки. */
+export function begin(text, n) {
+  let s = text
+  if (n < text.length) { s = text.slice(0, n); if (!/\s/.test(text[n])) s = s.slice(0, Math.max(0, s.search(/\S*$/))) }
+  const open = s.lastIndexOf('[[')
+  if (open >= 0 && s.indexOf(']]', open) < 0) s = s.slice(0, open)
+  return s.replace(/\[$/, '')
+}
+/** Первые n знаков ответа. whole — часть показана до конца. */
+export function reveal(parts, n) {
+  const out = []
+  let left = n
+  const cut = t => { const s = t || '', now = left > 0 ? begin(s, left) : ''; left -= s.length; return now }
+  for (const p of parts) {
+    if (left <= 0) break
+    if (p.card) { const data = walk(p.card, cut); out.push({ ...p, card: { ...p.card, data }, whole: left >= 0 }) }
+    else { const text = cut(p.text); if (text) out.push({ ...p, text, whole: left >= 0 }) }
+  }
+  // Дописанную карточку показываем целиком: с заметкой и кнопками.
+  return out.map(p => (p.card && p.whole && !p.card.draft ? { ...p, card: parts.find(x => x.id === p.id).card } : p))
+}
+
 /* ───────────────────────────── В работу ──────────────────────────────── */
 
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`

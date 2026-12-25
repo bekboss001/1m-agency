@@ -115,7 +115,7 @@
 .nh-app .nh-top { min-height: 46px; padding-right: 56px; align-items: flex-start; }
 .nh-app .nh-top > div { min-height: 46px; display: grid; align-content: center; }
 .nh-app .nh-desk-only { display: none; }
-.nh-me { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: calc(16px + env(safe-area-inset-right)); padding: 0; border: 0; border-radius: 50%; background: none; font-family: var(--font); }
+.nh-me { position: absolute; top: calc(14px + env(safe-area-inset-top) + var(--h-shift, 0px)); right: calc(16px + env(safe-area-inset-right)); padding: 0; border: 0; border-radius: 50%; background: none; font-family: var(--font); }
 .nh-me:focus-visible { outline: 2px solid var(--h-acc); outline-offset: 2px; }
 .nh-me .nh-ava { width: 46px; height: 46px; box-shadow: 0 0 0 1px var(--h-track); }
 .nh-me[aria-current] .nh-ava { box-shadow: 0 0 0 2px var(--h-ink); }
