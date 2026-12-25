@@ -17,7 +17,7 @@ import MobileProfile from './mobile/MobileProfile'
 import MobileClients from './mobile/MobileClients'
 import MobileSettings from './mobile/MobileSettings'
 import MobileClientCard from './mobile/MobileClientCard'
-import MobileScript from './mobile/MobileScript'
+import Assistant from './mobile/Assistant'
 import SyncCheck from './mobile/SyncCheck'
 import ScreenTable from './desktop/ScreenTable'
 import ScreenPlan from './desktop/ScreenPlan'
@@ -75,7 +75,7 @@ export default function App() {
           <Route path="content"  element={<GuardedRoute perm="content"><Responsive mobile={MobileContent} desktop={ScreenPlan} /></GuardedRoute>} />
           <Route path="shoots"   element={<GuardedRoute perm="shoots"><Responsive mobile={MobileShoots} desktop={ScreenShoots} /></GuardedRoute>} />
           <Route path="target"   element={<GuardedRoute adminOnly><Responsive mobile={MobileTarget} desktop={ScreenTarget} /></GuardedRoute>} />
-          <Route path="chat"     element={<GuardedRoute perm="content"><MobileScript /></GuardedRoute>} />
+          <Route path="chat/:id?" element={<GuardedRoute perm="content"><Assistant /></GuardedRoute>} />
           {/* Календарь и Задачи убраны 02.12.2026: календарь дублировал
               контент-план, задачами не пользовались. Старые закладки не
               должны вести в пустоту. */}

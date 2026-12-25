@@ -1,4 +1,4 @@
-// Настройки на телефоне: заявки, команда, бот. Только для владельца.
+// Настройки на телефоне: заявки, команда, бот, помощник. Только для владельца.
 //
 // Все операции показывают ошибку, если база их отклонила. При запрете со стороны
 // RLS Supabase возвращает успех с пустым результатом, поэтому проверяем не только
@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router-dom'
 import { ChevronRight, Plus, RefreshCw } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { logAction } from '../lib/auditLog'
+import AiSettings from './AiSettings'
 import BotSettings from './BotSettings'
 import HomeSheet from './HomeSheet'
 import { Avatar, Note } from './Screen'
@@ -87,7 +88,7 @@ export default function MobileSettings() {
     <div className="nh">
       <header className="nh-top"><div><h1>Настройки</h1></div></header>
       <div className="nh-seg nh-tabs">
-        {[['requests', 'Заявки', data?.pending.length], ['team', 'Команда'], ['bot', 'Бот']].map(([id, label, n]) => (
+        {[['requests', 'Заявки', data?.pending.length], ['team', 'Команда'], ['bot', 'Бот'], ['ai', 'ИИ']].map(([id, label, n]) => (
           <button key={id} aria-pressed={shown === id} onClick={() => setTab(id)}>{label}{n > 0 && <i>{n}</i>}</button>
         ))}
       </div>
@@ -128,6 +129,7 @@ export default function MobileSettings() {
       )}
 
       {shown === 'bot' && <BotSettings flash={flash} />}
+      {shown === 'ai' && <AiSettings flash={flash} />}
 
       {sheet?.type === 'user' && <UserSheet user={sheet.user} onApprove={approve} onReject={reject} onClose={close} />}
       {sheet?.type === 'person' && <PersonSheet person={sheet.person} onOpen={() => navigate(`/profile?emp=${sheet.person.id}`)} onRemove={removePerson} onClose={close} />}

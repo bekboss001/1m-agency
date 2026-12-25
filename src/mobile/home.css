@@ -552,31 +552,8 @@
 .nh-sync .pair em { font-style: normal; }
 .nh-sync .pair a { flex: none; align-self: flex-start; padding: 12px 0 12px 8px; margin-top: -12px; color: var(--h-acc); text-decoration: none; }
 
-/* ── Сценарист ── */
-.nh-chosen + .nh-brief { margin-top: 12px; }
-.nh-brief { padding: 2px 16px 16px; }
+/* ── Длинные поля и строки истории ── */
 textarea.nh-in { display: block; height: auto; min-height: 108px; padding: 13px 15px; line-height: 1.45; resize: none; }
-.nh .nh-brief .nh-more { margin: 0; }
-.nh .nh-brief .nh-more + h3 { margin-top: 6px; }
-.nh .nh-script { margin-top: 18px; padding: 0 16px 6px; }
-.nh-script header { min-height: 70px; padding: 12px 0; display: flex; align-items: center; gap: 12px; }
-.nh-script .nh-ava { width: 40px; height: 40px; font-size: 16px; }
-.nh .nh-script .ver { flex: none; min-height: 40px; padding: 0 13px; border-radius: 20px; font-size: 13px; background: var(--h-lift); }
-.nh-script .say { padding: 8px 0 14px; border-top: 1px solid var(--h-line); transition: opacity .2s; }
-.nh-script .dim { opacity: .45; }
-.nh-script .say > div { display: flex; align-items: center; gap: 9px; font-size: 13px; }
-.nh-script .say b { font-weight: 600; color: var(--h-acc); }
-.nh-script .say > div span { flex: 1; color: var(--h-mut); font-variant-numeric: tabular-nums; }
-.nh .nh-script .say > div button { width: 44px; height: 36px; margin-right: -10px; display: grid; place-items: center; color: var(--h-mut); }
-.nh-script .say p { margin: 0; font-size: 16px; line-height: 1.5; text-wrap: pretty; }
-.nh .nh-script .gap { display: inline; padding: 1px 6px; border-radius: 7px; background: color-mix(in srgb, var(--h-ring) 22%, transparent); color: var(--h-acc); font-weight: 500; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.nh-script .ask { margin: 0; padding: 12px 0; border-top: 1px solid var(--h-line); font-size: 13px; line-height: 1.45; color: var(--h-acc); }
-.nh-script .wait { padding: 6px 0 14px; display: grid; gap: 12px; }
-.nh-script .wait i { height: 54px; border-radius: 14px; background: var(--h-lift); animation: nh-pulse 1.6s ease-in-out infinite; }
-.nh-send { position: relative; margin-top: 10px; }
-.nh .nh-send .nh-in { height: 54px; padding-right: 60px; border-radius: 27px; }
-.nh .nh-send button { position: absolute; top: 5px; right: 5px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--h-act); color: var(--h-on); }
-.nh-send button:disabled { opacity: .35; }
 .nh-sheet .nh-recent > div { padding: 4px 0; gap: 4px; }
 .nh-sheet .nh-recent .open { flex: 1; min-width: 0; min-height: 52px; display: flex; align-items: center; gap: 12px; }
 .nh-recent .txt > span { white-space: nowrap; }
@@ -590,7 +567,7 @@ textarea.nh-in { display: block; height: auto; min-height: 108px; padding: 13px 
 .nh-desk .nh { max-width: 640px; min-height: 100%; margin: 0 auto; padding: 24px 16px 40px; }
 @media (min-width: 769px) { .nh-over { justify-content: center; } .nh-sheet { max-width: 560px; } }
 
-@media (prefers-reduced-motion: reduce) { .nh-script .wait i { animation: none; } .nh-switch, .nh-switch i { transition: none; } .nh-sheet, .nh-spin, .nh-ring.wait svg, .nh-wait i { animation: none; } .nh-ring circle, .nh-day .num u { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .nh-switch, .nh-switch i { transition: none; } .nh-sheet, .nh-spin, .nh-ring.wait svg, .nh-wait i { animation: none; } .nh-ring circle, .nh-day .num u { transition: none; } }
 
 @media (max-width: 374px) {
   .nh-list .go { display: none; }

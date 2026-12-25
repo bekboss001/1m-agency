@@ -84,7 +84,7 @@ export default function ScreenSettings() {
     ['team', 'Команда', team.team.length],
     ['users', 'Пользователи и права', users.length],
     ['requests', 'Заявки', requests.length || null],
-    ['script', 'Сценарист', null],
+    ['script', 'Помощник', null],
     ['integrations', 'Интеграции', null],
     ['log', 'Журнал', null],
   ]
@@ -185,7 +185,7 @@ function ScriptPrompt({ settings, put, fail }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 860 }}>
       <SectionCard
         title="Инструкция сценариста"
-        subtitle="Блоки сценария и правила письма для вкладки «Сценарист». Меняется здесь и действует со следующего сценария, без выкладки новой версии."
+        subtitle="Блоки сценария и правила письма для помощника. Меняется здесь и действует со следующего сценария, без выкладки новой версии."
       >
         {loading ? (
           <div style={{ fontFamily: FONT, fontSize: 12.5, color: D.mut2 }}>Загружаем шаблон…</div>

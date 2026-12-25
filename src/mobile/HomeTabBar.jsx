@@ -1,6 +1,6 @@
 // Нижняя панель телефона: плавающая, с подписью только у открытого раздела.
 //
-// У владельца четвёртым стоит «Таргет», у остальных «Сценарист» (кому контент закрыт,
+// У владельца четвёртым стоит «Таргет», у остальных «Помощник» (кому контент закрыт,
 // тому «Профиль»). В профиль ведёт аватар сверху. Остальные разделы в меню; когда
 // открыт один из них, его название стоит на кнопке меню.
 //
@@ -15,7 +15,7 @@ import TabBar from './TabBar'
 
 const fourth = (admin, can) => (admin ? '/target' : can('content') ? '/chat' : '/profile')
 export const inBar = (to, admin, can) => ['/', '/shoots', fourth(admin, can)].includes(to)
-const FOURTH = { '/target': [Target, 'Таргет'], '/chat': [Sparkles, 'Сценарист'], '/profile': [User, 'Профиль'] }
+const FOURTH = { '/target': [Target, 'Таргет'], '/chat': [Sparkles, 'Помощник'], '/profile': [User, 'Профиль'] }
 
 export default function HomeTabBar({ can, admin, here, onMenu, menuOpen, dot }) {
   const navigate = useNavigate()
@@ -28,7 +28,7 @@ export default function HomeTabBar({ can, admin, here, onMenu, menuOpen, dot }) 
   const actions = [
     can('shoots') && { to: withClient('/shoots', 'new=1'), icon: Camera, title: 'Съёмка', hint: 'Поставить в расписание' },
     can('content') && { to: withClient('/content', 'new=1'), icon: FileText, title: 'Пост', hint: 'Добавить в контент-план' },
-    can('content') && { to: withClient('/chat'), icon: Sparkles, title: 'Сценарий', hint: 'Написать с помощью ИИ' },
+    can('content') && { to: withClient('/chat', 'do=script'), icon: Sparkles, title: 'Сценарий', hint: 'Написать с помощью ИИ' },
     admin && !client && { to: '/clients?new=1', icon: Users, title: 'Клиент', hint: 'Завести нового' },
   ].filter(Boolean)
 

@@ -24,7 +24,7 @@ const SECTIONS = [
   { to: '/shoots',     icon: Camera,    label: 'Съёмки',    page: 'shoots' },
   { to: '/target',     icon: Target,    label: 'Таргет',    adminOnly: true },
   { to: '/content',    icon: FileText,  label: 'Контент',   page: 'content' },
-  { to: '/chat',       icon: Sparkles,  label: 'Сценарист', page: 'content' },
+  { to: '/chat',       icon: Sparkles,  label: 'Помощник', page: 'content' },
   { to: '/clients',    icon: Users,     label: 'Клиенты',   page: 'clients' },
   { to: '/profile',    icon: User,      label: 'Профиль' },
   { to: '/sync-check', icon: RefreshCw, label: 'Сверка',    adminOnly: true },
@@ -117,8 +117,8 @@ export default function DashboardLayout({ session }) {
         <Outlet />
         <Me profile={profile} />
       </main>
-      <HomeTabBar can={can} admin={isAdmin} here={hidden.find(x => pathname === x.to)?.label} menuOpen={menuOpen}
-        onMenu={() => setMenuOpen(v => !v)} dot={hidden.some(x => counts[x.to] > 0)} />
+      {!/^\/chat\/./.test(pathname) && <HomeTabBar can={can} admin={isAdmin} here={hidden.find(x => pathname === x.to)?.label} menuOpen={menuOpen}
+        onMenu={() => setMenuOpen(v => !v)} dot={hidden.some(x => counts[x.to] > 0)} />}
       {menuOpen && <MobileMenu onClose={closeMenu} sections={hidden} counts={counts} />}
     </div>
   )
