@@ -191,11 +191,19 @@
 /* ── Нижняя панель ── */
 .nh-bar {
   position: fixed; left: 14px; right: 14px; bottom: calc(12px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; z-index: 50;
-  display: flex; align-items: center; justify-content: space-between; padding: 7px; border-radius: 34px;
+  display: flex; align-items: center; justify-content: space-between; padding: 7px; border-radius: 34px; overflow: hidden;
 }
-.nh-bar .tab { position: relative; width: 52px; height: 52px; border-radius: 26px; display: grid; place-items: center; }
-.nh-bar .tab.on { width: auto; padding: 0 20px 0 17px; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; background: var(--h-act); color: var(--h-on); }
-.nh-bar .tab em { position: absolute; top: 13px; right: 12px; width: 7px; height: 7px; border-radius: 50%; background: var(--h-acc); }
+.nh-bar .tab { position: relative; width: 52px; height: 52px; border-radius: 26px; display: grid; place-items: center; transition: color .14s; }
+.nh-bar .tab.on { width: auto; padding: 0 20px 0 17px; color: var(--h-on); transition: none; }
+/* Подложка лежит под иконками всех разделов: по пути она проходит под ними. */
+.nh-bar .tab > i { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--h-act); opacity: 0; transform-origin: 0 50%; }
+.nh-bar .tab.on > i { opacity: 1; }
+.nh-bar .tab > span { position: relative; display: flex; align-items: center; }
+.nh-bar .tab svg { stroke-width: 1.6; }
+.nh-bar .tab.on svg { stroke-width: 1.8; }
+.nh-bar .tab b { position: absolute; left: 29px; font-size: 14px; font-weight: 500; white-space: nowrap; opacity: 0; transition: opacity .12s; }
+.nh-bar .tab.on b { position: static; margin-left: 8px; opacity: 1; }
+.nh-bar .tab em { position: absolute; top: -3px; left: 18px; width: 7px; height: 7px; border-radius: 50%; background: var(--h-acc); }
 .nh-bar .tab:active { background-color: var(--h-lift); }
 .nh-bar .tab.on:active { filter: brightness(.94); }
 
@@ -687,4 +695,5 @@ textarea.nh-in { display: block; height: auto; min-height: 108px; padding: 13px 
   .nh-logo.run::after { animation: nh-pulse 2s ease-in-out infinite; }
   #splash.out > .nh-logo, #splash.out::before { animation: nh-gone .25s ease forwards; }
   .nh-open :is(.nh > *, .nh-bar) { animation: none !important; }
+  .nh-bar .tab, .nh-bar .tab b { transition: none; }
 }

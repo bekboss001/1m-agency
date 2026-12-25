@@ -7,11 +7,11 @@
 // «+» знает, где его нажали: в съёмках ставит съёмку, в контенте добавляет пост,
 // у владельца в клиентах заводит клиента, в карточке клиента подставляет клиента.
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { Home, Camera, User, Users, LayoutGrid, Target, Plus, FileText, Sparkles, ChevronRight } from 'lucide-react'
 import HomeSheet from './HomeSheet'
-import './home.css'
+import TabBar from './TabBar'
 
 export const inBar = (to, admin) => ['/', '/shoots', admin ? '/target' : '/profile'].includes(to)
 
@@ -41,21 +41,23 @@ export default function HomeTabBar({ can, admin, here, onMenu, menuOpen, dot }) 
     navigate(`${pathname}?${p}`, { replace: true })
   }
 
-  const tab = (to, Icon, label) => (pathname === to
-    ? <button className="tab on" aria-current="page" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}><Icon size={20} strokeWidth={1.8} />{label}</button>
-    : <button className="tab" aria-label={label} onClick={() => navigate(to)}><Icon size={21} strokeWidth={1.6} /></button>)
+  // Название раздела из меню остаётся на кнопке, пока тает после ухода с него.
+  const last = useRef(here)
+  if (here) last.current = here
+
+  const top = () => window.scrollTo({ top: 0, behavior: 'smooth' })
+  const tab = (to, icon, label) => ({ key: to, icon, label, on: pathname === to, onClick: pathname === to ? top : () => navigate(to) })
+  const tabs = [
+    tab('/', Home, 'Главная'),
+    can('shoots') && tab('/shoots', Camera, 'Съёмки'),
+    actions.length > 0 && { key: 'add', icon: Plus, size: 23, name: direct || 'Добавить', onClick: add },
+    admin ? tab('/target', Target, 'Таргет') : tab('/profile', User, 'Профиль'),
+    { key: 'menu', icon: LayoutGrid, label: last.current, on: !!here, name: dot ? 'Меню, есть новое' : 'Меню', dot, expanded: menuOpen, onClick: onMenu },
+  ].filter(Boolean)
 
   return (
     <>
-      <nav className="nh-bar" aria-label="Разделы">
-        {tab('/', Home, 'Главная')}
-        {can('shoots') && tab('/shoots', Camera, 'Съёмки')}
-        {actions.length > 0 && <button className="tab" aria-label={direct || 'Добавить'} onClick={add}><Plus size={23} strokeWidth={1.7} /></button>}
-        {admin ? tab('/target', Target, 'Таргет') : tab('/profile', User, 'Профиль')}
-        <button className={`tab${here ? ' on' : ''}`} aria-label={dot ? 'Меню, есть новое' : 'Меню'} aria-expanded={menuOpen} onClick={onMenu}>
-          <LayoutGrid size={here ? 20 : 21} strokeWidth={here ? 1.8 : 1.6} />{here}{dot && <em />}
-        </button>
-      </nav>
+      <TabBar tabs={tabs} />
 
       {adding && (
         <HomeSheet title="Добавить" onClose={close} cross>

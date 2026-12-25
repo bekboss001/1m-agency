@@ -31,6 +31,7 @@ import HomeBackdrop from '../mobile/HomeBackdrop'
 import HomeSheet from '../mobile/HomeSheet'
 import HomeThemes, { SKINS } from '../mobile/HomeThemes'
 import { Avatar, Num, RowList } from '../mobile/Screen'
+import TabBar from '../mobile/TabBar'
 import { DOW, TYPE, dayMonth, dayMon, dayOf, hm, nPosts, plural } from '../mobile/words'
 
 const SHOWN = 8
@@ -105,11 +106,10 @@ export default function ClientPortal() {
       </main>
 
       {tabs.length > 0 && (
-        <nav className="nh-bar" aria-label="Разделы">
-          {tabs.map(([key, Icon, label]) => (tab === key
-            ? <button key={key} className="tab on" aria-current="page" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}><Icon size={20} strokeWidth={1.8} />{label}</button>
-            : <button key={key} className="tab" aria-label={label} onClick={() => go(key)}><Icon size={21} strokeWidth={1.6} /></button>))}
-        </nav>
+        <TabBar tabs={tabs.map(([key, icon, label]) => ({
+          key, icon, label, on: tab === key,
+          onClick: () => (tab === key ? window.scrollTo({ top: 0, behavior: 'smooth' }) : go(key)),
+        }))} />
       )}
 
       {sheet === 'theme' && <HomeThemes onClose={close} />}
