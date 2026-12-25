@@ -10,7 +10,7 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useProfile } from '../lib/useProfile'
 import { today } from '../lib/tz'
-import { D, ARCHIVO, GROTESK, NUM } from './tokens'
+import { D, FONT, NUM } from './tokens'
 import { Icon } from './ui'
 import CommandPalette from './CommandPalette'
 
@@ -75,12 +75,12 @@ export default function DesktopShell({ session }) {
           <span style={{
             width: 30, height: 30, borderRadius: 9, background: D.lime,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontFamily: ARCHIVO, fontWeight: 900, fontSize: 12,
+            fontFamily: FONT, fontWeight: 700, fontSize: 12,
             letterSpacing: '-0.03em', color: D.onLime,
           }}>
             1M
           </span>
-          <span style={{ fontFamily: ARCHIVO, fontWeight: 900, fontSize: 14, color: D.t1 }}>
+          <span style={{ fontFamily: FONT, fontWeight: 700, fontSize: 14, color: D.t1 }}>
             AGENCY
           </span>
         </div>
@@ -95,7 +95,7 @@ export default function DesktopShell({ session }) {
                 onClick={() => navigate(t.to)}
                 style={{
                   height: 38, padding: '0 15px', borderRadius: 10, border: 'none',
-                  fontFamily: ARCHIVO, fontSize: 14.5, letterSpacing: '-0.01em',
+                  fontFamily: FONT, fontSize: 14.5, letterSpacing: '-0.01em',
                   background: active ? D.active : 'transparent',
                   color: active ? D.white : D.mut,
                   fontWeight: active ? 800 : 600,
@@ -118,22 +118,22 @@ export default function DesktopShell({ session }) {
             }}
           >
             <Icon name="search" size={14} color={D.mut} />
-            <span style={{ fontFamily: GROTESK, fontSize: 12.5, color: D.mut }}>
+            <span style={{ fontFamily: FONT, fontSize: 12.5, color: D.mut }}>
               Клиент, пост, съёмка…
             </span>
             <span style={{
               padding: '2px 6px', borderRadius: 5, background: D.b6,
-              fontFamily: GROTESK, fontSize: 10.5, fontWeight: 700, color: D.mut,
+              fontFamily: FONT, fontSize: 10.5, fontWeight: 700, color: D.mut,
             }}>
               ⌘K
             </span>
           </button>
 
           <div style={{ textAlign: 'right' }}>
-            <div style={{ fontFamily: ARCHIVO, fontWeight: 800, fontSize: 16, color: D.t1, ...NUM }}>
+            <div style={{ fontFamily: FONT, fontWeight: 700, fontSize: 16, color: D.t1, ...NUM }}>
               {shootsToday}
             </div>
-            <div style={{ fontFamily: GROTESK, fontSize: 11, color: D.mut }}>съёмки сегодня</div>
+            <div style={{ fontFamily: FONT, fontSize: 11, color: D.mut }}>съёмки сегодня</div>
           </div>
 
           <span style={{ width: 1, height: 22, background: D.b6, flex: 'none' }} />
@@ -145,15 +145,15 @@ export default function DesktopShell({ session }) {
             <span style={{
               width: 30, height: 30, borderRadius: 9, background: '#1b1b1b',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontFamily: ARCHIVO, fontWeight: 900, fontSize: 12, color: D.t2,
+              fontFamily: FONT, fontWeight: 700, fontSize: 12, color: D.t2,
             }}>
               {initial}
             </span>
             <span style={{ textAlign: 'left' }}>
-              <span style={{ display: 'block', fontFamily: GROTESK, fontSize: 12, fontWeight: 700, color: D.t2 }}>
+              <span style={{ display: 'block', fontFamily: FONT, fontSize: 12, fontWeight: 700, color: D.t2 }}>
                 {name}
               </span>
-              <span style={{ display: 'block', fontFamily: GROTESK, fontSize: 11, color: D.mut }}>
+              <span style={{ display: 'block', fontFamily: FONT, fontSize: 11, color: D.mut }}>
                 {roleLabel}
               </span>
             </span>

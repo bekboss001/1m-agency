@@ -49,7 +49,7 @@ export default function LoginPage() {
           <div style={styles.logoSub}>Marketing Agency</div>
         </div>
 
-        <div style={styles.title} className="bebas">
+        <div style={styles.title}>
           {mode === 'login' ? 'Войти в систему' : 'Регистрация'}
         </div>
 
@@ -96,8 +96,8 @@ export default function LoginPage() {
           {error && <div style={styles.error}>{error}</div>}
           {success && <div style={styles.successMsg}>{success}</div>}
 
-          <button style={styles.btnLogin} type="submit" disabled={loading} className="bebas">
-            {loading ? 'ЗАГРУЗКА...' : mode === 'login' ? 'ВОЙТИ' : 'ЗАРЕГИСТРИРОВАТЬСЯ'}
+          <button style={styles.btnLogin} type="submit" disabled={loading}>
+            {loading ? 'Загрузка…' : mode === 'login' ? 'Войти' : 'Зарегистрироваться'}
           </button>
         </form>
 
@@ -163,22 +163,19 @@ const styles = {
   },
   logoWrap: { textAlign: 'center', marginBottom: 36 },
   logo: {
-    fontFamily: "'Bebas Neue', sans-serif",
     fontSize: 72,
     color: 'var(--accent)',
     lineHeight: 1,
-    letterSpacing: 4,
+    fontWeight: 700, letterSpacing: '-0.04em',
   },
   logoSub: {
-    fontSize: 11,
-    letterSpacing: 5,
-    textTransform: 'uppercase',
+    fontSize: 13,
     color: 'var(--text3)',
     marginTop: 4,
   },
   title: {
-    fontSize: 24,
-    letterSpacing: 2,
+    fontSize: 22,
+    fontWeight: 600,
     textAlign: 'center',
     marginBottom: 28,
     color: 'var(--text)',
@@ -186,10 +183,8 @@ const styles = {
   field: { marginBottom: 14 },
   label: {
     display: 'block',
-    fontSize: 10,
-    fontWeight: 700,
-    letterSpacing: 2,
-    textTransform: 'uppercase',
+    fontSize: 13,
+    fontWeight: 500,
     color: 'var(--text3)',
     marginBottom: 8,
   },
@@ -228,9 +223,8 @@ const styles = {
     color: 'var(--black)',
     border: 'none',
     borderRadius: 12,
-    fontFamily: "'Bebas Neue', sans-serif",
-    fontSize: 20,
-    letterSpacing: 4,
+    fontSize: 16,
+    fontWeight: 600,
     marginTop: 8,
     transition: 'all 0.2s',
     cursor: 'pointer',
@@ -239,6 +233,7 @@ const styles = {
     display: 'flex',
     justifyContent: 'center',
     gap: 8,
+    flexWrap: 'wrap',
     marginTop: 20,
     fontSize: 13,
   },

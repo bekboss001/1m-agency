@@ -2,7 +2,7 @@
 // Список чатов и отправка — только у админа: показывайте кнопку только ему.
 
 import { useState, useEffect } from 'react'
-import { D, GROTESK } from './tokens'
+import { D, FONT } from './tokens'
 import { LimeButton } from './ui'
 import { sendToTelegram, chatsFor } from '../lib/telegramBot'
 import { TOPICS } from '../lib/tgTopics'
@@ -24,7 +24,7 @@ export default function TgSend({ body, topic }) {
   if (!tg) return null
   const chats = tg.chats || []
   if (!chats.length) {
-    return <span style={{ fontFamily: GROTESK, fontSize: 11.5, color: D.quiet, lineHeight: 1.45 }}>{tg.error || `В Telegram можно отправить в чат, где у бота включена тема «${topicName}».`}</span>
+    return <span style={{ fontFamily: FONT, fontSize: 11.5, color: D.quiet, lineHeight: 1.45 }}>{tg.error || `В Telegram можно отправить в чат, где у бота включена тема «${topicName}».`}</span>
   }
 
   async function send() {
@@ -37,14 +37,14 @@ export default function TgSend({ body, topic }) {
   return (
     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
       {chats.length > 1 && (
-        <select value={chatId} onChange={e => setChatId(e.target.value)} style={{ height: 36, flex: 1, minWidth: 0, padding: '0 8px', borderRadius: 10, border: 'none', outline: 'none', background: D.active, color: D.t3, fontFamily: GROTESK, fontSize: 12.5 }}>
+        <select value={chatId} onChange={e => setChatId(e.target.value)} style={{ height: 36, flex: 1, minWidth: 0, padding: '0 8px', borderRadius: 10, border: 'none', outline: 'none', background: D.active, color: D.t3, fontFamily: FONT, fontSize: 12.5 }}>
           {chats.map(c => <option key={c.chat_id} value={String(c.chat_id)}>{c.title}</option>)}
         </select>
       )}
       <LimeButton onClick={send} disabled={sending} style={{ flex: chats.length > 1 ? 'none' : 1 }}>
         {sending ? 'Отправляем…' : chats.length > 1 ? 'В Telegram' : `В Telegram · ${chats[0].title}`}
       </LimeButton>
-      {note && <span style={{ fontFamily: GROTESK, fontSize: 11.5, color: note.bad ? D.err : D.okSoft }}>{note.text}</span>}
+      {note && <span style={{ fontFamily: FONT, fontSize: 11.5, color: note.bad ? D.err : D.okSoft }}>{note.text}</span>}
     </div>
   )
 }

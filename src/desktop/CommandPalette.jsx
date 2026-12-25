@@ -7,13 +7,13 @@ import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { parseYmd } from '../lib/tz'
-import { D, ARCHIVO, GROTESK } from './tokens'
+import { D, FONT } from './tokens'
 import { Icon } from './ui'
 
 const KIND = {
-  client: { label: 'КЛИЕНТ', color: D.lime },
-  post: { label: 'ПОСТ', color: D.warn },
-  shoot: { label: 'СЪЁМКА', color: D.okTeal },
+  client: { label: 'Клиент', color: D.lime },
+  post: { label: 'Пост', color: D.warn },
+  shoot: { label: 'Съёмка', color: D.okTeal },
 }
 
 function fmt(d) {
@@ -124,7 +124,7 @@ export default function CommandPalette({ open, onClose }) {
             placeholder="Клиент, пост, съёмка…"
             style={{
               flex: 1, border: 'none', outline: 'none', background: 'transparent',
-              fontFamily: GROTESK, fontSize: 14.5, color: D.t2,
+              fontFamily: FONT, fontSize: 14.5, color: D.t2,
             }}
           />
           <button onClick={onClose} style={{ background: 'none', border: 'none', color: D.mut, padding: 4 }}>
@@ -134,13 +134,13 @@ export default function CommandPalette({ open, onClose }) {
 
         <div style={{ overflowY: 'auto', padding: 6 }}>
           {query.trim().length < 2 ? (
-            <div style={{ padding: '22px 12px', fontFamily: GROTESK, fontSize: 12.5, color: D.mut2 }}>
+            <div style={{ padding: '22px 12px', fontFamily: FONT, fontSize: 12.5, color: D.mut2 }}>
               Введите хотя бы два символа. Ищем по названию клиента, теме поста и локации съёмки.
             </div>
           ) : loading ? (
-            <div style={{ padding: '22px 12px', fontFamily: GROTESK, fontSize: 12.5, color: D.mut2 }}>Ищем…</div>
+            <div style={{ padding: '22px 12px', fontFamily: FONT, fontSize: 12.5, color: D.mut2 }}>Ищем…</div>
           ) : results.length === 0 ? (
-            <div style={{ padding: '22px 12px', fontFamily: GROTESK, fontSize: 12.5, color: D.mut2 }}>Ничего не нашлось</div>
+            <div style={{ padding: '22px 12px', fontFamily: FONT, fontSize: 12.5, color: D.mut2 }}>Ничего не нашлось</div>
           ) : (
             results.map((r, i) => (
               <button
@@ -156,20 +156,19 @@ export default function CommandPalette({ open, onClose }) {
                 <span style={{ width: 3, height: 22, borderRadius: 2, background: r.color || D.off, flex: 'none' }} />
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={{
-                    display: 'block', fontFamily: GROTESK, fontSize: 13.5, fontWeight: 500, color: D.t2,
+                    display: 'block', fontFamily: FONT, fontSize: 13.5, fontWeight: 500, color: D.t2,
                     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                   }}>
                     {r.title}
                   </span>
                   {r.meta && (
-                    <span style={{ display: 'block', fontFamily: GROTESK, fontSize: 11.5, color: D.mut2, marginTop: 2 }}>
+                    <span style={{ display: 'block', fontFamily: FONT, fontSize: 11.5, color: D.mut2, marginTop: 2 }}>
                       {r.meta}
                     </span>
                   )}
                 </span>
                 <span style={{
-                  fontFamily: ARCHIVO, fontWeight: 700, fontSize: 9,
-                  letterSpacing: '0.1em', color: KIND[r.kind].color, flex: 'none',
+                  fontFamily: FONT, fontWeight: 700, fontSize: 11.5, color: KIND[r.kind].color, flex: 'none',
                 }}>
                   {KIND[r.kind].label}
                 </span>

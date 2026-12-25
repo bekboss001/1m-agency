@@ -98,7 +98,7 @@ export default function InvitePage({ session }) {
         <p style={s.text}>
           Вы вошли как <b>{session.user.email}</b>. Подключить этот аккаунт к кабинету «{info.client_name}»?
         </p>
-        <button style={s.primary} disabled={busy} onClick={accept}>{busy ? 'ПОДКЛЮЧАЕМ…' : 'ПОДКЛЮЧИТЬ'}</button>
+        <button style={s.primary} disabled={busy} onClick={accept}>{busy ? 'Подключаем…' : 'Подключить'}</button>
         <button style={s.link} onClick={async () => { await supabase.auth.signOut(); navigate(`/invite/${token}`, { replace: true }) }}>
           Это не мой аккаунт — выйти
         </button>
@@ -119,7 +119,7 @@ export default function InvitePage({ session }) {
         <Field label="Пароль" type="password" value={form.password} onChange={set('password')} required minLength={8}
           placeholder={mode === 'register' ? 'Не короче 8 символов' : '••••••••'} />
         <button style={s.primary} type="submit" disabled={busy}>
-          {busy ? 'ПОДОЖДИТЕ…' : mode === 'register' ? 'СОЗДАТЬ И ВОЙТИ' : 'ВОЙТИ'}
+          {busy ? 'Подождите…' : mode === 'register' ? 'Создать и войти' : 'Войти'}
         </button>
       </form>
     )
@@ -159,7 +159,7 @@ const s = {
     width: '100%', maxWidth: 420, background: 'var(--surface)', border: '1px solid var(--border)',
     borderRadius: 24, padding: '40px 28px', boxShadow: '0 40px 80px rgba(0,0,0,0.5)',
   },
-  logo: { fontFamily: "'Bebas Neue', sans-serif", fontSize: 56, color: 'var(--accent)', lineHeight: 1, letterSpacing: 4, textAlign: 'center' },
+  logo: { fontSize: 56, color: 'var(--accent)', lineHeight: 1, fontWeight: 700, letterSpacing: '-0.04em', textAlign: 'center' },
   title: { margin: '18px 0 16px', fontSize: 20, fontWeight: 700, textAlign: 'center', color: 'var(--text)' },
   text: { fontSize: 14, lineHeight: 1.55, color: 'var(--text2, var(--text3))', textAlign: 'center', margin: '0 0 18px' },
   tabs: { display: 'flex', gap: 6, marginBottom: 18 },
@@ -168,14 +168,14 @@ const s = {
     background: on ? 'var(--accent)' : 'transparent', color: on ? 'var(--black)' : 'var(--text3)',
     border: on ? 'none' : '1px solid var(--border)',
   }),
-  label: { display: 'block', fontSize: 10, fontWeight: 700, letterSpacing: 2, textTransform: 'uppercase', color: 'var(--text3)', marginBottom: 8 },
+  label: { display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--text3)', marginBottom: 8 },
   input: {
     width: '100%', background: 'var(--black)', border: '1px solid var(--border)', borderRadius: 10,
     padding: '13px 16px', fontSize: 14, color: 'var(--text)', outline: 'none', boxSizing: 'border-box',
   },
   primary: {
     width: '100%', padding: 15, marginTop: 6, background: 'var(--accent)', color: 'var(--black)', border: 'none',
-    borderRadius: 12, fontFamily: "'Bebas Neue', sans-serif", fontSize: 20, letterSpacing: 4, cursor: 'pointer',
+    borderRadius: 12, fontSize: 16, fontWeight: 600, cursor: 'pointer',
   },
   link: { display: 'block', margin: '14px auto 0', background: 'none', border: 'none', color: 'var(--text3)', fontSize: 13, cursor: 'pointer' },
   error: {

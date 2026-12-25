@@ -8,7 +8,7 @@
  * lib/ThemeContext.jsx), здесь только токены --h-*. Волн, свечения по краям и
  * градиентов на тексте нет намеренно. Стиль один на все экраны телефона, на прежнем
  * стекле остался только кабинет клиента.
- * Montserrat 400, 500, 600. */
+ * Шрифт один на всё приложение: --font в index.css. */
 
 :root[data-skin] {
   --h-scheme: dark;
@@ -73,7 +73,7 @@
 }
 
 .nh, .nh-bar, .nh-sheet {
-  font-family: 'Montserrat', -apple-system, system-ui, sans-serif; font-weight: 400; line-height: 1.3; letter-spacing: -.01em;
+  font-family: var(--font); font-weight: 400; line-height: 1.3; letter-spacing: -.01em;
   color: var(--h-ink); -webkit-font-smoothing: antialiased;
 }
 
@@ -325,7 +325,7 @@
 .nh-sheet .nh-seg { margin-top: 18px; }
 .nh-sheet .nh-kill { width: 100%; min-height: 48px; margin-top: 6px; text-align: center; font-size: 14px; font-weight: 500; color: var(--h-bad); }
 .nh-text { margin: 14px 0 0; padding: 14px; max-height: 40dvh; overflow: auto; border-radius: 14px; background: var(--h-lift); font: inherit; font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-.nh-toast { width: max-content; max-width: calc(100vw - 48px); position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 300; padding: 12px 18px; border-radius: 22px; background: var(--h-act); color: var(--h-on); font: 500 14px/1.3 'Montserrat', system-ui, sans-serif; box-shadow: 0 10px 30px rgba(0,0,0,.25); animation: nh-in .2s ease; }
+.nh-toast { width: max-content; max-width: calc(100vw - 48px); position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 300; padding: 12px 18px; border-radius: 22px; background: var(--h-act); color: var(--h-on); font: 500 14px/1.3 var(--font); box-shadow: 0 10px 30px rgba(0,0,0,.25); animation: nh-in .2s ease; }
 
 @keyframes nh-up { from { transform: translateY(40px); opacity: .4; } }
 /* ── Экран «Таргет» ── */

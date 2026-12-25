@@ -6,7 +6,7 @@
 // kpi_adjustments и сразу пересчитывает KPI (src/lib/staffKpi.js).
 
 import { useState } from 'react'
-import { D, ARCHIVO, GROTESK, NUM } from './tokens'
+import { D, FONT, NUM } from './tokens'
 import { Icon, LimeButton } from './ui'
 import { excuseDay, cutPlan, overrideKpi, removeAdjustment } from '../lib/kpiAdjust'
 import { kpiReviewPayload } from '../lib/kpiReview'
@@ -28,12 +28,12 @@ const PRESETS = [
 const btn = (on = false) => ({
   height: 30, padding: '0 11px', borderRadius: 8, border: 'none', cursor: 'pointer',
   background: on ? D.lime : D.input3, color: on ? D.onLime : D.t3,
-  fontFamily: GROTESK, fontSize: 12, fontWeight: on ? 700 : 500,
+  fontFamily: FONT, fontSize: 12, fontWeight: on ? 700 : 500,
 })
 
 const field = {
   height: 32, borderRadius: 8, border: 'none', outline: 'none', padding: '0 10px',
-  background: D.input2, color: D.t2, fontFamily: GROTESK, fontSize: 12.5,
+  background: D.input2, color: D.t2, fontFamily: FONT, fontSize: 12.5,
 }
 
 /** Причина: заготовки и своё поле. onSubmit(reason). */
@@ -90,17 +90,17 @@ export function AdjustModal({ metric, k, emp, month, onClose, onChanged }) {
         borderRadius: 14, background: D.card, boxShadow: `inset 0 0 0 1px ${D.b4}, 0 24px 60px rgba(0,0,0,.6)`,
       }}>
         <div style={{ display: 'flex', alignItems: 'center', padding: '16px 20px', boxShadow: `inset 0 -1px 0 ${D.b2}`, flex: 'none' }}>
-          <span style={{ flex: 1, fontFamily: ARCHIVO, fontWeight: 800, fontSize: 16, color: D.t1 }}>
+          <span style={{ flex: 1, fontFamily: FONT, fontWeight: 700, fontSize: 16, color: D.t1 }}>
             Коррекция · {METRIC_TITLE[metric]}
           </span>
-          <span style={{ fontFamily: ARCHIVO, fontWeight: 800, fontSize: 18, color: D.t2, marginRight: 14, ...NUM }}>
+          <span style={{ fontFamily: FONT, fontWeight: 700, fontSize: 18, color: D.t2, marginRight: 14, ...NUM }}>
             {k.pct === null ? '—' : `${k.pct}%`}
-            {k.override && <span style={{ fontFamily: GROTESK, fontWeight: 500, fontSize: 11.5, color: D.mut2 }}> · авто {k.auto ?? '—'}%</span>}
+            {k.override && <span style={{ fontFamily: FONT, fontWeight: 500, fontSize: 11.5, color: D.mut2 }}> · авто {k.auto ?? '—'}%</span>}
           </span>
           <button onClick={onClose} style={{ background: 'none', border: 'none', color: D.mut, padding: 4 }}><Icon name="close" size={15} /></button>
         </div>
 
-        <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 18, fontFamily: GROTESK }}>
+        <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 18, fontFamily: FONT }}>
           {err && <div style={{ padding: '9px 12px', borderRadius: 9, background: D.errBg, color: D.err, fontSize: 12.5 }}>{err}</div>}
 
           <div style={{ fontSize: 12, color: D.mut2, lineHeight: 1.5 }}>
@@ -173,7 +173,7 @@ export function AdjustModal({ metric, k, emp, month, onClose, onChanged }) {
 
           {/* Итог руками */}
           <div style={{ paddingTop: 14, boxShadow: `0 -1px 0 ${D.b2}` }}>
-            <div style={{ fontSize: 10.5, letterSpacing: '0.14em', color: D.mut2, marginBottom: 8 }}>ИТОГ ВРУЧНУЮ</div>
+            <div style={{ fontSize: 12, color: D.mut2, marginBottom: 8 }}>Итог вручную</div>
             {k.override ? (
               <Line text={`Выставлено ${k.override.pct}% (по данным ${k.auto ?? '—'}%)`} reason={k.override.reason} onUndo={() => run(() => removeAdjustment(k.override.id))} busy={busy} />
             ) : open === 'override' ? (
@@ -251,10 +251,10 @@ export function KpiReview({ onChanged, ...props }) {
   }
 
   return (
-    <div style={{ borderRadius: 14, background: D.card, boxShadow: `inset 0 0 0 1px ${D.b4}`, padding: '18px 20px', fontFamily: GROTESK }}>
+    <div style={{ borderRadius: 14, background: D.card, boxShadow: `inset 0 0 0 1px ${D.b4}`, padding: '18px 20px', fontFamily: FONT }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 10.5, letterSpacing: '0.16em', color: D.mut2 }}>РАЗБОР ИИ</div>
+          <div style={{ fontSize: 12, color: D.mut2 }}>Разбор ии</div>
           <div style={{ fontSize: 12, color: D.mut2, marginTop: 5 }}>
             Что получилось, где просело, что сказать сотруднику и какие пропуски похожи на «не по вине».
           </div>
@@ -274,8 +274,8 @@ export function KpiReview({ onChanged, ...props }) {
 
       {state?.suggestions && (
         <div style={{ marginTop: 16 }}>
-          <div style={{ fontSize: 10.5, letterSpacing: '0.14em', color: D.mut2, marginBottom: 8 }}>
-            ПРЕДЛАГАЕТ ЗАЧЕСТЬ · {state.suggestions.length}
+          <div style={{ fontSize: 12, color: D.mut2, marginBottom: 8 }}>
+            Предлагает зачесть · {state.suggestions.length}
           </div>
           {state.suggestions.length === 0 ? (
             <div style={{ fontSize: 12.5, color: D.mut2 }}>Пропусков, похожих на «не по вине сотрудника», не нашёл.</div>
@@ -308,7 +308,7 @@ export function KpiReview({ onChanged, ...props }) {
       {state?.review && (
         <pre style={{
           margin: '16px 0 0', padding: 14, borderRadius: 10, background: D.ctrl,
-          fontFamily: GROTESK, fontSize: 13, lineHeight: 1.6, color: D.t3, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
+          fontFamily: FONT, fontSize: 13, lineHeight: 1.6, color: D.t3, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
         }}>
           {state.review}
         </pre>

@@ -49,14 +49,8 @@ export const T = {
 export const GLASS = "g-glass"
 export const GLASS_SM = "g-glass-sm"
 
-export const MONO = "'IBM Plex Mono', ui-monospace, monospace"
-export const SANS = "'IBM Plex Sans', system-ui, sans-serif"
-export const OSW = "'Oswald', 'Arial Narrow', sans-serif"
-
-export const mono = (w, size, ls = '.08em') => ({
-  font: `${w} ${size}px ${MONO}`,
-  letterSpacing: ls,
-})
+// Шрифт один на всё приложение, задан в index.css
+export const FONT = 'var(--font)'
 
 /* ---------------------------------------------------------------- Тост */
 

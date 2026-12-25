@@ -4,7 +4,7 @@
 
 import { useState, useEffect } from 'react'
 import { parseYmd } from '../lib/tz'
-import { D, ARCHIVO, GROTESK } from './tokens'
+import { D, FONT } from './tokens'
 import { Icon, LimeButton } from './ui'
 import { fetchShoots } from './data'
 import TgSend from './TgSend'
@@ -107,8 +107,8 @@ export default function ShootsExport({ selected, year, month, employees, onClose
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '16px 20px', borderBottom: `1px solid ${D.b4}`, flex: 'none' }}>
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span style={{ fontFamily: ARCHIVO, fontWeight: 900, fontSize: 17, color: D.t1 }}>Экспорт съёмок</span>
-            <span style={{ fontFamily: GROTESK, fontSize: 12, color: D.quiet }}>
+            <span style={{ fontFamily: FONT, fontWeight: 700, fontSize: 17, color: D.t1 }}>Экспорт съёмок</span>
+            <span style={{ fontFamily: FONT, fontSize: 12, color: D.quiet }}>
               {head}{list ? ` · ${list.length} шт.` : ''} · без отменённых
             </span>
           </div>
@@ -120,7 +120,7 @@ export default function ShootsExport({ selected, year, month, employees, onClose
                 style={{
                   height: 30, padding: '0 12px', borderRadius: 8, border: 'none', cursor: 'pointer',
                   background: scope === k ? D.t1 : 'transparent', color: scope === k ? D.onLime : D.t4,
-                  fontFamily: GROTESK, fontSize: 12.5, fontWeight: 700,
+                  fontFamily: FONT, fontSize: 12.5, fontWeight: 700,
                 }}
               >
                 {l}
@@ -134,11 +134,11 @@ export default function ShootsExport({ selected, year, month, employees, onClose
 
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 20 }}>
           {error ? (
-            <span style={{ fontFamily: GROTESK, fontSize: 13, color: D.err }}>{error}</span>
+            <span style={{ fontFamily: FONT, fontSize: 13, color: D.err }}>{error}</span>
           ) : !list ? (
-            <span style={{ fontFamily: GROTESK, fontSize: 13, color: D.quiet }}>Загружаем…</span>
+            <span style={{ fontFamily: FONT, fontSize: 13, color: D.quiet }}>Загружаем…</span>
           ) : (
-            <pre style={{ margin: 0, fontFamily: GROTESK, fontSize: 12.5, lineHeight: 1.6, color: D.t3, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+            <pre style={{ margin: 0, fontFamily: FONT, fontSize: 12.5, lineHeight: 1.6, color: D.t3, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
               {text}
             </pre>
           )}

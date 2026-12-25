@@ -21,9 +21,10 @@ import { forgetPushDevice } from '../lib/usePush'
 import {
   fetchMyClient, contractPeriod, prevPeriod, nextPeriod, fetchPeriod, fetchShoots, fetchNextShoot, fetchMyAds,
 } from '../lib/clientPortal'
-import { T, SANS, OSW, mono } from '../mobile/ui'
+import { T, FONT } from '../mobile/ui'
 import GlassBackdrop from '../mobile/GlassBackdrop'
 
+const cap = s => (s ? s[0].toUpperCase() + s.slice(1) : '')
 const DOW = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
 const TYPE = { reels: 'Reels', carousel: 'Карусель', post: 'Пост', stories: 'Сторис', story: 'Сторис' }
@@ -67,8 +68,8 @@ export default function ClientPortal() {
         <header style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <span style={{ width: 12, height: 12, borderRadius: 4, flex: 'none', background: client?.color || T.accent }} />
           <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: 'block', font: `700 22px/1.1 ${OSW}`, ...ellipsis }}>{client?.name || '…'}</span>
-            <span style={{ display: 'block', marginTop: 3, color: T.muted, ...mono(500, 9.5, '.14em') }}>КАБИНЕТ КЛИЕНТА · 1M AGENCY</span>
+            <span style={{ display: 'block', font: `700 22px/1.1 ${FONT}`, ...ellipsis }}>{client?.name || '…'}</span>
+            <span style={{ display: 'block', marginTop: 3, color: T.muted, font: `500 12px ${FONT}` }}>Кабинет клиента</span>
           </span>
           <button
             onClick={async () => {
@@ -76,9 +77,9 @@ export default function ClientPortal() {
               await forgetPushDevice()
               await supabase.auth.signOut()
             }}
-            style={{ minHeight: 36, padding: '0 12px', borderRadius: 10, border: `1px solid ${T.soft}`, background: 'transparent', color: T.text2, ...mono(600, 10.5, '.08em') }}
+            style={{ minHeight: 36, padding: '0 12px', borderRadius: 10, border: `1px solid ${T.soft}`, background: 'transparent', color: T.text2, font: `600 13px ${FONT}` }}
           >
-            ВЫЙТИ
+            Выйти
           </button>
         </header>
 
@@ -90,10 +91,10 @@ export default function ClientPortal() {
               style={{
                 flex: '1 0 auto', minHeight: 38, padding: '0 14px', borderRadius: 12, border: 'none',
                 background: tab === k ? T.accent : T.chip, color: tab === k ? T.onAccent : T.text2,
-                ...mono(tab === k ? 700 : 500, 11, '.06em'),
+                font: `${tab === k ? 700 : 500} 13px ${FONT}`,
               }}
             >
-              {label.toUpperCase()}
+              {cap(label)}
             </button>
           ))}
         </nav>
@@ -132,16 +133,16 @@ function Home({ client, today }) {
   return (
     <>
       <Card>
-        <Label>ПАКЕТ</Label>
+        <Label>Пакет</Label>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-          <span style={{ font: `700 30px/1 ${OSW}` }}>{packageLabel(client.package)}</span>
+          <span style={{ font: `700 30px/1 ${FONT}` }}>{packageLabel(client.package)}</span>
           {client.contract_end && <Muted>договор до {dayLong(client.contract_end)}</Muted>}
         </div>
         <Muted>Текущий период: {dayLong(period.startsOn)} — {dayLong(lastDay)}</Muted>
       </Card>
 
       <Card>
-        <Label>ПОСТЫ В ЭТОМ ПЕРИОДЕ</Label>
+        <Label>Посты в этом периоде</Label>
         <Progress done={plan.planDone} total={plan.plan} />
         <Muted>
           {plan.plan
@@ -156,8 +157,8 @@ function Home({ client, today }) {
 
       {norm !== null && (
         <Card>
-          <Label>СТОРИС</Label>
-          <div style={{ font: `500 14px/1.5 ${SANS}` }}>Норма пакета — {norm} в день, кроме среды.</div>
+          <Label>Сторис</Label>
+          <div style={{ font: `500 14px/1.5 ${FONT}` }}>Норма пакета — {norm} в день, кроме среды.</div>
           {!data ? <Muted>Загружаем…</Muted>
             : measured.length === 0
               ? <Muted>Замеры в этом периоде ещё не начались.</Muted>
@@ -171,7 +172,7 @@ function Home({ client, today }) {
       )}
 
       <Card>
-        <Label>БЛИЖАЙШАЯ СЪЁМКА</Label>
+        <Label>Ближайшая съёмка</Label>
         {next === undefined ? <Muted>Загружаем…</Muted>
           : next ? <ShootRow s={next} today={today} />
             : <Muted>Пока не назначена — агентство согласует дату с вами.</Muted>}
@@ -184,12 +185,12 @@ function Home({ client, today }) {
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               {p.avatar_url
                 ? <img src={p.avatar_url} alt="" style={{ width: 38, height: 38, borderRadius: 12, objectFit: 'cover', flex: 'none' }} />
-                : <span style={{ width: 38, height: 38, borderRadius: 12, flex: 'none', background: T.avatar, display: 'flex', alignItems: 'center', justifyContent: 'center', ...mono(700, 13, '0') }}>
+                : <span style={{ width: 38, height: 38, borderRadius: 12, flex: 'none', background: T.avatar, display: 'flex', alignItems: 'center', justifyContent: 'center', font: `700 13px ${FONT}` }}>
                     {(p.name || '?').slice(0, 1).toUpperCase()}
                   </span>}
               <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: 'block', font: `600 14px ${SANS}`, ...ellipsis }}>{p.name}</span>
-                <span style={{ display: 'block', color: T.muted, ...mono(500, 9.5, '.12em') }}>{p.duty.toUpperCase()}</span>
+                <span style={{ display: 'block', font: `600 14px ${FONT}`, ...ellipsis }}>{p.name}</span>
+                <span style={{ display: 'block', color: T.muted, font: `500 12px ${FONT}` }}>{cap(p.duty)}</span>
               </span>
             </div>
           ))}
@@ -229,11 +230,11 @@ function Content({ client, today }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <NavBtn label="‹" aria="Предыдущий период" onClick={() => setPeriod(prevPeriod(client, period))} />
           <span style={{ flex: 1, textAlign: 'center' }}>
-            <span style={{ display: 'block', font: `600 15px ${SANS}` }}>
+            <span style={{ display: 'block', font: `600 15px ${FONT}` }}>
               {dayLong(period.startsOn)} — {dayLong(addDays(period.endsOn, -1))}
             </span>
-            <span style={{ display: 'block', marginTop: 2, color: T.muted, ...mono(500, 9.5, '.12em') }}>
-              {isCurrent ? 'ТЕКУЩИЙ ПЕРИОД' : 'ПЕРИОД ДОГОВОРА'}
+            <span style={{ display: 'block', marginTop: 2, color: T.muted, font: `500 12px ${FONT}` }}>
+              {isCurrent ? 'Текущий период' : 'Период договора'}
               {data ? ` · ${data.posts.length} ПУБЛ. · ВЫШЛО ${published}` : ''}
             </span>
           </span>
@@ -246,22 +247,22 @@ function Content({ client, today }) {
           : byDay.map(([day, posts]) => (
             <Card key={day}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-                <span style={{ font: `700 18px ${OSW}`, color: day === today ? T.accentText : T.text }}>{dm(day)}</span>
-                <span style={{ color: T.muted, ...mono(500, 10, '.1em') }}>{day === today ? 'СЕГОДНЯ' : dow(day).toUpperCase()}</span>
+                <span style={{ font: `700 18px ${FONT}`, color: day === today ? T.accentText : T.text }}>{dm(day)}</span>
+                <span style={{ color: T.muted, font: `500 12px ${FONT}` }}>{day === today ? 'Сегодня' : cap(dow(day))}</span>
               </div>
               {posts.map(p => {
                 const [label, color] = STATUS[p.status] || [p.status, T.muted]
                 return (
                   <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <span style={{ flex: 1, minWidth: 0 }}>
-                      <span style={{ display: 'block', font: `500 14px/1.35 ${SANS}` }}>{p.title || TYPE[p.post_type] || 'Публикация'}</span>
-                      <span style={{ display: 'block', marginTop: 2, color: T.muted, ...mono(500, 9.5, '.1em') }}>
-                        {(TYPE[p.post_type] || p.post_type || '').toUpperCase()}
+                      <span style={{ display: 'block', font: `500 14px/1.35 ${FONT}` }}>{p.title || TYPE[p.post_type] || 'Публикация'}</span>
+                      <span style={{ display: 'block', marginTop: 2, color: T.muted, font: `500 12px ${FONT}` }}>
+                        {TYPE[p.post_type] || p.post_type || ''}
                       </span>
                     </span>
                     {p.ig_permalink
-                      ? <a href={p.ig_permalink} target="_blank" rel="noreferrer" style={{ color, textDecoration: 'none', ...mono(700, 10, '.06em') }}>{label.toUpperCase()} ↗</a>
-                      : <span style={{ color, ...mono(700, 10, '.06em') }}>{label.toUpperCase()}</span>}
+                      ? <a href={p.ig_permalink} target="_blank" rel="noreferrer" style={{ color, textDecoration: 'none', font: `700 12px ${FONT}` }}>{cap(label)} ↗</a>
+                      : <span style={{ color, font: `700 12px ${FONT}` }}>{cap(label)}</span>}
                   </div>
                 )
               })}
@@ -287,7 +288,7 @@ function Shoots({ today }) {
   return (
     <>
       <Card>
-        <Label>ВПЕРЕДИ</Label>
+        <Label>Впереди</Label>
         {ahead.length ? ahead.map(s => <ShootRow key={s.id} s={s} today={today} />)
           : <Muted>Новых съёмок пока не назначено — агентство согласует дату с вами.</Muted>}
       </Card>
@@ -306,12 +307,12 @@ function ShootRow({ s, today, past }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, opacity: past ? 0.7 : 1 }}>
       <span style={{ width: 54, flex: 'none' }}>
-        <span style={{ display: 'block', color: isToday ? T.accentText : T.muted, ...mono(600, 9.5, '.12em') }}>
-          {isToday ? 'СЕГОДНЯ' : dow(s.shoot_date).toUpperCase()}
+        <span style={{ display: 'block', color: isToday ? T.accentText : T.muted, font: `600 12px ${FONT}` }}>
+          {isToday ? 'Сегодня' : cap(dow(s.shoot_date))}
         </span>
-        <span style={{ display: 'block', font: `700 18px ${OSW}` }}>{dm(s.shoot_date)}</span>
+        <span style={{ display: 'block', font: `700 18px ${FONT}` }}>{dm(s.shoot_date)}</span>
       </span>
-      <span style={{ flex: 1, minWidth: 0, font: `400 13.5px/1.4 ${SANS}`, color: T.text2 }}>
+      <span style={{ flex: 1, minWidth: 0, font: `400 13.5px/1.4 ${FONT}`, color: T.text2 }}>
         {[(s.time_start || '').slice(0, 5), s.location].filter(Boolean).join(' · ') || 'Время и место уточняются'}
       </span>
     </div>
@@ -348,10 +349,10 @@ function Ads() {
             style={{
               flex: '1 0 auto', minHeight: 34, padding: '0 12px', borderRadius: 11, border: 'none',
               background: preset === k ? T.accent : T.chip, color: preset === k ? T.onAccent : T.text2,
-              ...mono(preset === k ? 700 : 500, 10.5, '.06em'),
+              font: `${preset === k ? 700 : 500} 13px ${FONT}`,
             }}
           >
-            {label.toUpperCase()}
+            {cap(label)}
           </button>
         ))}
       </div>
@@ -362,26 +363,26 @@ function Ads() {
             : (
               <>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8 }}>
-                  <Metric value={money(m.spend)} label="ПОТРАЧЕНО" accent />
+                  <Metric value={money(m.spend)} label="Потрачено" accent />
                   {ads.goals.filter(g => g.goal !== 'other').map(({ goal, m: gm }) => {
                     const { value, cost } = goalResult(goal, gm)
                     return [
-                      <Metric key={goal} value={goal === 'reach' ? fmtCompact(value) : fmtNum(value)} label={GOALS[goal].resultLabel.toUpperCase()} />,
-                      <Metric key={goal + '-cost'} value={cost ? money(cost) : '—'} label={GOALS[goal].costLabel.toUpperCase()} />,
+                      <Metric key={goal} value={goal === 'reach' ? fmtCompact(value) : fmtNum(value)} label={cap(GOALS[goal].resultLabel)} />,
+                      <Metric key={goal + '-cost'} value={cost ? money(cost) : '—'} label={cap(GOALS[goal].costLabel)} />,
                     ]
                   })}
-                  <Metric value={fmtNum(m.reach)} label="ОХВАТ ВСЕГО" />
+                  <Metric value={fmtNum(m.reach)} label="Охват всего" />
                 </div>
                 {campaigns.length > 0 && (
                   <Card>
-                    <Label>КАМПАНИИ</Label>
+                    <Label>Кампании</Label>
                     {campaigns.map((c, i) => (
                       <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <span style={{ flex: 1, minWidth: 0, font: `500 13.5px/1.35 ${SANS}` }}>{c.name}</span>
+                        <span style={{ flex: 1, minWidth: 0, font: `500 13.5px/1.35 ${FONT}` }}>{c.name}</span>
                         <span style={{ flex: 'none', textAlign: 'right' }}>
-                          <span style={{ display: 'block', ...mono(700, 12, '.02em') }}>{money(c.m.spend)}</span>
-                          <span style={{ display: 'block', color: T.muted, ...mono(500, 9.5, '.06em') }}>
-                            {GOALS[c.goal].label.toUpperCase()} · {goalLine(c.goal, c.m).toUpperCase()}
+                          <span style={{ display: 'block', font: `700 12px ${FONT}` }}>{money(c.m.spend)}</span>
+                          <span style={{ display: 'block', color: T.muted, font: `500 12px ${FONT}` }}>
+                            {GOALS[c.goal].label} · {goalLine(c.goal, c.m)}
                           </span>
                         </span>
                       </div>
@@ -407,17 +408,17 @@ function Card({ children }) {
   )
 }
 
-const Label = ({ children }) => <div style={{ color: T.muted, ...mono(600, 9.5, '.14em') }}>{children}</div>
-const Muted = ({ children }) => <div style={{ font: `400 13px/1.5 ${SANS}`, color: T.muted }}>{children}</div>
+const Label = ({ children }) => <div style={{ color: T.muted, font: `600 12px ${FONT}` }}>{children}</div>
+const Muted = ({ children }) => <div style={{ font: `400 13px/1.5 ${FONT}`, color: T.muted }}>{children}</div>
 
 function Progress({ done, total, unit = '' }) {
   const p = total ? Math.min(100, Math.round((done / total) * 100)) : 0
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-        <span style={{ font: `700 32px/1 ${OSW}` }}>{done}</span>
-        <span style={{ color: T.muted, font: `500 15px ${SANS}` }}>из {total}{unit ? ` ${unit}` : ''}</span>
-        <span style={{ marginLeft: 'auto', color: p >= 100 ? T.accentText : T.text2, ...mono(700, 12, '.04em') }}>{p}%</span>
+        <span style={{ font: `700 32px/1 ${FONT}` }}>{done}</span>
+        <span style={{ color: T.muted, font: `500 15px ${FONT}` }}>из {total}{unit ? ` ${unit}` : ''}</span>
+        <span style={{ marginLeft: 'auto', color: p >= 100 ? T.accentText : T.text2, font: `700 12px ${FONT}` }}>{p}%</span>
       </div>
       <div style={{ marginTop: 10, height: 6, borderRadius: 3, background: T.track, overflow: 'hidden' }}>
         <div style={{ width: `${p}%`, height: '100%', borderRadius: 3, background: T.accent }} />
@@ -429,8 +430,8 @@ function Progress({ done, total, unit = '' }) {
 function Metric({ value, label, accent }) {
   return (
     <div style={{ background: T.surface, border: `1px solid ${T.hair}`, borderRadius: 16, padding: '12px 14px' }}>
-      <div style={{ font: `700 22px ${OSW}`, color: accent ? T.accentText : T.text }}>{value}</div>
-      <div style={{ marginTop: 2, color: T.muted, ...mono(500, 8.5, '.1em') }}>{label}</div>
+      <div style={{ font: `700 22px ${FONT}`, color: accent ? T.accentText : T.text }}>{value}</div>
+      <div style={{ marginTop: 2, color: T.muted, font: `500 12px ${FONT}` }}>{label}</div>
     </div>
   )
 }
@@ -438,7 +439,7 @@ function Metric({ value, label, accent }) {
 function NavBtn({ label, aria, onClick }) {
   return (
     <button onClick={onClick} aria-label={aria} style={{
-      width: 36, height: 36, flex: 'none', borderRadius: 11, border: 'none', background: T.surface2, color: T.text, ...mono(700, 16, '0'),
+      width: 36, height: 36, flex: 'none', borderRadius: 11, border: 'none', background: T.surface2, color: T.text, font: `700 16px ${FONT}`,
     }}>
       {label}
     </button>

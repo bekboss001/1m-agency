@@ -4,7 +4,7 @@
 // inset не влияет на размер элемента, поэтому сетки и высоты остаются ровными.
 
 import { useState } from 'react'
-import { D, ARCHIVO, GROTESK, NUM } from './tokens'
+import { D, FONT, NUM } from './tokens'
 
 // Инлайн-иконки: внешних ассетов в дизайне нет.
 export function Icon({ name, size = 14, stroke = 1.9, color = 'currentColor' }) {
@@ -36,7 +36,7 @@ export function Pill({ active, count, onClick, children }) {
       style={{
         height: 36, padding: '0 13px', borderRadius: 9, border: 'none',
         display: 'flex', alignItems: 'center',
-        fontFamily: GROTESK, fontSize: 12.5,
+        fontFamily: FONT, fontSize: 12.5,
         background: active ? D.lime : D.ctrl,
         color: active ? D.onLime : D.t4,
         fontWeight: active ? 700 : 500,
@@ -63,7 +63,7 @@ export function LimeButton({ onClick, children, height = 36, style, type = 'butt
       style={{
         height, padding: '0 16px', borderRadius: 9, border: 'none',
         background: hover && !disabled ? D.limeHover : D.lime,
-        color: D.onLime, fontFamily: GROTESK, fontWeight: 700, fontSize: 13,
+        color: D.onLime, fontFamily: FONT, fontWeight: 700, fontSize: 13,
         opacity: disabled ? 0.5 : 1,
         transition: 'background 120ms ease',
         ...style,
@@ -85,7 +85,7 @@ export function Select({ value, onChange, options, height = 36, width, muted, st
           height, width: '100%', appearance: 'none', WebkitAppearance: 'none',
           padding: '0 26px 0 10px', borderRadius: 9, border: 'none', outline: 'none',
           background: D.ctrl, color: muted ? D.mut : D.t3,
-          fontFamily: GROTESK, fontSize: 13, cursor: 'pointer',
+          fontFamily: FONT, fontSize: 13, cursor: 'pointer',
         }}
       >
         {options.map(o => (
@@ -111,7 +111,7 @@ export function Input({ value, onChange, placeholder, type = 'text', height = 38
       onBlur={() => setFocus(false)}
       style={{
         height, width: '100%', padding: '0 12px', borderRadius: 9, border: 'none', outline: 'none',
-        background: D.input2, color: D.t2, fontFamily: GROTESK, fontSize: 13.5,
+        background: D.input2, color: D.t2, fontFamily: FONT, fontSize: 13.5,
         boxShadow: focus ? `inset 0 0 0 1px ${D.lime}` : 'none',
         ...style,
       }}
@@ -141,7 +141,7 @@ export function Toggle({ on, onChange }) {
 export function Badge({ color, bg, children }) {
   return (
     <span style={{
-      fontFamily: GROTESK, fontSize: 9, letterSpacing: '0.1em', fontWeight: 700,
+      fontFamily: FONT, fontSize: 11.5, fontWeight: 700,
       padding: '3px 7px', borderRadius: 5, background: bg, color, flex: 'none', whiteSpace: 'nowrap',
     }}>
       {children}
@@ -153,10 +153,10 @@ export function Badge({ color, bg, children }) {
 export function Metric({ value, label, color = D.white, size = 17 }) {
   return (
     <div>
-      <div style={{ fontFamily: ARCHIVO, fontWeight: 800, fontSize: size, color, lineHeight: 1.1, ...NUM }}>
+      <div style={{ fontFamily: FONT, fontWeight: 700, fontSize: size, color, lineHeight: 1.1, ...NUM }}>
         {value}
       </div>
-      <div style={{ fontFamily: GROTESK, fontSize: 10.5, color: D.mut2, marginTop: 2 }}>{label}</div>
+      <div style={{ fontFamily: FONT, fontSize: 10.5, color: D.mut2, marginTop: 2 }}>{label}</div>
     </div>
   )
 }
@@ -188,8 +188,8 @@ export function SectionCard({ title, subtitle, children, style }) {
     }}>
       {(title || subtitle) && (
         <div style={{ marginBottom: 16 }}>
-          {title && <div style={{ fontFamily: ARCHIVO, fontWeight: 800, fontSize: 16, color: D.t1 }}>{title}</div>}
-          {subtitle && <div style={{ fontFamily: GROTESK, fontSize: 12, color: D.mut2, marginTop: 4 }}>{subtitle}</div>}
+          {title && <div style={{ fontFamily: FONT, fontWeight: 700, fontSize: 16, color: D.t1 }}>{title}</div>}
+          {subtitle && <div style={{ fontFamily: FONT, fontSize: 12, color: D.mut2, marginTop: 4 }}>{subtitle}</div>}
         </div>
       )}
       {children}
@@ -201,12 +201,12 @@ export function H1({ children, sub }) {
   return (
     <div>
       <h1 style={{
-        margin: 0, fontFamily: ARCHIVO, fontWeight: 800, fontSize: 26,
+        margin: 0, fontFamily: FONT, fontWeight: 700, fontSize: 26,
         letterSpacing: '-0.02em', color: D.t1,
       }}>
         {children}
       </h1>
-      {sub && <div style={{ fontFamily: GROTESK, fontSize: 12, color: D.mut2, marginTop: 5 }}>{sub}</div>}
+      {sub && <div style={{ fontFamily: FONT, fontSize: 12, color: D.mut2, marginTop: 5 }}>{sub}</div>}
     </div>
   )
 }

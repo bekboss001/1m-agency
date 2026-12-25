@@ -63,7 +63,7 @@ function Notice({ title, text }) {
         width: '100%', maxWidth: 400, padding: '36px 28px', borderRadius: 20, textAlign: 'center',
         background: 'var(--surface, #121316)', border: '1px solid var(--border, #24262b)',
       }}>
-        <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 56, lineHeight: 1, color: 'var(--accent, #c8ff3d)', letterSpacing: 3 }}>1M</div>
+        <div style={{ fontSize: 56, lineHeight: 1, color: 'var(--accent, #c8ff3d)', fontWeight: 700, letterSpacing: '-0.04em' }}>1M</div>
         <div style={{ marginTop: 20, fontSize: 18, fontWeight: 700 }}>{title}</div>
         <div style={{ marginTop: 10, fontSize: 14, lineHeight: 1.55, color: 'var(--text2, #a8abb2)' }}>{text}</div>
         <button

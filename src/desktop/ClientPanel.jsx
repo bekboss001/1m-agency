@@ -127,11 +127,11 @@ export default function ClientPanel({
           <span className="sec-t">Договор</span>
           <div className="line-row">
             <span>Период</span>
-            <span style={{ fontWeight: 800 }}>{r.startsOn ? `${dm(r.startsOn)} – ${dm(r.endsOn)}` : 'дата не указана'}</span>
+            <span style={{ fontWeight: 700 }}>{r.startsOn ? `${dm(r.startsOn)} – ${dm(r.endsOn)}` : 'дата не указана'}</span>
           </div>
           <div className="line-row">
             <span>Договор</span>
-            <span className={contractTone(r) && `c-${contractTone(r)}`} style={{ fontWeight: 800 }}>
+            <span className={contractTone(r) && `c-${contractTone(r)}`} style={{ fontWeight: 700 }}>
               {r.expired ? `истёк ${longDate(r.c.end)}, нужно продлить` : r.contractLeft === null ? 'не указан' : `до ${longDate(r.c.end)} · ${r.contractLeft} дн.`}
             </span>
           </div>
