@@ -50,7 +50,8 @@ export default async function handler(req, res) {
   // Права проверяем не одинаково для всех действий. Перечисление аккаунтов —
   // это обход всех бизнес-портфолио агентства, он остаётся за администратором.
   // Статистику по одному аккаунту смотрит любой сотрудник: её открывают из
-  // карточки клиента, в том числе со своих телефонов. Проверка сверки с КП
+  // карточки клиента, в том числе со своих телефонов, но только по своим
+  // клиентам (проверка ниже). Проверка сверки с КП
   // тоже админская: она читает план и ленту всех клиентов подряд. Вошедший,
   // но не одобренный — не сотрудник и не получает ничего (server/authz.js).
   const profileRes = await fetch(
@@ -113,6 +114,16 @@ export default async function handler(req, res) {
       console.error('instagram accounts:', e)
       return res.status(502).json({ error: 'Не удалось получить список аккаунтов' })
     }
+  }
+
+  // Сотрудник смотрит только аккаунты своих клиентов. Спрашиваем базу под его
+  // же токеном: чужого клиента она не отдаст (db/staff_own_clients.sql).
+  if ((action === 'stats' || action === 'analytics') && !isAdmin(profile)) {
+    const id = String(req.body?.accountId ?? '')
+    const own = /^\d{5,32}$/.test(id) && await fetch(
+      `${supabaseUrl}/rest/v1/clients?select=id&instagram_account_id=eq.${id}&limit=1`, { headers: sbHeaders },
+    ).then(r => (r.ok ? r.json() : []))
+    if (!own?.length) return res.status(403).json({ error: 'Это не ваш клиент' })
   }
 
   /* ──────────────────────── Статистика по аккаунту ──────────────────────── */

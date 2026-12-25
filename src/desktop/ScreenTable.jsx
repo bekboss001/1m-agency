@@ -359,7 +359,7 @@ export default function ScreenTable() {
                 options={[['urgency', 'Срочность'], ['contract', 'Договор'], ['name', 'А-Я']]} />
               <Seg label="Вид" value={ui.view} onChange={v => setUiKey('view', v)}
                 options={[['grid', <LayoutGrid size={15} aria-hidden="true" />, 'Плитки'], ['list', <List size={15} aria-hidden="true" />, 'Список']]} />
-              {canEdit && (
+              {isAdmin && (
                 <button type="button" className="btn-lime" onClick={addClient}>
                   <Plus size={15} strokeWidth={2.8} aria-hidden="true" />Клиент
                 </button>

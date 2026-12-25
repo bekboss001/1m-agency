@@ -97,15 +97,20 @@ export default function MobileShoots() {
   const loadBase = useCallback(async () => {
     if (!canEdit) return
     const now = todayIso()
-    const [c, e, s] = await Promise.all([
+    const until = addDaysIso(now, 30)
+    const [c, e, s, b] = await Promise.all([
       supabase.from('clients').select('id, name, package, smm_id, operator_id, instagram_account_id').eq('is_active', true).order('number'),
       supabase.from('employees').select('id, name, role').order('name'),
       supabase.from('shoots').select('id, client_id, shoot_date, time_start, location, operator_id, smm_id, status')
-        .gte('shoot_date', addDaysIso(now, -SHOOT_LOOKBACK_DAYS)).lte('shoot_date', addDaysIso(now, 30)).neq('status', 'cancelled'),
+        .gte('shoot_date', addDaysIso(now, -SHOOT_LOOKBACK_DAYS)).lte('shoot_date', until).neq('status', 'cancelled'),
+      // Чужие съёмки база не отдаёт, только занятое ими время (db/staff_own_clients.sql).
+      isAdmin ? { data: [] } : supabase.rpc('busy_shoots', { p_from: now, p_to: until }),
     ])
+    const seen = new Set((s.data || []).map(x => x.id))
+    const busy = (b.data || []).filter(x => !seen.has(x.id))
     // Без съёмок «пора снимать» показало бы всех подряд: лучше промолчать.
-    setAll({ clients: c.data || [], employees: e.data || [], near: s.error ? null : s.data || [], loaded: true })
-  }, [canEdit])
+    setAll({ clients: c.data || [], employees: e.data || [], near: s.error ? null : [...(s.data || []), ...busy], loaded: true })
+  }, [canEdit, isAdmin])
 
   useEffect(() => { loadWeek() }, [loadWeek])
   useEffect(() => { loadBase() }, [loadBase])

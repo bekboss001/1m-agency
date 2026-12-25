@@ -55,6 +55,10 @@ export default function ClientDrawer({ client, smms, ops, onPatch, onClose, onAr
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  const { profile } = useProfile()
+  // Команда решает, кто видит клиента, поэтому меняет её владелец.
+  const isAdmin = profile?.role === 'admin'
+
   if (!client) return null
 
   const plan = planState(client)
@@ -232,13 +236,13 @@ export default function ClientDrawer({ client, smms, ops, onPatch, onClose, onAr
           {/* Команда */}
           <Section title="Команда">
             <Row label="СММ">
-              <select value={client.smmId || ''} onChange={e => onPatch(client.id, { smmId: e.target.value })} style={field}>
+              <select value={client.smmId || ''} disabled={!isAdmin} onChange={e => onPatch(client.id, { smmId: e.target.value })} style={field}>
                 <option value="">Не назначен</option>
                 {smms.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </Row>
             <Row label="Оператор">
-              <select value={client.operatorId || ''} onChange={e => onPatch(client.id, { operatorId: e.target.value })} style={field}>
+              <select value={client.operatorId || ''} disabled={!isAdmin} onChange={e => onPatch(client.id, { operatorId: e.target.value })} style={field}>
                 <option value="">Не назначен</option>
                 {ops.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>

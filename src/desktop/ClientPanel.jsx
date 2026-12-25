@@ -112,9 +112,10 @@ export default function ClientPanel({
 
         <div className="sec">
           <span className="sec-t">Команда</span>
-          <PersonRow label="СММ" role="smm" a={av[c.smmId]} value={c.smmId} people={smms} canEdit={canEdit}
+          {/* Команда решает, кто видит клиента, поэтому меняет её владелец. */}
+          <PersonRow label="СММ" role="smm" a={av[c.smmId]} value={c.smmId} people={smms} canEdit={isAdmin}
             onChange={v => onPatch(c.id, { smmId: v })} />
-          <PersonRow label="Оператор" role="op" a={av[c.operatorId]} value={c.operatorId} people={ops} canEdit={canEdit}
+          <PersonRow label="Оператор" role="op" a={av[c.operatorId]} value={c.operatorId} people={ops} canEdit={isAdmin}
             onChange={v => onPatch(c.id, { operatorId: v })} />
           {isAlone({ smm_id: c.smmId, operator_id: c.operatorId }) && (
             <span className="c-mut" style={{ fontSize: 12, fontWeight: 600 }}>

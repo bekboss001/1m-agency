@@ -7,6 +7,8 @@ import { supabase } from './supabase'
 let saved = null
 let exits = 0 // ответ, запрошенный до выхода, не запоминаем: войти мог уже другой человек
 supabase.auth.onAuthStateChange(event => { if (event === 'SIGNED_OUT') { saved = null; exits++ } })
+/** Профиль вошедшего, если он уже загружен: для кода вне компонентов. */
+export const knownProfile = () => saved?.profile || null
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
 export function useProfile() {
@@ -27,7 +29,6 @@ export function useProfile() {
       // Load role permissions
       const { data: role } = await supabase.from('roles').select('permissions').eq('name', prof.role).single()
       const rights = role?.permissions || saved?.permissions || {}
-      if (before !== exits) return
       if (before !== exits) return
       saved = { profile: prof, permissions: rights }
       if (!alive) return
