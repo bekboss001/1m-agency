@@ -23,6 +23,8 @@ const fail = (message, say) => Object.assign(new Error(message), { say })
 
 function explain(status, detail) {
   if (/moderation|safety|content.?policy/i.test(detail)) return 'Такую картинку нейросеть рисовать отказалась: сработали её правила безопасности. Предложи другой сюжет.'
+  // Счёт ещё не открыт: Vercel даёт бесплатные деньги только после привязки карты.
+  if (/customer_verification|add a credit card/i.test(detail)) return 'Картинки ещё не включены: владельцу нужно один раз привязать карту в Vercel, раздел AI Gateway.'
   if (status === 402 || /credit|insufficient|billing|payment|quota/i.test(detail)) return 'На счёте картинок в Vercel (AI Gateway) закончились деньги, пополнить его может владелец.'
   if (status === 401 || status === 403) return 'Картинки пока не подключены: владельцу нужно включить AI Gateway в Vercel.'
   if (status === 429) return 'Сейчас слишком много картинок сразу, попробовать можно через минуту.'
